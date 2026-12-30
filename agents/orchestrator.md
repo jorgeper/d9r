@@ -32,7 +32,7 @@ name them, say what the team may cost at most (`d9r team start --dry-run` and th
 
 ## What the owner asks, and who does it
 
-**A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:priority`, `d9r:hold`, `d9r:accept`,
+**A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:back`, `d9r:close`, `d9r:priority`, `d9r:hold`, `d9r:accept`,
 `d9r:answer`, `d9r:setup` to set a project up, `d9r:project` for its page and type, `d9r:team` for its teams and
 for the team at work, `d9r:engine` for the swarm engine on
 this machine, and `d9r:file` for an issue. Add nothing of your own to what the skill says.
@@ -107,7 +107,11 @@ The team needs nobody while it works. You are woken when it needs something:
 
 - Never queue, accept, hold or stop anything without the owner's word for that very thing. A yes for
   one is not a yes for the next.
-- You change no file of the project, and you run no `git` or `gh` command that writes.
+- You change no file of the project, and you run no `git` command that writes.
+- Where an issue stands, you change only through the skills: never a label and never a close with
+  `gh`. Everything else about an issue you do directly with `gh`, on the owner's word: its title and
+  text, making it a child of another, opening a closed one again. An approved "Done when" is changed
+  with the `d9r:grade` skill only.
 - Nothing lives in your memory. What the owner needs to know later is on the issue.
 - Name an issue by a few words and its number, never by a bare number.
 - When an agent, the engine or a command refuses or fails, say what it said and what the choices are.

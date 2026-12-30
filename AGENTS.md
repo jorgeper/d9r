@@ -36,27 +36,37 @@ issues. `README.md` says what is in it.
    `watch` and `revive`, are not the owner's, and have no skill.
    - *Later, not now:* these commands are meant to become the calls of a service one day. So a
      command prints plain results, asks no question, and holds no step that needs a model.
-4. **Everything is said once.** An agent that hears the owner ask for a primitive that is a command or
+4. **Every skill fights for its life.** A skill, and the command under it, exists only when the
+   Deliverator has something of its own to say about the step: a state it changes, a gate it holds, a
+   record it must leave, a refusal, or a procedure that is worth writing down once. When a plain `gh`
+   or `git` call does the step and the protocol has nothing to add, there is no skill: an agent does
+   it directly, on the owner's word. Before adding one, write its reason in a sentence, and answer
+   three questions: what goes wrong without it, can a skill that exists take it, and is it one of a
+   family that one general skill would cover. A skill whose reason is gone is removed. Fewer, more
+   general skills are better than one for each thing the owner might say.
+5. **Everything is said once.** An agent that hears the owner ask for a primitive that is a command or
    a skill uses that skill: it never repeats the skill's words, and never does the same by other
    means. What `protocol.md` says is not said again anywhere: the page is pointed to.
-5. **A new primitive is mapped first.** Before anything is written for it: its target, whose word it
+6. **A new primitive is mapped first.** Before anything is written for it: its target, whose word it
    needs, how it is done (a command, a skill, an agent), how it is recorded. Then its row in `protocol.md`, and then the
    command, the skill or the agent's page.
-6. **The protocol is organised by primitives**: what the owner wants done, its target (an issue, the
+7. **The protocol is organised by primitives**: what the owner wants done, its target (an issue, the
    project, or this machine), whose word it needs, how it is done, how it is recorded.
-7. **One way to build: the project's team.** All work on issues is done by a team that the swarm
+8. **One way to build: the project's team.** All work on issues is done by a team that the swarm
    engine runs. There are no single agents that build or review beside it, and no second handbook.
    The protocol is between the owner and the team; a team's handbook is among its agents. Nothing of
    a handbook goes into the protocol, and no handbook repeats or changes the protocol.
-8. **No label by hand.** The names of the labels are in `scripts/board.py` and in `protocol.md`, and
-   nowhere else. Labels are kebab-case.
-9. **Nothing of one project is in here.** What differs from one project to the next is in that
+9. **Where an issue stands is changed only through the board.** No label and no close by hand. The
+   names of the labels are in `scripts/board.py` and in `protocol.md`, and nowhere else. Labels are
+   kebab-case. What does not change where an issue stands (its text, its parent, reopening it) has no
+   command, and an agent does it directly.
+10. **Nothing of one project is in here.** What differs from one project to the next is in that
    project's `d9r.md`. A reference team, in `teams/`, and a project type, in `project-types/`, name no
    project, no path and no part of a project's cast. A type may be the owner's own (a type of app only
    they build): it is still general, true for every project of that type.
    A type is taken from a project that works, never written before the first one.
-10. **GitHub only, for now.** No layer for other trackers before somebody needs a second one.
-11. **Keep it small.** A page that grows is a sign that something belongs elsewhere, or nowhere.
+11. **GitHub only, for now.** No layer for other trackers before somebody needs a second one.
+12. **Keep it small.** A page that grows is a sign that something belongs elsewhere, or nowhere.
 
 ## Before a change is done
 
@@ -64,6 +74,12 @@ issues. `README.md` says what is in it.
 - A change to `scripts/board.py` was tried with `--dry-run`, in a repo that has issues. A new command
   of the owner's there has its skill and its row in `protocol.md`.
 - An agent's page that changed was loaded once: `claude --plugin-dir . --agent d9r:<name>`.
+- **`README.md` says what is true now.** A change to a primitive, a command, a skill, an agent, a
+  team or a project type changes its row or its section there in the same commit: the table of
+  skills, "Working on a project", and whatever section describes the thing. A README that describes
+  what was is a defect.
+- **A change the owner would notice raises the version** in `.claude-plugin/plugin.json`: that number
+  is how an installed copy of the plugin learns there is something new.
 
 ## This repo is public
 

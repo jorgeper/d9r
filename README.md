@@ -160,6 +160,20 @@ When it is built, it is not merged. You are told how to see the change in a minu
 
 Then it is merged. Command: `d9r accept 7`.
 
+### Say no, change your mind, tidy up
+
+> No, she walks too fast. &nbsp;·&nbsp; Stop work on 13. &nbsp;·&nbsp; Not this round.
+
+All three move an issue one step back: a change you tried is sent back to be fixed with your words on
+it, the building of one is stopped, or your go is taken back. Command: `d9r back 13`.
+
+> Close 17, it is part of 19 now. &nbsp;·&nbsp; We are not doing that one.
+
+The issue is closed without being built, with the reason on it. Command: `d9r close 17 --into 19`.
+
+Anything that does not change where an issue stands has no command, and the orchestrator does it
+directly: a new title or text, making one issue a child of another, opening a closed one again.
+
 ### Stop the team, or tell it something
 
 > Stop the team. &nbsp;·&nbsp; Tell the team the demo is on Friday, so nothing risky.
@@ -224,7 +238,8 @@ stateDiagram-v2
     end note
 ```
 
-**Primitives.** On an issue: file, go, grade, answer, hold, accept, and merge. On a project: release,
+**Primitives.** On an issue: file, go, grade, answer, hold, accept and merge, and the two that leave
+the straight path, back and close. On a project: release,
 install, set up, give it a team. Each one says whose word it needs, how it is done and how it is
 recorded.
 
@@ -444,6 +459,8 @@ helper on a cheaper model, and its result comes back.
 | `d9r:hold` | Makes one issue wait for your yes before it is merged | one command |
 | `d9r:priority` | Changes how much an issue matters: `P0`, `P1` or `P2` | one command |
 | `d9r:accept` | Records that you tried a change and say yes | one command |
+| `d9r:back` | Moves an issue one step back: sends a change back, stops the building of one, or takes a go back | one command |
+| `d9r:close` | Closes an issue that will not be built: part of another, a duplicate, not wanted | one command |
 | `d9r:waiting` | Lists what waits on you, here or in every repo | one command |
 | `d9r:board` | Says where every issue stands | one command |
 | `d9r:release` | Cuts a version: a number, a tag, a GitHub release | in a helper |

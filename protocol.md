@@ -64,6 +64,8 @@ gates", below). `build`, `ready` and `merge` are the team's own steps.
 | **priority** | How much the issue matters is changed: `P0`, `P1` or `P2`. A `P0` has both gates from then on | the owner's only | command `d9r priority <number> <P0, P1 or P2>` | the priority label |
 | **accept** | The owner tried the change and says yes to it | the owner's only | command `d9r accept` | the label `accepted` |
 | **merge** | The change goes into `main`, and the issue is done | nobody's, when no gate holds it back | the project's team: its own merge gate | the issue is closed, and nothing of it is left behind: its branch is gone, here and on GitHub, and no folder is kept for it. The change brought its line under `## Unreleased` in `CHANGELOG.md` |
+| **back** | The issue goes one step back: a change the owner tried is sent back to be fixed, the building of one is stopped, or a go is taken back | the owner's only | command `d9r back` | the labels of the step before, and the owner's words as a comment. A sent-back issue loses its `accepted` |
+| **close** | The issue is taken off the path without being built: it is part of another issue now, a duplicate, or not wanted | the owner's only | command `d9r close` | a comment that says why, every label of the path off, and the issue closed as not planned |
 
 An issue that nobody said **go** on is nobody's work, however useful it looks.
 
@@ -154,8 +156,14 @@ own work with. They are not primitives: the owner never asks for them.
 | `d9r merged` | the team's merge gate | the issue is closed. Refused while a gate holds it back |
 | `d9r gates` | anyone | nothing: it says which gates an issue has |
 
-**No label by hand.** The names of the labels are in that program and on this page, and nowhere else.
-When it refuses a step, say what it said: never do its work by other means.
+**Where an issue stands is changed only through the board.** No label by hand, and no closing by
+hand. The names of the labels are in that program and on this page, and nowhere else. When it refuses
+a step, say what it said: never do its work by other means.
+
+**Everything else about an issue is done directly**, on the owner's word, with `gh`: its title and
+text, making it a child of another issue, opening a closed one again. The protocol has nothing to add
+to those, so they have no command. One exception: the "Done when" of an issue whose grades the owner
+approved is changed with the `d9r:grade` skill only, since it is what the owner said yes to.
 
 ## The gates
 

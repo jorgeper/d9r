@@ -1,5 +1,5 @@
 {
   "name": "d9r",
   "description": "The Deliverator: a small staff of agents that builds apps through GitHub issues. You talk to the agents; they do the work and bring back what needs you.",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

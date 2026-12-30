@@ -252,6 +252,51 @@ def accept(args):
     print(f"#{args.number} {it['title']}: accepted. It may be merged.")
 
 
+def back(args):
+    """One step back along the path, on the owner's word: ready, in progress, queued, backlog."""
+    it = open_issue(args.number)
+    have, why = it["labels"], text_of(args) if (args.body or args.body_file) else ""
+    signed = f"**owner, through {args.name}:** " if args.name else ""
+    if READY in have and not args.to_backlog:
+        if not why:
+            raise Refused(f"#{args.number} is ready. To send it back, say what is not right: --body \"<the owner's words>\"")
+        comment(args.number, f"{signed}Sent back: {why}")
+        relabel(args.number, add=[IN_PROGRESS], remove=[READY, ACCEPTED, NEEDS_OWNER], have=have)
+        print(f"#{args.number} {it['title']}: sent back. It is in progress again, and the owner's yes to it is gone.")
+        return
+    if not any(name in have for name in (READY, IN_PROGRESS, QUEUED)):
+        raise Refused(f"#{args.number} is in the backlog already: there is no step back from there.")
+    if why:
+        comment(args.number, f"{signed}{why}")
+    if IN_PROGRESS in have and not args.to_backlog:
+        relabel(args.number, add=[QUEUED], remove=[IN_PROGRESS, NEEDS_OWNER], have=have)
+        print(f"#{args.number} {it['title']}: nobody builds it now. It is queued again, and what was built is on its branch.")
+        return
+    relabel(args.number, remove=[READY, ACCEPTED, IN_PROGRESS, QUEUED, NEEDS_OWNER], have=have)
+    print(f"#{args.number} {it['title']}: the go is taken back. It is backlog: nobody's work until the owner says go.")
+
+
+def close(args):
+    """Off the path without being built: folded into another issue, a duplicate, or not wanted."""
+    it = open_issue(args.number)
+    have, why = it["labels"], text_of(args) if (args.body or args.body_file) else ""
+    if not args.into and not why:
+        raise Refused("Say why it is closed without being built: --into <the issue it is now part of>, or --body \"<why>\"")
+    if (IN_PROGRESS in have or READY in have) and not args.yes:
+        raise Refused(f"#{args.number} is {'ready' if READY in have else 'being built'}: closing it throws that work away. "
+                      "Ask the owner; on a yes: the same command with --yes")
+    if args.into:
+        other = issue(args.into)
+        if other["state"] != "OPEN":
+            raise Refused(f"#{args.into} is closed: nothing can become part of it.")
+        why = f"It is part of #{args.into} ({other['title']}) from now on." + (f" {why}" if why else "")
+    signed = f"**owner, through {args.name}:** " if args.name else ""
+    comment(args.number, f"{signed}Closed without being built. {why}")
+    relabel(args.number, remove=[READY, ACCEPTED, IN_PROGRESS, QUEUED, NEEDS_OWNER, ASK_BEFORE_MERGE], have=have)
+    gh("issue", "close", str(args.number), "--reason", "not planned", mutate=True)
+    print(f"#{args.number} {it['title']}: closed without being built. {why}")
+
+
 def merged(args):
     it = open_issue(args.number)
     if READY not in it["labels"]:
@@ -371,6 +416,13 @@ def main():
         "--as", dest="name", help="the agent that heard the answer. Left out when the owner types it")
     command("accept", accept, number=True)
     command("merged", merged, number=True)
+    sub = command("back", back, number=True, text=True)
+    sub.add_argument("--to-backlog", action="store_true", help="all the way back, not one step")
+    sub.add_argument("--as", dest="name", help="the agent that heard the owner. Left out when the owner types it")
+    sub = command("close", close, number=True, text=True)
+    sub.add_argument("--into", type=int, help="the issue this one is now part of")
+    sub.add_argument("--yes", action="store_true", help="the owner said yes to throwing away work that was begun")
+    sub.add_argument("--as", dest="name", help="the agent that heard the owner. Left out when the owner types it")
     command("hold", hold, number=True).add_argument("--off", action="store_true", help="take the hold off again")
     command("priority", set_priority, number=True).add_argument("priority", choices=PRIORITIES)
     command("gates", show_gates, number=True)
