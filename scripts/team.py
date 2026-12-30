@@ -179,7 +179,8 @@ def remove(args):
     shutil.rmtree(target)
     if not any((project() / "team").iterdir()):
         (project() / "team").rmdir()
-    print(f"The team \"{args.name}\" is out of this project. The removal is not committed.")
+    import running
+    print(f"The team \"{args.name}\" is out of this project. The removal is not committed. " + running.cleared(project()))
 
 
 def main(argv=None):

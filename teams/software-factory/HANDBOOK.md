@@ -39,6 +39,8 @@ asked about.
   switch its branch. The `team/` folder is not yours to change, and neither is what `d9r.md` lists under
   "Do not change".
 - Never touch another agent's folder. Never `git clean`. Never delete anything under `.work/`.
+  What is only in your folder is lost when the team stops: the folders are removed then, except one
+  that holds work that is not pushed.
 - `d9r.md` says under "Limits" what this machine cannot take. Those limits hold for all of you together.
   Stop every server, browser and program you started, each time, before your turn ends.
 
@@ -135,8 +137,9 @@ comment, within about 15 minutes:
 - Labels on the pull request: `review-passed`, or `review-failed`; `needs-review` off. Then tell the
   developer.
 
-**5. Tested.** At the same time the tester puts its name on the pull request, checks out the branch in
-its folder, and checks **every line of "Done when"**, really: by running what was built and looking at
+**5. Tested.** At the same time the tester puts its name on the pull request, gets the branch into
+its folder (`git fetch origin`, then `git checkout --detach origin/<the branch>`: git gives one
+branch to one folder only, and the developer's has it), and checks **every line of "Done when"**, really: by running what was built and looking at
 it, as "Try a change" in `d9r.md` says. Plus the project's own check, "Check it", and whatever a person
 would do first with the changed part. Within about 15 minutes. One comment: `**tester-1:** Test passed`
 or `Test failed`, with each line, yes or no, and what it saw. A line only the owner can check is said to

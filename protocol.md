@@ -62,7 +62,7 @@ gates", below). `build`, `ready` and `merge` are the team's own steps.
 | **answer** | The owner's reply to something an agent asked | the owner's only | command `d9r answer` | a comment on the issue, and `needs-owner` comes off |
 | **hold** | The owner wants to say yes to this one issue before it is merged, whatever its priority | the owner's only | command `d9r hold` | the label `ask-before-merge` |
 | **accept** | The owner tried the change and says yes to it | the owner's only | command `d9r accept` | the label `accepted` |
-| **merge** | The change goes into `main`, and the issue is done | nobody's, when no gate holds it back | the project's team: its own merge gate | the issue is closed. The change brought its line under `## Unreleased` in `CHANGELOG.md` |
+| **merge** | The change goes into `main`, and the issue is done | nobody's, when no gate holds it back | the project's team: its own merge gate | the issue is closed, and nothing of it is left behind: its branch is gone, here and on GitHub, and no folder is kept for it. The change brought its line under `## Unreleased` in `CHANGELOG.md` |
 
 An issue that nobody said **go** on is nobody's work, however useful it looks.
 

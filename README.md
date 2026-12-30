@@ -44,34 +44,152 @@ flowchart TB
     gh -->|what waits on you| orch
 ```
 
-## The day to day
+## Get started
 
-Set a project up once, then keep one session open in its repo and ask it for everything.
+### 1. Once for a machine
 
-1. **Set up**, once for a project: start `claude` in the repo and type `/d9r:setup`. It asks what
-   type of project this is, gives it its page and a team, and makes the labels.
-2. **Keep the orchestrator open**: `claude --agent d9r:orchestrator`, in that repo. One per repo.
-3. **Say what you want:**
+You need [Claude Code](https://claude.com/claude-code), Python 3, git, and
+[`gh`](https://cli.github.com/) signed in to GitHub.
 
-| You say | What happens |
-|---|---|
-| "File an issue: the search is slow" | An issue is filed, with a priority. Nobody works on it yet |
-| "Work on the slow search" | That is your go. The team is put to work if it is not already, and builds it |
-| "This one too" | It is queued. The team sees it by itself |
-| "What waits on me?" | The questions and approvals the team has for you, across the project |
-| "Once per round" | Your answer is written on the issue and passed to the team |
-| "Grade 7" | An interview: you agree the checks that say issue 7 is done |
-| "Accept 9" | You tried the change and say yes. It is merged |
-| "Cut a release", "install it" | A helper does it on a cheaper model and reports back |
-| "I need a new team for this" | A conversation that designs one |
+1. **Install `uv`**, which installs the swarm engine. On Windows, in PowerShell:
 
-The orchestrator has the same skills you have. So you can also skip it: in any Claude Code session
-in the repo, type the skill yourself, such as `/d9r:file` or `/d9r:release 0.4.0`. And what needs no
-thinking is a plain command that involves no model at all: `d9r accept 9`, `d9r waiting`.
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
 
-For thinking something through at length there is a second agent, the **thinker**
-(`claude --agent d9r:thinker`). It changes nothing in the project: it talks with you, writes what was
-decided on the issue, and files issues.
+   On a Mac or Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`. Open a new terminal afterwards.
+
+2. **Install this plugin**, in Claude Code:
+
+   ```
+   /plugin marketplace add jorgeper/d9r
+   /plugin install d9r@deliverator
+   ```
+
+   It is then there in every repo. To have it in one repo only, run this in that repo's folder
+   instead of the second line: `claude plugin install d9r@deliverator --scope project`. To work on the plugin itself, load it from a clone instead: `claude --plugin-dir <the clone>`.
+
+3. **Install the swarm engine**, from my fork. In any Claude Code session, type:
+
+   ```
+   /d9r:engine install it from https://github.com/jorgeper/neural-swarms
+   ```
+
+   To change the engine yourself, clone the fork and name the clone's folder instead of the address.
+
+4. **Sign in to the programs the team runs on.** The software factory uses `claude` for most of its
+   agents and `codex` for its reviewers. Each must work in a terminal by itself.
+
+### 2. Once for a repo
+
+The repo is on GitHub and cloned on this machine.
+
+1. Start `claude` in the repo's folder.
+2. Type `/d9r:setup`. It asks one thing at a time:
+   - **which type of project this is**, and copies that type's page into the repo as `d9r.md`;
+   - **what the page still leaves open** for this project: it reads the repo first and asks only
+     what the repo does not show;
+   - **which team**: the software factory, unless you ask for another. It is copied to `team/`;
+   - and it makes the protocol's labels in the repo on GitHub.
+3. Commit what it made: `d9r.md`, `team/`, and whatever files the type brought.
+
+Setup that was half done can be run again: it does only what is missing.
+
+### 3. Every day
+
+Keep one session open in the repo, and ask it for everything:
+
+```
+claude --agent d9r:orchestrator
+```
+
+It starts by telling you what waits on you and where every issue stands. One orchestrator per repo.
+
+## Working on a project
+
+Everything below is said to the orchestrator. Each can also be typed as a skill in any Claude Code
+session in the repo, and the ones marked with a command need no model at all.
+
+### File an issue
+
+> File an issue: the search takes five seconds on a large list.
+
+It writes an issue somebody else can work from, gives it a priority, and files it. Nobody works on it
+yet: it is backlog. Skill: `/d9r:file`.
+
+### Have it built
+
+> Work on the slow search.
+
+That is your go. The issue is queued, and the team is put to work if it is not already. You are told
+in one line what the team may cost at most. If the team is at work, "this one too" only queues: the
+lead sees the issue within minutes and plans it in. You start and stop nothing, and you set no order:
+the lead does, `P0` before `P1` before `P2`. Command: `d9r go 13`.
+
+### See where things stand
+
+> Where are we? &nbsp;·&nbsp; What waits on me? &nbsp;·&nbsp; Is the team working?
+
+Commands: `d9r board`, `d9r waiting` (`--everywhere` for all your repos), `d9r team status`.
+
+### Answer the team
+
+When an agent cannot decide something that is yours, the orchestrator brings you the question with
+its options, and what the agent will do without an answer.
+
+> Once per round.
+
+Your answer is written on the issue and the team is told. Command: `d9r answer 13 --body "once per round"`.
+
+The same way you say how one issue is to be built: "no review for this one", "wait for me before it
+is merged" (command: `d9r hold 13`).
+
+### An important issue: grade it, then accept it
+
+A `P0` has two gates. Before anybody builds it:
+
+> Grade 7.
+
+An interview: what must be true when it is done, turned into checks somebody else can make. Your yes
+is recorded, and the issue can be built. Skill: `/d9r:grade 7`.
+
+When it is built, it is not merged. You are told how to see the change in a minute. You try it:
+
+> Accept 7.
+
+Then it is merged. Command: `d9r accept 7`.
+
+### Stop the team, or tell it something
+
+> Stop the team. &nbsp;·&nbsp; Tell the team the demo is on Friday, so nothing risky.
+
+Commands: `d9r team stop`, `d9r team tell "<text>"`. A team with nothing queued stops by itself.
+
+### Cut a release, and install it
+
+> Cut a release.
+
+A helper works out the next number from the changelog and comes back with it. On your yes it cuts
+it: the number, the tag, the GitHub release. Skill: `/d9r:release`, or `/d9r:release 0.4.0`.
+
+> Install it.
+
+A helper runs the project's own install command, the one `d9r.md` names. Skill: `/d9r:install`.
+A yes to a release is not a yes to an install: each is asked for by name.
+
+### Get another team
+
+> Add the game builder team. &nbsp;·&nbsp; I need a team for writing the script.
+
+The first copies a reference team into the repo (command: `d9r team add game-builder`). The second is
+a conversation that designs one (skill: `/d9r:team-design`). With several teams, say which builds:
+"work on 13 with the factory".
+
+### Think something through
+
+For a long conversation, open the **thinker** in another terminal: `claude --agent d9r:thinker`. It
+changes nothing in the project: it talks with you, writes what was decided on the issue, and files
+issues.
 
 ## The protocol
 
@@ -259,7 +377,16 @@ flowchart LR
 | This project's team to be reusable | the same skill: it goes through the team with you and takes out what is the project's |
 | To know whether the team is at work | `d9r team status` |
 
-A project may have several teams, a folder each. The one reference today is the software factory.
+A project may have several teams, a folder each. There are two references:
+
+| Reference | What it is | Works from |
+|---|---|---|
+| [`software-factory`](teams/software-factory/README.md) | Eight agents that work through queued issues: build, review once, test, merge | GitHub issues, by the protocol |
+| [`game-builder`](teams/game-builder/README.md) | Ten agents that build a whole game from its script in one sitting, against a clock, with a grader that plays it | a script. No git and no GitHub while it runs |
+
+The game builder is a different kind of team: nothing in it is approved or accepted on the way. It
+makes the first version of a game, and the software factory improves it afterwards. It leaves its
+direction and its cast open, and is not started before they are written.
 
 ## What is general, and what is one project's
 
@@ -321,17 +448,6 @@ helper on a cheaper model, and its result comes back.
 | `d9r:team-design` | Designs a team with you, or makes a project's team a reference | with you |
 | `d9r:project` | Lists the project types, gives a project its page, makes a new type | one command, or with you |
 | `d9r:engine` | Says which swarm engine is installed, and installs it | one command |
-
-## Install it
-
-Once for a machine:
-
-1. [`gh`](https://cli.github.com/), signed in, and Python 3.
-2. This plugin, in Claude Code: `/plugin install d9r --marketplace jorgeper/d9r`. Or load it from a
-   clone: `claude --plugin-dir <a clone of this repo>`.
-3. The swarm engine: `d9r engine install --from <a clone of it, or its git address>`.
-
-Then, in a project's repo, `/d9r:setup`, and after that `claude --agent d9r:orchestrator`.
 
 ## What is in here
 

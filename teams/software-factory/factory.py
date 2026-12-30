@@ -146,6 +146,33 @@ def gh(*parts, read=True):
     return json.loads(out or "[]") if read else out
 
 
+def tidy(caller, branch):
+    """After a merge: the branch goes, here and on GitHub, and the developer's folder is back on today's main.
+    Nothing in here undoes a merge, so it never fails one: it says what it could not clear."""
+    left = []
+    try:
+        if branch and branch != a.branch:
+            code, _, err = run("git", "push", "-q", "origin", "--delete", branch, cwd=PROJECT)
+            if code and "remote ref does not exist" not in err:
+                left.append(f"the branch {branch} on GitHub ({err[:120]})")
+        folder = PROJECT / ".work" / caller
+        if folder.is_dir():
+            run("git", "fetch", "-q", "--prune", "origin", cwd=folder)
+            if run("git", "status", "--porcelain", cwd=folder)[1]:
+                left.append(f"changes that are not committed in {folder}")
+            else:
+                run("git", "checkout", "-q", "--detach", f"origin/{a.branch}", cwd=folder)
+                if branch and branch != a.branch:
+                    run("git", "branch", "-q", "-D", branch, cwd=folder)
+        # the owner's own copy: brought up to the merge when that can lose nothing, and left alone otherwise
+        if run("git", "branch", "--show-current", cwd=PROJECT)[1] == a.branch and not run("git", "status", "--porcelain", "--untracked-files=no", cwd=PROJECT)[1]:
+            run("git", "fetch", "-q", "origin", cwd=PROJECT)
+            run("git", "merge", "-q", "--ff-only", f"origin/{a.branch}", cwd=PROJECT)
+    except Exception as error:  # noqa: BLE001
+        left.append(f"{type(error).__name__}: {error}")
+    return "; ".join(left)
+
+
 def step(*parts, text=None):
     """One step of the protocol, through the Deliverator's board. (what it said, refused or failed)"""
     cmd = [sys.executable, str(PLUGIN / "scripts" / "board.py"), "--repo", a.repo, *map(str, parts)]
@@ -288,7 +315,7 @@ def ask(caller, number, question):
 def merge(caller, number, see):
     if not caller.startswith("dev-"):
         return "Only the developer whose pull request it is merges it.", True
-    pull = gh("pr", "view", str(number), "--json", "number,title,state,labels,baseRefName,mergeable,body")
+    pull = gh("pr", "view", str(number), "--json", "number,title,state,labels,baseRefName,headRefName,mergeable,body")
     has, wrong = set(names(pull)), []
     issues = sorted({int(n) for n in re.findall(r"Refs #(\d+)", pull["body"] or "")})
     if pull["state"] != "OPEN":
@@ -331,9 +358,13 @@ def merge(caller, number, see):
     data["merged"].append(number)
     keep(data)
     said = [f"#{issue} ({step('merged', issue)[0]})" for issue in issues]
+    left = tidy(caller, pull["headRefName"])
     if a.lead in a.agents:
-        send(a.lead, f"{caller} merged pull request #{number} ({pull['title']}) into {a.branch}, for {', '.join(said)}.")
-    return f"Merged pull request #{number} into {a.branch}. {' '.join(said)} Tell nobody: the lead knows.", False
+        send(a.lead, f"{caller} merged pull request #{number} ({pull['title']}) into {a.branch}, for {', '.join(said)}."
+             + (f" Left behind: {left}" if left else ""))
+    return (f"Merged pull request #{number} into {a.branch}. {' '.join(said)} "
+            + (f"Left behind, for you to clear: {left} " if left else "Its branch is gone and your folder is on today's "
+               f"{a.branch}, ready for the next issue. ") + "Tell nobody: the lead knows."), False
 
 
 def close(caller, reason):

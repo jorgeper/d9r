@@ -169,6 +169,38 @@ def pick_team(root, named):
     raise Refused(f"This project has several teams, and d9r.md names none under \"Team\": say which. {', '.join(names)}.")
 
 
+def clear_work(root):
+    """Take the agents' worktrees away, .work/<name>, once the team is not at work. One that holds work that is
+    nowhere else stays, and is named. (how many went, what stayed and why)"""
+    work, gone, kept = root / ".work", 0, []
+    if not work.is_dir():
+        return 0, []
+    for folder in sorted(path for path in work.iterdir() if path.is_dir()):
+        code, changed = run("git", "status", "--porcelain", cwd=folder)
+        if code != 0:
+            kept.append(f"{folder.name}: not a worktree of this repo")
+        elif changed:
+            kept.append(f"{folder.name}: changes that are not committed")
+        elif not run("git", "branch", "-r", "--contains", "HEAD", cwd=folder)[1]:
+            kept.append(f"{folder.name}: commits that are not pushed")
+        elif run("git", "worktree", "remove", folder, cwd=root)[0] != 0:
+            kept.append(f"{folder.name}: a program still has it open")
+        else:
+            gone += 1
+    run("git", "worktree", "prune", cwd=root)
+    if not any(work.iterdir()):
+        work.rmdir()
+    return gone, kept
+
+
+def cleared(root):
+    gone, kept = clear_work(root)
+    said = f"{gone} of the agents' folders in .work/ removed." if gone else ""
+    if kept:
+        said += " Kept, because what is in it is nowhere else: " + "; ".join(kept) + "."
+    return said.strip()
+
+
 def show(args):
     root = project()
     mine = runs(root)
@@ -221,6 +253,10 @@ def start(args):
     if not (root / "d9r.md").is_file():
         raise Refused("This project has no page, d9r.md, and a team knows nothing else about it: d9r project")
     text = (team / "team.yaml").read_text(encoding="utf-8")
+    still = re.findall(r"^\s*TODO,? ?([^:\n]*):", text, re.M)
+    if still:
+        raise Refused(f"The team {team.name} is not ready: its team.yaml still leaves open {', '.join(still).lower()}. "
+                      "Filling them in is a conversation: the d9r:team-design skill.")
     agents = len(set(re.findall(r"^\s*-?\s*\{?.*?\bid:\s*([\w-]+)", text, re.M)))
     part = re.search(r"^swarm:\s*\n((?:[ \t]+.*\n|\s*\n)+)", text, re.M)
     budget = re.search(r"budget_tokens:\s*(\d+)", part.group(1)) if part else None
@@ -280,7 +316,7 @@ def stop(args):
         left = sweep(now.name)
         in_engine(now.name)
         print(f"Stopped {left} program(s) that {now.name} left behind.")
-    print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub; what was not is in the agents' folders, .work/.")
+    print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root))
 
 
 def tell(args):
@@ -370,6 +406,8 @@ def watch(args):
             again = once()          # twice the same, five seconds apart: no fluke
             if again:
                 print(f"{time.strftime('%H:%M:%S')} {again}")
+                if again.startswith("TEAM FINISHED"):
+                    print(cleared(root))
                 return
         time.sleep(args.every)
     print(f"{time.strftime('%H:%M:%S')} WATCH PERIOD OVER: {folder.name} is still running")

@@ -41,8 +41,10 @@ Show the team in plain words: who is on it, what each does, what it may cost at 
 yes, write it into `team/<name>/`. Start from the reference that is nearest, when one is near.
 
 **"Fill in what the <name> team leaves open."** A reference that was copied says in its `README.md`
-what it leaves open for the project: a cast, the inputs, a direction. Ask the owner for each, and
-write them into the project's copy.
+what it leaves open for the project: a cast, the inputs, a direction. Each is a line that starts with
+`TODO` in its `team.yaml`, and the team is not started while one is left. Ask the owner for each, with
+your own suggestion from what the repo holds, and write them into the project's copy. A wider cast is
+more agents in that file: say what each one adds to what the team may cost.
 
 **"Make this project's team a reference."** Go through the team with the owner. For each thing in it,
 say whether you take it for general, true for any project, or for this project only, and why. The
