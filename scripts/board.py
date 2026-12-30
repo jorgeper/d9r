@@ -18,11 +18,15 @@ name: it runs one of these commands, in the repo the issue belongs to. Needs the
     d9r merged 7                                it is on main: close the issue
     d9r gates 7                                 which steps of this issue wait for the owner
     d9r waiting [--everywhere] [--full]         what waits on the owner
-    d9r board                                   where the work stands
+    d9r board [--closed]                        where the work stands
+
+The last three only read. With --json each of them prints one JSON document and nothing else, for another
+program: where every issue stands and what it waits on the owner for, as fields of their own. A refusal
+or a failure is such a document too. README.md, "For another program", has the fields.
 
 `d9r` is bin/d9r, beside this folder: put that folder on the PATH, or write python <this file>.
 --dry-run before the command's name shows what would be written, and writes nothing.
---repo owner/name works on another repo than the one of this folder.
+--repo owner/name works on another repo than the one of this folder, from any folder.
 """
 import argparse
 import json
@@ -35,6 +39,10 @@ import tempfile
 PRIORITIES = ("P0", "P1", "P2")
 QUEUED, IN_PROGRESS, READY, ACCEPTED = "queued", "in-progress", "ready", "accepted"
 GRADES_APPROVED, NEEDS_OWNER, ASK_BEFORE_MERGE = "grades-approved", "needs-owner", "ask-before-merge"
+BACKLOG, MERGED, CLOSED = "backlog", "merged", "closed"      # where an issue stands when no label says it
+STEPS = ("file", "go", "grade", "build", "ready", "accept", "merge")      # protocol.md, "The order"
+ASKED = {"question": "answer", "grades": "grade", "accept": "accept"}     # what a comment asks with: the owner's primitive
+SCHEMA = 1      # of the JSON documents. A field may be added within it; one that is removed or changed makes it 2
 
 LABELS = {
     "P0": ("b60205", "Must be done first"),
@@ -51,6 +59,7 @@ LABELS = {
 
 DRY = False
 REPO = None
+JSON = False
 
 
 class Refused(Exception):
@@ -133,13 +142,154 @@ def open_issue(number):
     return it
 
 
-def last_comment(it, full=False):
-    if not it["comments"]:
+def last_comment(body, full=False):
+    if body is None:
         return "(no comment says what is needed)"
-    lines = it["comments"][-1]["body"].strip().splitlines()
+    lines = body.strip().splitlines()
     if full:
         return "\n    ".join(lines)
     return lines[0] if len(lines[0]) <= 200 else lines[0][:197] + "..."
+
+
+# What is read: one issue's facts, the same for a person and for another program
+
+SIGNED = re.compile(r"\*\*([^*\n]+):\*\*[ \t]*")
+ISSUE = ("number title url state stateReason updatedAt repository{nameWithOwner} "
+         "labels(first:100){nodes{name}} comments(last:1){nodes{body createdAt}}")
+
+
+def opening(kind):
+    """The word a comment that asks the owner for something starts with. protocol.md, "What waits on the owner"."""
+    return kind.capitalize() + ":"
+
+
+def said(body):
+    """A comment taken apart: who signed it, which of the owner's primitives it asks for, and the rest of it."""
+    text = body.strip()
+    signed = SIGNED.match(text)
+    if signed:
+        text = text[signed.end():]
+    kind = next((kind for kind in ASKED if text.startswith(opening(kind))), None)
+    return (signed.group(1) if signed else "owner"), kind, text
+
+
+def facts(node):
+    """Where an issue stands and what it waits for, from what GitHub holds of it. A key that starts with _ is
+    for the text a person reads, and is not in the JSON."""
+    labels = [label["name"] for label in node["labels"]["nodes"]]
+    last = (node["comments"]["nodes"] or [None])[-1]
+    is_open = node["state"] == "OPEN"
+    if is_open:
+        state = next((name for name in (READY, IN_PROGRESS, QUEUED) if name in labels), BACKLOG)
+    else:
+        state = MERGED if node.get("stateReason") == "COMPLETED" or node["state"] == "MERGED" else CLOSED
+    which = gates(labels)
+    latest = waits = None
+    if last:
+        by, kind, text = said(last["body"])
+        latest = {"by": by, "at": last["createdAt"], "text": (text.splitlines() or [""])[0]}
+    if is_open and NEEDS_OWNER in labels:
+        waits = {"for": None, "asked_by": None, "asked_at": None, "text": None}
+        if last:
+            waits = {"for": ASKED.get(kind), "asked_by": by, "asked_at": last["createdAt"],
+                     "text": text[len(opening(kind)):].lstrip() if kind else text}
+    return {
+        "repo": node["repository"]["nameWithOwner"], "number": node["number"], "title": node["title"],
+        "url": node["url"], "priority": priority(labels), "state": state, "hold": ASK_BEFORE_MERGE in labels,
+        "changed_at": node["updatedAt"], "labels": [name for name in labels if name not in LABELS],
+        "gates": {"grade": {"needed": which["grades"], "passed": GRADES_APPROVED in labels},
+                  "accept": {"needed": which["accept"], "passed": ACCEPTED in labels}},
+        "waits_on_owner": waits, "latest": latest,
+        "_labels": labels, "_last": last["body"] if last else None,
+    }
+
+
+def steps(it):
+    """The steps of the protocol this issue goes through, and how far it is: done, next or later."""
+    state, labels = it["state"], it["_labels"]
+    done = {"file"}
+    if state in (QUEUED, IN_PROGRESS, READY, MERGED):
+        done.add("go")
+    if GRADES_APPROVED in labels or state in (IN_PROGRESS, READY, MERGED):
+        done.add("grade")
+    if state in (READY, MERGED):
+        done.update(("build", "ready"))
+    if ACCEPTED in labels or state == MERGED:
+        done.add("accept")
+    if state == MERGED:
+        done.add("merge")
+    path, upcoming = [], "next" if state != CLOSED else "later"
+    for step in STEPS:
+        if step in it["gates"] and not it["gates"][step]["needed"]:
+            continue
+        status = "done" if step in done else upcoming
+        if status == "next":
+            upcoming = "later"
+        path.append({"step": step, "status": status, **({"gate": True} if step in it["gates"] else {})})
+    return path
+
+
+def github(query):
+    return json.loads(gh("api", "graphql", "-f", "query=" + query))["data"]
+
+
+def in_repo(repo, inner):
+    owner, _, name = repo.partition("/")
+    return github("query{repository(owner:%s,name:%s){nameWithOwner %s}}" % (json.dumps(owner), json.dumps(name), inner))["repository"]
+
+
+def this_repo():
+    return REPO or gh("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner").strip()
+
+
+def issues(states, limit, labelled=None, order="CREATED_AT"):
+    """A repo's issues, the newest first, with one call to GitHub for each hundred, and none for each issue.
+    (the repo's name, the issues, whether there are more than the limit)"""
+    repo, found, after, more = this_repo(), [], None, True
+    while more and len(found) < limit:
+        which = f"first:{min(100, limit - len(found))},states:[{states}],orderBy:{{field:{order},direction:DESC}}"
+        if labelled:
+            which += ",labels:" + json.dumps([labelled])
+        if after:
+            which += ",after:" + json.dumps(after)
+        data = in_repo(repo, f"issues({which}){{pageInfo{{hasNextPage endCursor}} nodes{{{ISSUE}}}}}")
+        repo, page = data["nameWithOwner"], data["issues"]
+        found += [facts(node) for node in page["nodes"]]
+        more, after = page["pageInfo"]["hasNextPage"], page["pageInfo"]["endCursor"]
+    return repo, found, more
+
+
+def everywhere():
+    """What waits on the owner in every repo of theirs, with one call. (the issues, whether there are more)"""
+    search = json.dumps(f"is:issue is:open label:{NEEDS_OWNER} user:@me")
+    found = github(f"query{{search(query:{search},type:ISSUE,first:100){{pageInfo{{hasNextPage}} "
+                   f"nodes{{... on Issue{{{ISSUE}}}}}}}}}")["search"]
+    return [facts(node) for node in found["nodes"] if node], found["pageInfo"]["hasNextPage"]
+
+
+# What another program reads: one JSON document on stdout, and nothing else
+
+def document(command, result="ok", **more):
+    return {"schema": SCHEMA, "command": command, "result": result, **more}
+
+
+def public(it):
+    return {key: value for key, value in it.items() if not key.startswith("_")} if it else None
+
+
+def emit(doc):
+    print(json.dumps(doc, indent=2, ensure_ascii=False))
+
+
+class Parser(argparse.ArgumentParser):
+    """A command line that cannot be read is told in JSON too, when JSON was asked for. It exits with 2, as always."""
+    json, command = False, None
+
+    def error(self, message):
+        if not Parser.json:
+            super().error(message)
+        emit(document(Parser.command, "failed", message=message))
+        sys.exit(2)
 
 
 # The commands
@@ -175,7 +325,7 @@ def go(args):
         ungraded = gates(it["labels"])["grades"] and GRADES_APPROVED not in it["labels"]
         relabel(number, add=[QUEUED] + ([NEEDS_OWNER] if ungraded else []), have=it["labels"])
         if ungraded and NEEDS_OWNER not in it["labels"]:      # so that it is on the list of what waits on the owner
-            comment(number, "**d9r:** Grades: this is a P0, and it is not built before the owner has said yes to its Done when.")
+            comment(number, f"**d9r:** {opening('grades')} this is a P0, and it is not built before the owner has said yes to its Done when.")
         waits = " It waits for the owner's yes on its Done when before it is built." if ungraded else ""
         print(f"#{number} {it['title']}: queued.{waits}")
 
@@ -216,7 +366,7 @@ def grades(args):
 def ready(args):
     it = open_issue(args.number)
     waits = gates(it["labels"])["accept"]
-    comment(args.number, f"**{args.name}:** {'Accept' if waits else 'Ready'}: {text_of(args)}")
+    comment(args.number, f"**{args.name}:** {opening('accept') if waits else 'Ready:'} {text_of(args)}")
     relabel(args.number, add=[READY] + ([NEEDS_OWNER] if waits else []), remove=[IN_PROGRESS, QUEUED],
             have=it["labels"])
     print(f"#{args.number}: ready. " + ("It waits for the owner's yes before it is merged."
@@ -225,7 +375,7 @@ def ready(args):
 
 def ask(args):
     it = open_issue(args.number)
-    comment(args.number, f"**{args.name}:** {args.kind.capitalize()}: {text_of(args)}")
+    comment(args.number, f"**{args.name}:** {opening(args.kind)} {text_of(args)}")
     relabel(args.number, add=[NEEDS_OWNER], have=it["labels"])
     print(f"#{args.number}: it waits on the owner.")
 
@@ -329,7 +479,7 @@ def set_priority(args):
     relabel(args.number, add=[args.priority] + ([NEEDS_OWNER] if ungraded else []),
             remove=[name for name in PRIORITIES if name != args.priority], have=it["labels"])
     if ungraded and NEEDS_OWNER not in it["labels"]:
-        comment(args.number, "**d9r:** Grades: this is a P0 now, and it is not built before the owner has said yes to its Done when.")
+        comment(args.number, f"**d9r:** {opening('grades')} this is a P0 now, and it is not built before the owner has said yes to its Done when.")
     gate = gates([args.priority])
     print(f"#{args.number} {it['title']}: {args.priority}" + (f", was {was}" if was else "") + ". "
           + ("It waits for the owner's yes on its Done when before it is built, and again before it is merged."
@@ -337,61 +487,73 @@ def set_priority(args):
 
 
 def show_gates(args):
-    it = issue(args.number)
-    which = gates(it["labels"])
-    print(f"#{args.number} {it['title']} ({priority(it['labels']) or 'no priority'})")
-    print("  waits for the owner's yes on Done when before it is built: " + ("yes" if which["grades"] else "no"))
-    print("  waits for the owner's yes before it is merged: " + ("yes" if which["accept"] else "no"))
+    data = in_repo(this_repo(), f"issueOrPullRequest(number:{args.number}){{... on Issue{{{ISSUE}}} "      # a pull request
+                   f"... on PullRequest{{{ISSUE.replace('stateReason ', '')}}}}}")                      # has a number too
+    it = facts(data["issueOrPullRequest"])
+    if JSON:
+        return emit(document("gates", repo=data["nameWithOwner"], issue={**public(it), "steps": steps(it)}))
+    print(f"#{args.number} {it['title']} ({it['priority'] or 'no priority'})")
+    print("  waits for the owner's yes on Done when before it is built: " + ("yes" if it["gates"]["grade"]["needed"] else "no"))
+    print("  waits for the owner's yes before it is merged: " + ("yes" if it["gates"]["accept"]["needed"] else "no"))
 
 
 def waiting(args):
     if args.everywhere:
-        login = gh("api", "user", "--jq", ".login").strip()
-        found = json.loads(gh("search", "issues", "--owner", login, "--label", NEEDS_OWNER, "--state", "open",
-                              "--limit", "100", "--json", "number,title,repository"))
-        rows = [(item["repository"]["nameWithOwner"], item["number"], item["title"]) for item in found]
+        repo, (found, more) = None, everywhere()
     else:
-        found = json.loads(gh("issue", "list", "--label", NEEDS_OWNER, "--state", "open", "--limit", "100",
-                              "--json", "number,title"))
-        rows = [(None, item["number"], item["title"]) for item in found]
-    if not rows:
+        repo, found, more = issues("OPEN", 100, labelled=NEEDS_OWNER)
+    found.sort(key=lambda it: (it["repo"] if args.everywhere else "", it["number"]))
+    if JSON:
+        return emit(document("waiting", repo=repo, everywhere=args.everywhere, truncated=more,
+                             issues=[public(it) for it in found]))
+    if not found:
         print("Nothing waits on the owner.")
         return
-    global REPO
-    for repo, number, title in sorted(rows, key=lambda row: (row[0] or "", row[1])):
-        if repo:
-            REPO = repo
-        print(f"{repo + ' ' if repo else ''}#{number} {title}\n    {last_comment(issue(number), args.full)}")
+    for it in found:
+        print(f"{it['repo'] + ' ' if args.everywhere else ''}#{it['number']} {it['title']}\n    {last_comment(it['_last'], args.full)}")
 
 
 def board(args):
-    found = json.loads(gh("issue", "list", "--state", "open", "--limit", "200", "--json", "number,title,labels"))
-    groups = {NEEDS_OWNER: [], READY: [], IN_PROGRESS: [], QUEUED: [], "backlog": []}
-    for item in found:
-        labels = [label["name"] for label in item["labels"]]
-        line = f"  #{item['number']} {item['title']} ({priority(labels) or 'no priority'})"
-        if NEEDS_OWNER in labels:
+    repo, found, more = issues("OPEN", 200)
+    more_closed = None
+    if args.closed:      # the hundred that changed last: a repo's closed issues have no end
+        _, shut, more_closed = issues("CLOSED", 100, order="UPDATED_AT")
+        found += shut
+    if JSON:
+        return emit(document("board", repo=repo, truncated=more, more_closed=more_closed,
+                             issues=[public(it) for it in found]))
+    groups = {NEEDS_OWNER: [], READY: [], IN_PROGRESS: [], QUEUED: [], BACKLOG: [], MERGED: [], CLOSED: []}
+    for it in found:
+        line = f"  #{it['number']} {it['title']} ({it['priority'] or 'no priority'})"
+        if it["waits_on_owner"]:
             groups[NEEDS_OWNER].append(line)
-        state = next((name for name in (READY, IN_PROGRESS, QUEUED) if name in labels), "backlog")
-        groups[state].append(line)
+        groups[it["state"]].append(line)
     for name, lines in groups.items():
+        if name in (MERGED, CLOSED) and not args.closed:
+            continue
         print(f"{name}: {len(lines)}")
-        if name != "backlog":
+        if name not in (BACKLOG, MERGED, CLOSED):
             print("\n".join(lines) if lines else "  (none)")
 
 
 def main():
-    global DRY, REPO
+    global DRY, REPO, JSON
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(prog="d9r", description="The board of the Deliverator: the labels of protocol.md.")
+    Parser.json = "--json" in sys.argv[1:]
+    parser = Parser(prog="d9r", description="The board of the Deliverator: the labels of protocol.md.")
     parser.add_argument("--dry-run", action="store_true", help="show what would be written, and write nothing")
     parser.add_argument("--repo", help="owner/name, when it is not the repo of this folder")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    def command(name, run, number=False, text=False, name_needed=False):
+    def command(name, run, number=False, text=False, name_needed=False, reads=None):
         sub = commands.add_parser(name)
-        sub.set_defaults(run=run)
+        sub.set_defaults(run=run, json=False)
+        if reads:
+            sub.add_argument("--json", action="store_true", help="for another program: one JSON document on stdout and "
+                             f"nothing else, with {reads}. A refusal or a failure is such a document too, and its "
+                             "\"result\" says which. README.md, \"For another program\", has the fields")
+            sub.add_argument("--repo", default=argparse.SUPPRESS, help="owner/name, when it is not the repo of this folder")
         if number:
             sub.add_argument("number", type=int)
         if name_needed:
@@ -410,7 +572,7 @@ def main():
     command("grades", grades, number=True, text=True).add_argument("--approved", action="store_true")
     command("ready", ready, number=True, text=True, name_needed=True)
     command("ask", ask, number=True, text=True, name_needed=True).add_argument(
-        "--kind", choices=("question", "grades", "accept"), default="question")
+        "--kind", choices=tuple(ASKED), default="question")
     command("note", note, number=True, text=True, name_needed=True)
     command("answer", answer, number=True, text=True).add_argument(
         "--as", dest="name", help="the agent that heard the answer. Left out when the owner types it")
@@ -425,21 +587,31 @@ def main():
     sub.add_argument("--as", dest="name", help="the agent that heard the owner. Left out when the owner types it")
     command("hold", hold, number=True).add_argument("--off", action="store_true", help="take the hold off again")
     command("priority", set_priority, number=True).add_argument("priority", choices=PRIORITIES)
-    command("gates", show_gates, number=True)
-    sub = command("waiting", waiting)
+    command("gates", show_gates, number=True, reads="the issue: where it stands, its gates, what it waits on the "
+            "owner for, and the steps of the protocol it goes through")
+    sub = command("waiting", waiting, reads="every issue that waits on the owner: for an answer, the grades or an "
+                  "accept, and the whole of what is asked")
     sub.add_argument("--everywhere", action="store_true", help="every repo of the owner's, not only this one")
     sub.add_argument("--full", action="store_true", help="the whole of what is asked, not only its first line")
-    command("board", board)
+    command("board", board, reads="every open issue: where it stands, its priority and gates, and what it waits on "
+            "the owner for").add_argument("--closed", action="store_true", help="also the hundred closed issues that "
+                                          "changed last: merged, or closed without being built")
 
+    Parser.command = next((word for word in sys.argv[1:] if word in commands.choices), None)
     args = parser.parse_args()
-    DRY, REPO = args.dry_run, args.repo
+    DRY, REPO, JSON = args.dry_run, args.repo, args.json
     try:
         args.run(args)
     except Refused as refusal:
-        print(f"Refused: {refusal}")
+        emit(document(args.command, "refused", message=str(refusal))) if JSON else print(f"Refused: {refusal}")
         sys.exit(2)
     except RuntimeError as error:
-        print(f"gh failed: {error}")
+        emit(document(args.command, "failed", message=str(error))) if JSON else print(f"gh failed: {error}")
+        sys.exit(1)
+    except Exception as error:  # noqa: BLE001 - another program is told in JSON, whatever went wrong
+        if not JSON:
+            raise
+        emit(document(args.command, "failed", message=f"{type(error).__name__}: {error}"))
         sys.exit(1)
 
 

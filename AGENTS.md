@@ -71,6 +71,9 @@ issues. `README.md` says what is in it.
 ## Before a change is done
 
 - `claude plugin validate .` passes.
+- `python -m unittest discover tests` passes. It calls no GitHub and needs no team at work. A change to what
+  `--json` gives has its test there, and its field in `README.md`, "For another program": a field that is
+  removed or changed raises `SCHEMA` in `scripts/board.py`.
 - A change to `scripts/board.py` was tried with `--dry-run`, in a repo that has issues. A new command
   of the owner's there has its skill and its row in `protocol.md`.
 - An agent's page that changed was loaded once: `claude --plugin-dir . --agent d9r:<name>`.

@@ -131,7 +131,8 @@ the lead does, `P0` before `P1` before `P2`. Command: `d9r go 13`.
 
 > Where are we? &nbsp;·&nbsp; What waits on me? &nbsp;·&nbsp; Is the team working?
 
-Commands: `d9r board`, `d9r waiting` (`--everywhere` for all your repos), `d9r team status`.
+Commands: `d9r board`, `d9r waiting` (`--everywhere` for all your repos), `d9r team status`. With `--json`
+each of them answers for another program instead: "For another program", below.
 
 ### Answer the team
 
@@ -393,7 +394,7 @@ flowchart LR
 | The copy brought up to its reference | `d9r team update software-factory` |
 | A team that does not exist yet | the `d9r:team-design` skill, a conversation |
 | This project's team to be reusable | the same skill: it goes through the team with you and takes out what is the project's |
-| To know whether the team is at work | `d9r team status` |
+| To know whether the team is at work | `d9r team status`. With `--json`, for another program: the teams, their agents and limits, and the run |
 
 A project may have several teams, a folder each. There are two references:
 
@@ -447,6 +448,65 @@ A skill runs in one of two places. One that needs something from you once it has
 interview, runs in the session you are in. One that does not, such as a release, runs by itself in a
 helper on a cheaper model, and its result comes back.
 
+## For another program
+
+An app that shows the board, what waits, an issue's gates or the team does not pick apart the text a person
+reads, and keeps no copy of the protocol's labels and rules. It asks for JSON:
+
+    d9r board --json [--closed]          every open issue. --closed: also the 100 closed ones that changed last
+    d9r waiting --json [--everywhere]    the issues that wait on the owner, in one repo or in all of theirs
+    d9r gates 7 --json                   one issue, with the steps of the protocol it goes through
+    d9r team status --json               this project's teams, and the run of the one at work
+
+`--repo owner/name`, before or after the command, makes the first three work from any folder, also for a
+repo that is not on this computer. `d9r team status` is about the project of the folder it is run in.
+
+**Stdout holds one JSON document and nothing else.** Every document has these three:
+
+| Field | What it holds |
+|---|---|
+| `schema` | `1`. A field may be added within schema 1, so a reader ignores what it does not know. A field that is removed, or whose meaning changes, makes it schema 2 |
+| `command` | `board`, `waiting`, `gates` or `team status` |
+| `result` | `ok`; `refused`: the protocol does not allow it; `failed`: it could not be done, GitHub did not answer or the command line could not be read. The last two have a `message`, and nothing else |
+
+The exit code is what it is without `--json`: 0, 2 for a refusal and 1 for a failure. A command line that
+cannot be read exits with 2 as well, so `result` says which it is, not the exit code. Times are UTC, as
+`2026-03-02T09:14:00Z`. What is not known is `null`.
+
+**An issue** is the same object in all three commands:
+
+| Field | What it holds |
+|---|---|
+| `repo`, `number`, `title`, `url` | which issue |
+| `priority` | `P0`, `P1`, `P2`, or `null` when it has none |
+| `state` | where it stands: `backlog`, `queued`, `in-progress` or `ready`; a closed one is `merged`, or `closed` when it was closed without being built |
+| `hold` | the owner wants to say yes to this one before it is merged |
+| `gates` | `grade` and `accept`, each with `needed`: the issue waits for that yes of the owner's, and `passed`: the owner gave it |
+| `waits_on_owner` | `null`, or what it waits for. `for`: `answer`, `grade` or `accept`, and `null` when the last comment does not say which. `asked_by`, `asked_at`, and `text`: the whole of what is asked, without the name and the word in front |
+| `latest` | the last comment, or `null`. `by`: the name it is signed with, and `owner` for one without a name; `at`; `text`: its first line |
+| `labels` | the labels that are not the protocol's, as they are: a team's own, and the repo's |
+| `changed_at` | when anything of it last changed |
+
+`board` and `waiting` have `repo`, `issues`, and `truncated`: there are more open issues than were read,
+200 for the board and 100 for what waits. `board` has `more_closed`: `null` without `--closed`, and with it
+whether there are more closed issues than the 100. `waiting` has `everywhere`, and with it `repo` is `null`.
+
+`gates` has `repo` and one `issue`, which also has `steps`: the steps this issue goes through, in their
+order, each with its `step` and its `status`: `done`, `next` or `later`. A step that is a gate has
+`"gate": true`. An issue without a gate does not have that step, and one that was closed has no `next`.
+
+**`team status`** has:
+
+| Field | What it holds |
+|---|---|
+| `teams` | the project's teams. Each has its `name`; `agents`, each with `name`, `program`, `model` and `tokens`, its limit, as `team.yaml` has them; and `limits` for one run: `tokens` and `minutes`. What a `team.yaml` does not say, or what could not be read of it, is `null` |
+| `at_work` | whether a team is at work for this project |
+| `run` | the run that is at work, or else the last one, or `null` when there never was one. The same fields whatever its `state`: `running`, `ended`, or `dead`, which is stopped without ending |
+
+A run has `name`, the engine's own id of it; `started_at`; `last_sign_at`; `minutes_left`, while it runs;
+`tokens`, in finished turns; `agents`, each with `name`, `state` (the engine's own word), `turns`, `tokens`
+and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
+
 ## The skills
 
 | Skill | What it does | Runs |
@@ -478,6 +538,7 @@ helper on a cheaper model, and its result comes back.
 | [`agents/`](agents/) | The orchestrator and the thinker |
 | [`skills/`](skills/) | The skills above |
 | [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams, project types, the engine |
+| [`tests/`](tests/) | What the commands give with `--json`, checked without GitHub and without a team at work |
 | [`teams/`](teams/) | The reference teams |
 | [`project-types/`](project-types/) | The project types |
 | [`AGENTS.md`](AGENTS.md) | The design rules, for whoever changes the Deliverator itself |

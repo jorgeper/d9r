@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 """A project's team at work: one run of it by the swarm engine.
 
-    d9r team status               is the team at work for this project, and how is it doing
+    d9r team status [--json]      is the team at work for this project, and how is it doing. With --json one
+                                  JSON document and nothing else, for another program: the project's teams
+                                  with their agents and limits, and the run. README.md, "For another program"
     d9r team stop [run]           stop it
     d9r team tell "<text>"        a message to the team's lead, from the operator (--to another agent)
 
@@ -214,22 +216,73 @@ def cleared(root):
     return said.strip()
 
 
-def show(args):
-    root = project()
-    mine = runs(root)
-    now = one(root, None, ("running",))
-    if not now:
-        print("The team is not at work: nothing is running for this project.")
-        for folder in mine[:1]:
-            how, since = state(folder), age(time.time() - (folder / "events.db").stat().st_mtime)
-            print(f"Its last run, {folder.name}, " + (f"finished {since} ago." if how == "ended" else
-                  f"stopped without ending, {since} ago: `d9r team revive` brings it back, `d9r team stop` ends it."))
-        return
-    db = events(now)
+def said(text):
+    """What a team.yaml says of one run, as far as it can be read without knowing YAML: the names of its agents,
+    the tokens for all of them together, and the minutes."""
+    part = re.search(r"^swarm:\s*\n((?:[ \t]+.*\n|\s*\n)+)", text, re.M)
+    budget = re.search(r"budget_tokens:\s*(\d+)", part.group(1)) if part else None
+    minutes = re.search(r"--minutes,\s*(\d+)", text)
+    names = list(dict.fromkeys(re.findall(r"^\s*-?\s*\{?.*?\bid:\s*([\w-]+)", text, re.M)))
+    return names, int(budget.group(1)) if budget else None, int(minutes.group(1)) if minutes else None
+
+
+def parsed(path):
+    """A team.yaml as YAML, read by this Python when it can, or else by the engine's. None when neither can."""
     try:
-        rows = db.execute("select ts, agent, type, data from events order by id").fetchall()
-    finally:
-        db.close()
+        import yaml
+    except ImportError:
+        try:
+            code, out = run(engine_python(), "-c", "import json, sys, yaml; print(json.dumps(yaml.safe_load("
+                            "open(sys.argv[1], encoding='utf-8')), default=str))", path)
+            return json.loads(out) if code == 0 else None
+        except (Refused, OSError, ValueError):
+            return None
+    try:
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, yaml.YAMLError):
+        return None
+
+
+def team_facts(folder):
+    """A team of the project: who is in it, and its limits for one run. None where its team.yaml does not say,
+    or cannot be read."""
+    facts = {"name": folder.name, "agents": None, "limits": {"tokens": None, "minutes": None}}
+    try:
+        names, tokens, minutes = said((folder / "team.yaml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return facts
+    whole = parsed(folder / "team.yaml")
+    listed = whole.get("agents") if isinstance(whole, dict) else None
+    by_name = {agent.get("id"): agent for agent in listed or [] if isinstance(agent, dict)}
+    facts["limits"] = {"tokens": tokens, "minutes": minutes}
+    facts["agents"] = []
+    for name in names:
+        agent, program = by_name.get(name, {}), by_name.get(name, {}).get("command")
+        facts["agents"].append({"name": name, "program": " ".join(map(str, program)) if isinstance(program, list) else program,
+                                "model": agent.get("model"), "tokens": agent.get("budget_tokens")})
+    return facts
+
+
+def stamp(seconds):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds)) if seconds is not None else None
+
+
+def run_facts(folder, how):
+    """One run, whether it is running, ended or dead: the same fields, None where there is nothing to say. A
+    key that starts with _ is for the text a person reads, and is not in the JSON."""
+    facts = {"name": folder.name, "state": how, "started_at": None, "last_sign_at": None, "minutes_left": None,
+             "tokens": None, "agents": None, "trouble": None, "_began": None,
+             "_last_sign": (folder / "events.db").stat().st_mtime}
+    try:
+        db = events(folder)
+        try:
+            rows = db.execute("select ts, agent, type, data from events order by id").fetchall()
+        finally:
+            db.close()
+    except sqlite3.Error:
+        if how == "running":
+            raise
+        rows = []
     clock, last, turns, tokens, bad = None, {}, {}, {}, []
     for ts, agent, kind, data in rows:
         fields = json.loads(data) if data else {}
@@ -241,19 +294,59 @@ def show(args):
         if kind == "environment_state":
             clock = fields.get("state", fields)
         if "fail" in kind or kind in ("error", "agent_stopped", "budget_exhausted", "swarm_budget_exhausted"):
-            bad.append(f"{time.strftime('%H:%M', time.localtime(ts))} {agent or 'the run'}: {kind}")
-    began, t = rows[0][0], time.time()
-    print(f"The team is at work: {now.name}, started {age(t - began)} ago, last sign of life {t - rows[-1][0]:.0f} s ago."
-          + (f" {clock['minutes_left']} minutes left." if isinstance(clock, dict) and "minutes_left" in clock else ""))
+            bad.append({"at": stamp(ts), "agent": agent or None, "what": kind, "_at": ts})
     try:
-        status = json.loads((now / "status.json").read_text(encoding="utf-8"))
+        status = json.loads((folder / "status.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         status = {}
+    if rows:
+        facts["_began"] = rows[0][0]
+        if how == "running":      # a run that is over was last heard of when its record was last written
+            facts["_last_sign"] = rows[-1][0]
+            if isinstance(clock, dict) and "minutes_left" in clock:
+                facts["minutes_left"] = clock["minutes_left"]
+        facts["tokens"] = sum(tokens.values())
+        facts["trouble"] = bad
+        facts["agents"] = [{"name": agent, "state": what.get("state"), "turns": turns.get(agent, 0),
+                            "tokens": tokens.get(agent, 0), "last_seen_at": stamp(last.get(agent)),
+                            "_last_seen": last.get(agent)} for agent, what in status.items()]
+    facts["started_at"], facts["last_sign_at"] = stamp(facts["_began"]), stamp(facts["_last_sign"])
+    return facts
+
+
+def public(facts):
+    """Without the keys that are for the text only, at every depth."""
+    if isinstance(facts, dict):
+        return {key: public(value) for key, value in facts.items() if not key.startswith("_")}
+    return [public(item) for item in facts] if isinstance(facts, list) else facts
+
+
+def show(args):
+    root = project()
+    mine = runs(root)
+    now = one(root, None, ("running",))
+    last = now or (mine[0] if mine else None)
+    it = run_facts(last, "running" if now else state(last)) if last else None
+    if getattr(args, "json", False):
+        rules.emit(rules.document("team status", teams=[team_facts(folder) for folder in teams(root)],
+                                  at_work=bool(now), run=public(it)))
+        return
+    t = time.time()
+    if not now:
+        print("The team is not at work: nothing is running for this project.")
+        if it:
+            how, since = it["state"], age(t - it["_last_sign"])
+            print(f"Its last run, {it['name']}, " + (f"finished {since} ago." if how == "ended" else
+                  f"stopped without ending, {since} ago: `d9r team revive` brings it back, `d9r team stop` ends it."))
+        return
+    print(f"The team is at work: {it['name']}, started {age(t - it['_began'])} ago, last sign of life {t - it['_last_sign']:.0f} s ago."
+          + (f" {it['minutes_left']} minutes left." if it["minutes_left"] is not None else ""))
     print(f"  {'agent':<12} {'state':<10} {'turns':>5} {'tokens':>9}  last seen")
-    for agent, what in status.items():
-        seen = f"{age(t - last[agent])} ago" if agent in last else "never woken"
-        print(f"  {agent:<12} {str(what.get('state')):<10} {turns.get(agent, 0):>5} {tokens.get(agent, 0) / 1e6:>8.1f}M  {seen}")
-    print(f"  in all {sum(tokens.values()) / 1e6:.1f}M tokens in finished turns. Trouble: {'; '.join(bad[-5:]) or 'none'}")
+    for agent in it["agents"]:
+        seen = f"{age(t - agent['_last_seen'])} ago" if agent["_last_seen"] is not None else "never woken"
+        print(f"  {agent['name']:<12} {str(agent['state']):<10} {agent['turns']:>5} {agent['tokens'] / 1e6:>8.1f}M  {seen}")
+    bad = [f"{time.strftime('%H:%M', time.localtime(what['_at']))} {what['agent'] or 'the run'}: {what['what']}" for what in it["trouble"]]
+    print(f"  in all {it['tokens'] / 1e6:.1f}M tokens in finished turns. Trouble: {'; '.join(bad[-5:]) or 'none'}")
 
 
 def start(args):
@@ -270,16 +363,14 @@ def start(args):
     if still:
         raise Refused(f"The team {team.name} is not ready: its team.yaml still leaves open {', '.join(still).lower()}. "
                       "Filling them in is a conversation: the d9r:team-design skill.")
-    agents = len(set(re.findall(r"^\s*-?\s*\{?.*?\bid:\s*([\w-]+)", text, re.M)))
-    part = re.search(r"^swarm:\s*\n((?:[ \t]+.*\n|\s*\n)+)", text, re.M)
-    budget = re.search(r"budget_tokens:\s*(\d+)", part.group(1)) if part else None
-    minutes = re.search(r"--minutes,\s*(\d+)", text)
+    names, budget, minutes = said(text)
+    agents = len(names)
     cmd = [ENGINE, "launch", team / "team.yaml", "--project", root, "--max-agents", agents]
     if budget:
-        cmd += ["--max-tokens", budget.group(1)]
+        cmd += ["--max-tokens", budget]
     dead = one(root, None, ("dead",))
-    limits = (f"{agents} agents" + (f", {minutes.group(1)} minutes" if minutes else "")
-              + (f", {int(budget.group(1)) / 1e6:.0f} million tokens" if budget else ""))
+    limits = (f"{agents} agents" + (f", {minutes} minutes" if minutes else "")
+              + (f", {budget / 1e6:.0f} million tokens" if budget else ""))
     if args.dry_run:
         print(f"Would put the team {team.name} to work. At most: {limits}.")
         print("Would run: " + " ".join(str(part) for part in cmd))
@@ -293,8 +384,7 @@ def start(args):
     if code != 0:
         raise Refused(f"The engine did not start the team {team.name}:\n{out}")
     print(f"The team {team.name} is at work: {out.splitlines()[0].strip()}")
-    print(f"At most, until it stops by itself: {agents} agents" + (f", {minutes.group(1)} minutes" if minutes else "")
-          + (f", {int(budget.group(1)) / 1e6:.0f} million tokens" if budget else "") + ". Only the lead is awake.")
+    print(f"At most, until it stops by itself: {limits}. Only the lead is awake.")
     if dead:
         print(f"An earlier run, {dead.name}, stopped without finishing. It was left as it is: `d9r team stop {dead.name}` ends it.")
 
@@ -437,9 +527,15 @@ def watch(args):
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(prog="d9r team", description="A project's team at work.")
+    argv = sys.argv[1:] if argv is None else argv
+    rules.Parser.json, rules.Parser.command = "--json" in argv, "team status"
+    parser = rules.Parser(prog="d9r team", description="A project's team at work.")
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("status", help="is the team at work, and how is it doing")
+    commands.add_parser("status", help="is the team at work, and how is it doing").add_argument(
+        "--json", action="store_true", help="for another program: one JSON document on stdout and nothing else, with "
+        "the project's teams, the agents and limits of each, whether one is at work, and the run with each agent's "
+        "state, turns and tokens. A refusal or a failure is such a document too, and its \"result\" says which. "
+        "README.md, \"For another program\", has the fields")
     sub = commands.add_parser("start", help="put the project's team to work")
     sub.add_argument("team", nargs="?", help="which team, when the project has several")
     sub.add_argument("--dry-run", action="store_true", help="show what would be started, and start nothing")
@@ -455,11 +551,17 @@ def main(argv=None):
     sub.add_argument("--every", type=float, default=30, help=argparse.SUPPRESS)
     commands.add_parser("revive", help="bring back a team whose main process died").add_argument("run", nargs="?")
     args = parser.parse_args(argv)
+    as_json = getattr(args, "json", False)
     try:
         {"start": start, "stop": stop, "tell": tell, "watch": watch, "revive": revive}.get(args.command, show)(args)
     except Refused as refusal:
-        print(f"Refused: {refusal}")
+        rules.emit(rules.document("team status", "refused", message=str(refusal))) if as_json else print(f"Refused: {refusal}")
         sys.exit(2)
+    except Exception as error:  # noqa: BLE001 - another program is told in JSON, whatever went wrong
+        if not as_json:
+            raise
+        rules.emit(rules.document("team status", "failed", message=f"{type(error).__name__}: {error}"))
+        sys.exit(1)
 
 
 if __name__ == "__main__":

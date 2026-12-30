@@ -96,6 +96,11 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 
 A yes for one of these is not a yes for the next: "release it" installs nothing.
 
+**For another program.** `d9r board`, `d9r waiting`, `d9r team status`, and `d9r gates` of the board, answer
+with `--json` as one JSON document: where each issue stands, and what it waits on the owner for, are fields
+of their own, so that no program keeps a copy of this page's labels. The fields are in `README.md`, "For
+another program".
+
 ## Primitives on this machine
 
 | Primitive | What it means | Whose word it needs | How it is done | How it is recorded |
@@ -154,7 +159,7 @@ own work with. They are not primitives: the owner never asks for them.
 | `d9r note` | an agent that adds something to an issue, as the thinker does after a conversation | a comment signed with its name. Nothing waits, and no label changes |
 | `d9r grades` | the `d9r:grade` skill, and a team's tester | the part "Done when", and with `--approved` the label `grades-approved` |
 | `d9r merged` | the team's merge gate | the issue is closed. Refused while a gate holds it back |
-| `d9r gates` | anyone | nothing: it says which gates an issue has |
+| `d9r gates` | anyone | nothing: it says which gates an issue has, and with `--json` which steps it goes through |
 
 **Where an issue stands is changed only through the board.** No label by hand, and no closing by
 hand. The names of the labels are in that program and on this page, and nowhere else. When it refuses
