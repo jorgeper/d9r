@@ -15,8 +15,23 @@ TODO: what the address takes to get somewhere fast: how to skip the title, start
 camera, fix the seed.
 
 ## Check it
-TODO: the command that must pass before a change is ready, and how long it takes. For a game this is a
-script that plays it without a person and reports errors: say what it prints when all is well.
+Three levels. Each is one command, and each prints clearly whether it passed.
+
+| Level | Command | It takes | Who runs it, and when |
+|---|---|---|---|
+| **Unit tests** | TODO | seconds | the developer, all the time while building |
+| **Smoke test**: does it still start | TODO | under half a minute | the developer, before asking for a review and after every fix |
+| **Full test**: everything | TODO | a few minutes at most | the tester, and the developer again right before the merge |
+
+Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
+be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
+a test to make a change pass. A level this project has not got yet is written "none yet": making it is
+an issue, and until then the next level down counts for it.
+
+TODO: the three commands, and how long each takes on this machine. For a game the unit tests cover
+its logic without a browser, the smoke test opens the game in a hidden browser, lets it draw one
+place and fails on any error, and the full test is the scripts that walk or play it. None of them
+needs to play a whole game.
 
 ## Try a change
 Start the copy that holds the change on a port of its own, as "Run it" says, and play the part that

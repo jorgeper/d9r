@@ -9,6 +9,7 @@ argument-hint: <issue number>
 The issue: $ARGUMENTS.
 
     d9r hold <number>
+    d9r hold <number> --off     to take the hold off again, on the owner's word
 
 Say what it said. From now on the issue's change is merged only after the owner's accept (the
 `d9r:accept` skill).

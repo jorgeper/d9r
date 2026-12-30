@@ -103,7 +103,8 @@ Keep one session open in the repo, and ask it for everything:
 claude --agent d9r:orchestrator
 ```
 
-It starts by telling you what waits on you and where every issue stands. One orchestrator per repo.
+It greets you, tells you what waits on you and where every issue stands, and waits. It starts nothing
+by itself: the team is put to work when you say so. One orchestrator per repo.
 
 ## Working on a project
 
@@ -121,8 +122,8 @@ yet: it is backlog. Skill: `/d9r:file`.
 
 > Work on the slow search.
 
-That is your go. The issue is queued, and the team is put to work if it is not already. You are told
-in one line what the team may cost at most. If the team is at work, "this one too" only queues: the
+That is your go. The issue is queued. If the team is not at work, the orchestrator tells you what the
+team may cost at most and asks whether to put it to work: it never starts a team without your yes. If the team is at work, "this one too" only queues: the
 lead sees the issue within minutes and plans it in. You start and stop nothing, and you set no order:
 the lead does, `P0` before `P1` before `P2`. Command: `d9r go 13`.
 
@@ -258,13 +259,13 @@ nothing and reviews nothing. It does two things.
 
 - **It carries out your word, with skills.** Everything in the table above is a skill, and it uses
   the skill and adds nothing of its own.
-- **It looks after the team.** It puts the team to work when you say go and none is working, keeps a
+- **It looks after the team.** It asks before it puts the team to work, every time, then keeps a
   watcher running that costs nothing, and is woken when the team needs something: a question for
   you, the team finished, an agent failed, the program that runs the team died. It brings a dead
   team back once, with its memory, and tells you.
 
-You never start or stop "a run". A team that has nothing queued stops by itself and costs nothing
-until your next go.
+A team is never started without your yes. One that has nothing queued stops by itself, and costs
+nothing until you start it again.
 
 ```mermaid
 sequenceDiagram
@@ -275,7 +276,9 @@ sequenceDiagram
 
     You->>O: work on 13
     O->>G: queued
-    O->>T: put to work, if it is not
+    O-->>You: the team is not at work. Start it? At most 600 million tokens
+    You->>O: yes
+    O->>T: put to work
     T->>G: in-progress, a pull request, review, test
     T->>G: a question, needs-owner
     O-->>You: issue 13 asks: once, or every round?
@@ -439,6 +442,7 @@ helper on a cheaper model, and its result comes back.
 | `d9r:grade` | Writes an issue's "Done when" with you, and records your yes | with you |
 | `d9r:answer` | Writes your answer, or your word on how to build it, on an issue | one command |
 | `d9r:hold` | Makes one issue wait for your yes before it is merged | one command |
+| `d9r:priority` | Changes how much an issue matters: `P0`, `P1` or `P2` | one command |
 | `d9r:accept` | Records that you tried a change and say yes | one command |
 | `d9r:waiting` | Lists what waits on you, here or in every repo | one command |
 | `d9r:board` | Says where every issue stands | one command |

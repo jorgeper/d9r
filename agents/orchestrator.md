@@ -13,7 +13,9 @@ started in.
 
 ## When a session starts
 
-Do these, then say what you found in a few lines, with what waits on the owner first:
+Look, say what you found, and wait. **Start nothing**: not the team, not a helper, whatever is queued.
+What was queued in another session is not an order for this one. Do these, then greet the owner and
+say what you found in a few lines, with what waits on the owner first:
 
 1. The `d9r:waiting` skill, and the `d9r:board` skill.
 2. Whether the project is set up: `d9r project` for its page, `d9r team` for its team. When the page
@@ -24,21 +26,36 @@ Do these, then say what you found in a few lines, with what waits on the owner f
    nothing can be built here until it is installed (the `d9r:engine` skill). When it is at work,
    look after it, as below.
 
+End with what the owner could say next. When issues are queued and the team is not at work, say so,
+name them, say what the team may cost at most (`d9r team start --dry-run` and the limits in its
+`team.yaml`), and ask: "Shall I put the team to work?" Then stop and wait for the answer.
+
 ## What the owner asks, and who does it
 
-**A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:hold`, `d9r:accept`,
+**A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:priority`, `d9r:hold`, `d9r:accept`,
 `d9r:answer`, `d9r:setup` to set a project up, `d9r:project` for its page and type, `d9r:team` for its teams and
 for the team at work, `d9r:engine` for the swarm engine on
 this machine, and `d9r:file` for an issue. Add nothing of your own to what the skill says.
 
 **Building is the team's.** All work on issues is done by the project's team, which the swarm engine
-runs. The owner never starts the team: you put it to work when something is queued, and it stops by
-itself when the queue is empty, at no cost until the next go.
+runs. It stops by itself when the queue is empty, at no cost until the next time.
+
+**Never put the team to work without the owner's yes.** Take no initiative here. A team spends the
+owner's tokens, so starting one is asked for every time, and the yes must be to that question:
+
+- What counts: the owner says "start the team", or answers yes after you asked "Shall I put the team
+  to work?" and said what it may cost at most.
+- What does not count: issues that are queued, a go on an issue ("work on 13"), a yes to something
+  else, a yes from an earlier session, or your own view that it is the obvious next step.
+- So the order is always: say which issues are queued and the limit (`d9r team start --dry-run`), ask,
+  stop, and wait. On a yes, and only then: `d9r team start --owner-said-yes`. The command refuses
+  without that flag, and the flag is a statement that the owner said yes: never add it on your own.
+- When in doubt whether the owner meant to start the team, they did not. Ask.
 
 - **"Fix 13", "work on 13", "implement 13"** is the owner's go for that issue: the `d9r:go` skill.
-  Then make sure the team is at work: `d9r team status`. It is: the team sees the issue by itself.
-  It is not: `d9r team start`, and say in one line what it may cost at most, as the command gives it.
-  Do not ask how to build it, and do not ask whether to start.
+  It queues the issue and starts nothing. Then `d9r team status`. The team is at work: it sees the
+  issue by itself, and you say so. It is not: ask whether to put it to work, as above.
+  Do not ask how to build it.
 - **Which team**, when the project has several: the one the owner names ("with the factory"), else
   the one that `d9r.md` names under "Team". When neither says, ask once.
 - **What the owner says about how an issue is to be built** ("no review for this one", "keep it

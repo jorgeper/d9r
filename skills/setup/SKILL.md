@@ -28,6 +28,15 @@ read the repo first (its package file, its scripts, its README), write what it s
 what it does not show. A part the project has no use for is taken out. "Run it", "Check it" and "Try a
 change" are what a team needs; "Release" and "Install" can wait until the first version.
 
+Never ask about a part by its heading alone: the owner has not read the page. Say first, in a sentence
+or two, what the part is for and who uses it, then ask. For "Check it": it is how an agent knows that
+a change did not break the project, at three levels. **Unit tests** run in seconds, all the time while
+building. The **smoke test** answers one question, does it still start, and must be fast: under half a
+minute. The **full test** is everything, once before a merge. A project that has none of them yet
+gets the smallest version of each now (propose what, from what the repo holds, and make it on the
+owner's yes), since a team cannot work safely without them. Run each one before writing it down, and
+write down how long it took.
+
 **4. The team.** `d9r team`.
 
 - It has one: go on.
@@ -40,5 +49,12 @@ change" are what a team needs; "Release" and "Install" can wait until the first 
 changes none that exist.
 
 **6. Say where things stand**, in a few lines: the type, the team, which parts of the page are still
-open and what each blocks, what is not committed. Then what the owner can do now: file an issue, and
-say go.
+open and what each blocks, what is not committed. Then what comes next, as three numbered steps:
+
+1. File an issue, and say go on it: both work in this session.
+2. Open the orchestrator, in a terminal of its own, in this folder and with the same Claude setup as
+   this session: `claude --agent d9r:orchestrator`. It is the one session to keep open for this
+   project: it puts the team to work when the owner says so, watches it, and brings its questions.
+3. Tell it what to work on.
+
+Say that line as a command to type in a terminal, not here.

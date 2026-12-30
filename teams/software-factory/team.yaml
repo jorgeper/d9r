@@ -1,5 +1,5 @@
 # The software factory: a team that works through the issues the owner has queued, one pull request per
-# issue, into main. One run of this file is a shift: it starts when there is work and ends when the
+# issue, into main. One run of this file starts when there is work and ends when the
 # queue is empty. How the team works: HANDBOOK.md, beside this file. What it needs: README.md.
 #
 # The orchestrator starts it, when the owner says go on an issue. Only lead starts. Everyone else is asleep, at no cost, until a
@@ -9,14 +9,14 @@ goal: "Work through the queued issues of the project: build, review once, test, 
 
 environment:
   name: factory
-  command: [python, factory.py, --minutes, 240]   # four hours at most for one shift
+  command: [python, factory.py, --minutes, 240]   # four hours at most for one run of the team
 
 policies:
   team: {send: ["*"], write: [project]}
 
 swarm:
   start: [lead]
-  budget_tokens: 600000000       # for the whole shift. When it is used up, every agent is stopped at once
+  budget_tokens: 600000000       # for the whole run. When it is used up, every agent is stopped at once
 
 agents:
   - id: lead

@@ -181,7 +181,7 @@ def clear_work(root):
             kept.append(f"{folder.name}: not a worktree of this repo")
         elif changed:
             kept.append(f"{folder.name}: changes that are not committed")
-        elif not run("git", "branch", "-r", "--contains", "HEAD", cwd=folder)[1]:
+        elif unpushed(folder):
             kept.append(f"{folder.name}: commits that are not pushed")
         elif run("git", "worktree", "remove", folder, cwd=root)[0] != 0:
             kept.append(f"{folder.name}: a program still has it open")
@@ -191,6 +191,19 @@ def clear_work(root):
     if not any(work.iterdir()):
         work.rmdir()
     return gone, kept
+
+
+def unpushed(folder):
+    """Does this worktree hold commits that are nowhere else? A commit somebody else made and pushed, which the
+    worktree only looks at, is not such a one, also when its branch is gone since: a merged branch is deleted."""
+    branch = run("git", "branch", "--show-current", cwd=folder)[1]
+    if branch:
+        code, ahead = run("git", "rev-list", "--count", f"origin/{branch}..HEAD", cwd=folder)
+        return code != 0 or ahead.strip() != "0"
+    if run("git", "branch", "-r", "--contains", "HEAD", cwd=folder)[1]:
+        return False
+    made = run("git", "reflog", "HEAD", "--format=%gs", cwd=folder)[1]     # this worktree's own history of HEAD
+    return any(line.startswith(("commit", "cherry-pick", "rebase", "merge", "am", "revert")) for line in made.splitlines())
 
 
 def cleared(root):
@@ -265,9 +278,17 @@ def start(args):
     if budget:
         cmd += ["--max-tokens", budget.group(1)]
     dead = one(root, None, ("dead",))
+    limits = (f"{agents} agents" + (f", {minutes.group(1)} minutes" if minutes else "")
+              + (f", {int(budget.group(1)) / 1e6:.0f} million tokens" if budget else ""))
     if args.dry_run:
+        print(f"Would put the team {team.name} to work. At most: {limits}.")
         print("Would run: " + " ".join(str(part) for part in cmd))
         return
+    if not args.owner_said_yes:
+        raise Refused(f"Nothing was started. Putting the team {team.name} to work spends the owner's tokens, at most: {limits}. "
+                      "It needs the owner's yes to starting the team, said in this conversation, after hearing that limit. "
+                      "A go on an issue is not that yes, and neither is anything queued. Ask the owner; on a yes: "
+                      "d9r team start --owner-said-yes")
     code, out = run(*cmd)
     if code != 0:
         raise Refused(f"The engine did not start the team {team.name}:\n{out}")
@@ -422,6 +443,8 @@ def main(argv=None):
     sub = commands.add_parser("start", help="put the project's team to work")
     sub.add_argument("team", nargs="?", help="which team, when the project has several")
     sub.add_argument("--dry-run", action="store_true", help="show what would be started, and start nothing")
+    sub.add_argument("--owner-said-yes", action="store_true",
+                     help="the owner said yes to starting the team, in this conversation, after hearing its limits")
     commands.add_parser("stop", help="stop the team").add_argument("run", nargs="?")
     sub = commands.add_parser("tell", help="a message to the team, from the operator")
     sub.add_argument("text")

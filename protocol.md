@@ -60,7 +60,8 @@ gates", below). `build`, `ready` and `merge` are the team's own steps.
 | **grade** | The owner agrees to the checks that say the issue is resolved: its "Done when" | the owner's only | skill `d9r:grade`, an interview | a part "Done when" in the issue's text, and the label `grades-approved` |
 | **build** | The issue is built, checked, and brought to a pull request | the owner's go, and nothing more | the project's team, as its handbook says | the labels `in-progress`, then `ready` with a comment: what changed, and how to see it in one minute |
 | **answer** | The owner's reply to something an agent asked | the owner's only | command `d9r answer` | a comment on the issue, and `needs-owner` comes off |
-| **hold** | The owner wants to say yes to this one issue before it is merged, whatever its priority | the owner's only | command `d9r hold` | the label `ask-before-merge` |
+| **hold** | The owner wants to say yes to this one issue before it is merged, whatever its priority | the owner's only | command `d9r hold` | the label `ask-before-merge`. `d9r hold <number> --off` takes it off again |
+| **priority** | How much the issue matters is changed: `P0`, `P1` or `P2`. A `P0` has both gates from then on | the owner's only | command `d9r priority <number> <P0, P1 or P2>` | the priority label |
 | **accept** | The owner tried the change and says yes to it | the owner's only | command `d9r accept` | the label `accepted` |
 | **merge** | The change goes into `main`, and the issue is done | nobody's, when no gate holds it back | the project's team: its own merge gate | the issue is closed, and nothing of it is left behind: its branch is gone, here and on GitHub, and no folder is kept for it. The change brought its line under `## Unreleased` in `CHANGELOG.md` |
 
@@ -87,7 +88,8 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 | **team status** | See whether the project's team is at work, and how each agent is doing | nobody's | command `d9r team status` | nothing: it only reads |
 | **stop the team** | The team is stopped before its queue is empty | the owner's | command `d9r team stop` | the swarm engine's record of the run |
 | **tell the team** | The owner's word is passed to the team's lead | the owner's | command `d9r team tell` | the swarm engine's record of the run |
-| **look after the team** | The team is put to work when something is queued and it is not at work, watched while it works, and brought back when the program that runs it dies | nobody's: it follows from a go | agent: the orchestrator, with `d9r team start`, `watch` and `revive` | what it did, said to the owner |
+| **start the team** | The project's team is put to work on what is queued. It spends tokens, up to the limits in its `team.yaml` | the owner's, each time: a go on an issue is not it | agent: the orchestrator, which asks first and says the limit, with `d9r team start` | the engine's record of the run |
+| **look after the team** | The team is watched while it works, and brought back once when the program that runs it dies | nobody's: it follows from the start | agent: the orchestrator, with `d9r team watch` and `revive` | what it did, said to the owner |
 | **think** | Think something through with the owner, before it is anybody's work | the owner's | agent: the thinker | what was decided, as a comment on the issue it was about, and the issues it files |
 
 A yes for one of these is not a yes for the next: "release it" installs nothing.
@@ -190,6 +192,10 @@ label.
   own, and it wins over the issue's text and over this page.
 - **The project's page.** A repo that is worked on has a page `d9r.md` at its top: how to run it, how
   to check it, what nobody may change, how it is released and installed. `d9r project` gives a project its page, from a project type, and says what it lacks. An agent that builds, tests, releases or installs reads it first.
+- **Work on an issue is done in a worktree.** Whoever changes files for an issue, an agent of a team or a
+  session that the owner asked directly, does it in a git worktree of its own, on a branch of its own,
+  without being told to. The copy the owner works in is never changed for it. Where worktrees go is on the
+  project's page or in the team's handbook.
 - **Nothing leaves without being read.** A push, a comment, an issue: all of it is published. Read it
   first. No key, token, password, email address, real person's name, path under a home folder, or
   name of a machine or of a private repo.

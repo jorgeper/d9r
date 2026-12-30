@@ -9,8 +9,8 @@ A team of eight that works through the issues the owner has queued: a developer 
 | reviewers, `reviewer-1`, `reviewer-2` | 2 | Codex: another model's eyes |
 | testers, `tester-1`, `tester-2` | 2 | Claude |
 
-Only `lead` starts with a shift. The others sleep, at no cost, until a message wakes them, so a small
-queue wakes few of them. A shift ends by itself when the queue is empty, and after four hours at most.
+Only `lead` starts when the team is put to work. The others sleep, at no cost, until a message wakes them, so a small
+queue wakes few of them. The team stops by itself when the queue is empty, and after four hours at most.
 
 ## What it needs from a project
 
@@ -26,12 +26,12 @@ Nothing: it can be started as it is copied. These are worth a look, in `team.yam
 
 - **The models.** Each agent names its program and model. A project with no Codex gives the reviewers
   another model than the developers' in some other way, or loses the second pair of eyes.
-- **The limits.** 240 minutes and 600 million tokens for a shift, at most; each agent has its own share.
+- **The limits.** 240 minutes and 600 million tokens for one run of the team, at most; each agent has its own share.
 - **The size.** Three developers suit a queue of several issues that do not touch each other.
 
 ## What it makes in a project
 
-When a shift starts, the team's world makes what no commit holds: the team's own labels on GitHub, an
+When the team is put to work, its world makes what no commit holds: the team's own labels on GitHub, an
 issue called "The team's log", and a folder for each developer and tester, `.work/<name>/`, which is a
 git worktree and is kept out of git.
 

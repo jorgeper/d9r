@@ -12,7 +12,15 @@ which ones you took them to be.
     d9r go <number> [<number> ...]
 
 Say what it said, with each issue by its title and number. What a model adds: for a `P0`, that it now
-waits for its grades, which is the `d9r:grade` skill; and that queueing starts nothing by itself:
-the project's team builds what is queued, and the orchestrator puts it to work when it is not.
+waits for its grades, which is the `d9r:grade` skill; and that queueing starts nothing by itself.
+
+Unless you are the orchestrator, end with how the work gets built: the project's team builds what is
+queued, and the orchestrator is who puts it to work, watches it and brings its questions. Give the
+line that opens it, to be typed in a terminal of its own, in this project's folder and with the same
+Claude setup as this session:
+
+    claude --agent d9r:orchestrator
+
+Do not put the team to work yourself.
 
 Never run this because an issue looks useful. Go is the owner's word, for these issues, this time.

@@ -18,11 +18,21 @@ TODO: what this app needs beyond that to be of use: a sign-in to another service
 home folder, data to load. Take the line out when it needs nothing.
 
 ## Check it
-    bun run typecheck
-    bun test
-    bun run standard
+Three levels. Each is one command, and each prints clearly whether it passed.
 
-All three pass before a change is ready. The last one checks the app against the kit's standard.
+| Level | Command | It takes | Who runs it, and when |
+|---|---|---|---|
+| **Unit tests** | `bun run typecheck`, then `bun test <the test file nearest to the change>` | seconds | the developer, all the time while building |
+| **Smoke test**: does it still start | `bun test` | under half a minute | the developer, before asking for a review and after every fix |
+| **Full test**: everything | `bun run typecheck`, then `bun test`, then `bun run standard` | a few minutes at most | the tester, and the developer again right before the merge |
+
+Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
+be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
+a test to make a change pass. A level this project has not got yet is written "none yet": making it is
+an issue, and until then the next level down counts for it.
+
+The last command of the full test checks the app against the kit's standard, and says nothing when
+nothing departs from it.
 
 TODO: what this app checks besides: the page at a phone's width and a wide one, light and dark, or a
 check script of its own. Take the line out when there is nothing.

@@ -145,9 +145,12 @@ def last_comment(it, full=False):
 # The commands
 
 def setup(args=None):
-    for name, (color, description) in LABELS.items():
-        gh("label", "create", name, "--color", color, "--description", description, "--force", mutate=True)
-    print(f"The {len(LABELS)} labels of the protocol are in this repo.")
+    have = {label["name"] for label in json.loads(gh("label", "list", "--limit", "300", "--json", "name") or "[]")}
+    made = [name for name in LABELS if name not in have]
+    for name in made:      # a label that is there already is the repo's own: its colour and words are left alone
+        color, description = LABELS[name]
+        gh("label", "create", name, "--color", color, "--description", description, mutate=True)
+    print(f"The {len(LABELS)} labels of the protocol are in this repo" + (f": made {', '.join(made)}." if made else ", and none was missing."))
 
 
 def file(args):
@@ -169,9 +172,11 @@ def go(args):
         it = open_issue(number)
         if not priority(it["labels"]):
             raise Refused(f"#{number} has no priority. Ask the owner for one: P0, P1 or P2.")
-        relabel(number, add=[QUEUED], have=it["labels"])
-        waits = " It waits for the owner's yes on its Done when before it is built." if (
-            gates(it["labels"])["grades"] and GRADES_APPROVED not in it["labels"]) else ""
+        ungraded = gates(it["labels"])["grades"] and GRADES_APPROVED not in it["labels"]
+        relabel(number, add=[QUEUED] + ([NEEDS_OWNER] if ungraded else []), have=it["labels"])
+        if ungraded and NEEDS_OWNER not in it["labels"]:      # so that it is on the list of what waits on the owner
+            comment(number, "**d9r:** Grades: this is a P0, and it is not built before the owner has said yes to its Done when.")
+        waits = " It waits for the owner's yes on its Done when before it is built." if ungraded else ""
         print(f"#{number} {it['title']}: queued.{waits}")
 
 
@@ -260,8 +265,30 @@ def merged(args):
 
 def hold(args):
     it = open_issue(args.number)
+    if args.off:
+        relabel(args.number, remove=[ASK_BEFORE_MERGE], have=it["labels"])
+        still = " It is a P0, so it waits for the owner's yes all the same." if priority(it["labels"]) == "P0" else ""
+        print(f"#{args.number} {it['title']}: the hold is off.{still}")
+        return
     relabel(args.number, add=[ASK_BEFORE_MERGE], have=it["labels"])
     print(f"#{args.number} {it['title']}: it waits for the owner's yes before it is merged.")
+
+
+def set_priority(args):
+    it = open_issue(args.number)
+    was = priority(it["labels"])
+    if was == args.priority:
+        print(f"#{args.number} {it['title']}: it is {was} already.")
+        return
+    ungraded = args.priority == "P0" and QUEUED in it["labels"] and GRADES_APPROVED not in it["labels"]
+    relabel(args.number, add=[args.priority] + ([NEEDS_OWNER] if ungraded else []),
+            remove=[name for name in PRIORITIES if name != args.priority], have=it["labels"])
+    if ungraded and NEEDS_OWNER not in it["labels"]:
+        comment(args.number, "**d9r:** Grades: this is a P0 now, and it is not built before the owner has said yes to its Done when.")
+    gate = gates([args.priority])
+    print(f"#{args.number} {it['title']}: {args.priority}" + (f", was {was}" if was else "") + ". "
+          + ("It waits for the owner's yes on its Done when before it is built, and again before it is merged."
+             if gate["grades"] else "No gate of its own."))
 
 
 def show_gates(args):
@@ -344,7 +371,8 @@ def main():
         "--as", dest="name", help="the agent that heard the answer. Left out when the owner types it")
     command("accept", accept, number=True)
     command("merged", merged, number=True)
-    command("hold", hold, number=True)
+    command("hold", hold, number=True).add_argument("--off", action="store_true", help="take the hold off again")
+    command("priority", set_priority, number=True).add_argument("priority", choices=PRIORITIES)
     command("gates", show_gates, number=True)
     sub = command("waiting", waiting)
     sub.add_argument("--everywhere", action="store_true", help="every repo of the owner's, not only this one")

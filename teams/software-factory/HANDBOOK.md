@@ -105,14 +105,16 @@ take the first `queued` issue itself, and tells `lead`.
 own, and `in-progress`. In its folder: `git fetch origin`, then
 `git switch -c issue-<number>-<two-words> origin/main`. Build the smallest change that passes "Done
 when". Run it and look at it early and often; when unsure about an idea, try it and look, before
-thinking long. Do not polish. A change a person who uses the project would notice gets a line under
+thinking long. Do not polish. **Write the unit tests with the change**, and run them all the time, as
+"Check it" in `d9r.md` says: a fix brings a test that fails without it; what can only be seen or heard
+needs none, and you say so on the pull request. A change a person who uses the project would notice gets a line under
 `## Unreleased` in `CHANGELOG.md`, in the same commit.
 **Push the branch with the first commit that works, and after every step**: what is not pushed is lost
 if this machine dies. Aim to have the pull request open within 40 minutes; if it is not, tell `lead` why
 in one line.
 
-**3. The pull request.** Check yourself against every line of "Done when", and run "Check it" of
-`d9r.md`. Then
+**3. The pull request.** Check yourself against every line of "Done when", and run the **smoke test**
+of "Check it" in `d9r.md`: it must pass, and you run it again after every fix. Then
 `gh pr create --base main --head <branch> --label needs-review --label needs-test --label <your name>`.
 Its body: `Refs #<issue>` (never `Closes` or `Fixes`), what changes for a person who uses the project,
 each line of "Done when" with yes or no and what you saw, and how to see it in one minute. Then ask
@@ -129,7 +131,8 @@ comment, within about 15 minutes:
 
 - `**reviewer-1:** Review passed`, or `**reviewer-1:** Must fix`, with a numbered list: file and line,
   and what a person who uses the project meets. **At most three.** Must fix is only: it does not do what
-  the issue asks, it breaks something that worked, it breaks a rule of `d9r.md`, or it would send a
+  the issue asks, it breaks something that worked, it breaks a rule of `d9r.md`, it brings no unit
+  tests and does not say why none is needed, it weakens a test to pass, or it would send a
   secret or something personal to GitHub. Not taste, not style, not how you would have built it.
 - Everything else goes under `Later`, and into **one follow-up issue**, created with
   `gh issue create --parent <the issue's number> --label follow-up --label P1` (or `P2`), so that it is
@@ -140,7 +143,7 @@ comment, within about 15 minutes:
 **5. Tested.** At the same time the tester puts its name on the pull request, gets the branch into
 its folder (`git fetch origin`, then `git checkout --detach origin/<the branch>`: git gives one
 branch to one folder only, and the developer's has it), and checks **every line of "Done when"**, really: by running what was built and looking at
-it, as "Try a change" in `d9r.md` says. Plus the project's own check, "Check it", and whatever a person
+it, as "Try a change" in `d9r.md` says. Plus the **full test** of "Check it", and whatever a person
 would do first with the changed part. Within about 15 minutes. One comment: `**tester-1:** Test passed`
 or `Test failed`, with each line, yes or no, and what it saw. A line only the owner can check is said to
 be the owner's, and is not a fail. Labels: `test-passed` or `test-failed`; `needs-test` off. Then tell
@@ -152,7 +155,9 @@ tester repeats **only the lines that failed**. There is no second review: new fi
 day, unless the fix itself broke something a person meets. If it is still not right after this, call
 `lead`.
 
-**7. Merged.** When the pull request has both `review-passed` and `test-passed`, the developer calls the
+**7. Merged.** When the pull request has both `review-passed` and `test-passed`, the developer brings
+its branch up to `origin/main`, runs the **full test** once more, since `main` has moved on since the
+tester ran it, and only when it passes calls the
 tool **`merge`** with its number, and with what changed and how to see it in one minute. Never
 `gh pr merge`. The tool marks the issue `ready`, and then one of two things happens:
 
@@ -207,7 +212,7 @@ nothing anywhere else.
 ## The lead's own list
 
 - **At the start:** read the board and the queued issues. Write the plan as a comment in the team's log
-  (the issue labelled `team-log`): the order, who takes what, what waits for what. Send for grades where
+  (the issue labelled `team-log`: it is there already, find it with `gh issue list --label team-log`, and never open another): the order, who takes what, what waits for what. Send for grades where
   "Done when" is missing. Then assign: one message per developer. Wake only as many as the queue needs.
 - **After a restart** (a message from `operator` says so): look at the board, ask each agent that had
   work whether it is back, and hand on the work of whoever does not answer.
