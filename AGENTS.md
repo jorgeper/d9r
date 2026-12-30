@@ -68,6 +68,12 @@ issues. `README.md` says what is in it.
 11. **GitHub only, for now.** No layer for other trackers before somebody needs a second one.
 12. **Keep it small.** A page that grows is a sign that something belongs elsewhere, or nowhere.
 
+## The engine is worked on in the owner's fork
+
+neural-swarms, the swarm engine, is another person's project. Everything of ours is done in the owner's
+fork, `jorgeper/neural-swarms`: its issues, its branches, its pull requests. Nothing is written to the
+repo it was forked from. `protocol.md`, "Primitives on this machine", has the rule for every agent.
+
 ## Before a change is done
 
 - `claude plugin validate .` passes.

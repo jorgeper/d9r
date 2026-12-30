@@ -111,6 +111,12 @@ another program".
 The engine is another project's program, and is not part of this plugin. An install takes a copy: a
 change made in the clone afterwards is in use only after the next install.
 
+**Work on the engine goes to the owner's fork, never to the original.** The owner uses a fork of the
+engine. The repo it was forked from is another person's, and nothing of ours is written there: no issue,
+no comment, no pull request, no push. An agent that finds something wrong with the engine, or changes
+it, does so in the fork, and names that repo in every call: in a clone of a fork, `gh` writes to the
+original unless it is told otherwise (`--repo <owner>/<fork>`). `README.md`, "neural-swarms", names the fork.
+
 ## Projects and their types
 
 The Deliverator knows nothing of any project. What differs from one project to the next is in the
