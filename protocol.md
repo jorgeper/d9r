@@ -1,0 +1,195 @@
+# The protocol: what can be done, how, and how it is recorded
+
+The Deliverator works through **primitives**: the operations the owner wants done. Each has a target
+(one issue, the whole project, or this machine), somebody whose word it needs, one way it is done, and a way it is
+recorded. This page defines them. Every agent reads it, and so does every agent it starts.
+
+The record is GitHub, never an agent's memory: a new session, after a crash or after weeks, reads the
+issues and knows what the last one knew.
+
+## How a primitive is done
+
+| Way | What it is | What the owner does |
+|---|---|---|
+| **A command** | A step that needs no judgement: the owner's word is all of it | Types `d9r <command>`. No model is involved |
+| **A skill** | A procedure: how one thing is done, also when it takes judgement or is a conversation | Types `/d9r:<skill>` in any session, or says it there, or says it to the orchestrator |
+| **An agent** | A role: a session with instructions and limits of its own, which uses skills | Keeps it open, or goes to it, and talks to it |
+
+**Choosing between them:**
+
+1. **Does it need judgement?** No: a command, and a skill of the same name that runs it, so that it
+   can be typed or said.
+2. Yes: **a skill.** Whatever is one procedure is a skill, so that the owner can run it wherever
+   they are and any agent can run it for them. A skill is never also an agent.
+3. **An agent only for a role**: something the owner keeps open or goes to, which is more than one
+   procedure. There are two. The **orchestrator** is the one the owner talks to all day: it uses
+   every skill on the owner's word, and looks after the team. The **thinker** is where the owner goes
+   to think something through: it may change nothing.
+
+**Where a skill runs** is decided by one question: does it need anything from the owner once it has
+started?
+
+- **It does: it runs in the session the owner is in**, on that session's model. An interview is one:
+  grading, designing a team, setting a project up. So is filing an issue, which is written from what
+  the owner was just looking at.
+- **It does not: it runs by itself in a helper**, on a cheaper model, and its result comes back.
+  Releasing and installing are so. Such a skill cannot ask: what it would ask, it takes as an
+  argument, or it says in its result and stops.
+
+**What follows:**
+
+- The orchestrator has the same skills as the owner. Whatever the owner can type, they can ask the
+  orchestrator for, and it uses that skill and adds nothing of its own.
+- Nobody does by other means what a command or a skill does.
+- What the agents of a team do among themselves is no primitive: it is their handbook's.
+
+## The order
+
+    file -> go -> [grade] -> build -> ready -> [accept] -> merge        on an issue
+                                                       release -> install    on the project
+
+The steps in brackets are **gates**: they wait for the owner, and only some issues have them ("The
+gates", below). `build`, `ready` and `merge` are the team's own steps.
+
+## Primitives on an issue
+
+| Primitive | What it means | Whose word it needs | How it is done | How it is recorded |
+|---|---|---|---|---|
+| **file** | Something is wrong or missing, and must not be lost. It goes to the backlog: nobody's work | anyone's: the owner's, or an agent's that found something | skill `d9r:file`, which writes the issue's text | a new issue with a priority, `P0`, `P1` or `P2` |
+| **go** | The owner wants this issue worked on now | the owner's only | command `d9r go` | the label `queued` |
+| **grade** | The owner agrees to the checks that say the issue is resolved: its "Done when" | the owner's only | skill `d9r:grade`, an interview | a part "Done when" in the issue's text, and the label `grades-approved` |
+| **build** | The issue is built, checked, and brought to a pull request | the owner's go, and nothing more | the project's team, as its handbook says | the labels `in-progress`, then `ready` with a comment: what changed, and how to see it in one minute |
+| **answer** | The owner's reply to something an agent asked | the owner's only | command `d9r answer` | a comment on the issue, and `needs-owner` comes off |
+| **hold** | The owner wants to say yes to this one issue before it is merged, whatever its priority | the owner's only | command `d9r hold` | the label `ask-before-merge` |
+| **accept** | The owner tried the change and says yes to it | the owner's only | command `d9r accept` | the label `accepted` |
+| **merge** | The change goes into `main`, and the issue is done | nobody's, when no gate holds it back | the project's team: its own merge gate | the issue is closed. The change brought its line under `## Unreleased` in `CHANGELOG.md` |
+
+An issue that nobody said **go** on is nobody's work, however useful it looks.
+
+## Primitives on the project
+
+| Primitive | What it means | Whose word it needs | How it is done | How it is recorded |
+|---|---|---|---|---|
+| **waiting** | See what waits on the owner, in this repo or in all of them | nobody's | command `d9r waiting` | nothing: it only reads |
+| **board** | See where the work stands | nobody's | command `d9r board` | nothing: it only reads |
+| **release** | What is on `main` becomes a version | the owner's, each time | skill `d9r:release`, in a helper | a commit `Release vX.Y.Z`, the tag `vX.Y.Z`, and a GitHub release with that version's part of `CHANGELOG.md` |
+| **install** | A version is put where it is used. What that means is the project's own business | the owner's, each time | skill `d9r:install`, in a helper, by running the project's install command | by that command: it knows what is installed, and what was there before |
+| **set up** | A project is made ready for the Deliverator: its page, its team, its labels. It finishes a setup that is half done | the owner's | skill `d9r:setup`: it is done in the session the owner is in, with a few questions | what its steps record: `d9r.md`, the team's folder, the labels |
+| **project** | See the project types, and what this project's page, `d9r.md`, still lacks | nobody's | command `d9r project` | nothing: it only reads |
+| **set a project up** | The page and the files of a project type are copied into the project | the owner's | command `d9r project add` | `d9r.md` and the type's files in the repo, and `.d9r/type.json`: which type, and of which version |
+| **update a project** | What was not changed in the project is brought up to its type | the owner's | command `d9r project update` | the same files |
+| **team** | See the reference teams, and the teams this project has | nobody's | command `d9r team` | nothing: it only reads |
+| **add a team** | A reference team is copied into the project, as it is | the owner's | command `d9r team add` | the folder `team/<name>/` in the repo, with `reference.json`: which reference it came from, and of which version |
+| **update a team** | A copy that was not changed in the project is brought up to its reference | the owner's | command `d9r team update` | the same folder, and its `reference.json` |
+| **remove a team** | A team is taken out of the project | the owner's | command `d9r team remove` | the folder is gone from the repo |
+| **design a team** | A new team is made for the project, or what a copied one leaves open is filled in | the owner's | skill `d9r:team-design` | the folder `team/<name>/` in the repo |
+| **make a reference** | A project's team becomes a reference team, with everything of the project taken out | the owner's | skill `d9r:team-design` | the folder `teams/<name>/` in the Deliverator's own repo |
+| **team status** | See whether the project's team is at work, and how each agent is doing | nobody's | command `d9r team status` | nothing: it only reads |
+| **stop the team** | The team is stopped before its queue is empty | the owner's | command `d9r team stop` | the swarm engine's record of the run |
+| **tell the team** | The owner's word is passed to the team's lead | the owner's | command `d9r team tell` | the swarm engine's record of the run |
+| **look after the team** | The team is put to work when something is queued and it is not at work, watched while it works, and brought back when the program that runs it dies | nobody's: it follows from a go | agent: the orchestrator, with `d9r team start`, `watch` and `revive` | what it did, said to the owner |
+| **think** | Think something through with the owner, before it is anybody's work | the owner's | agent: the thinker | what was decided, as a comment on the issue it was about, and the issues it files |
+
+A yes for one of these is not a yes for the next: "release it" installs nothing.
+
+## Primitives on this machine
+
+| Primitive | What it means | Whose word it needs | How it is done | How it is recorded |
+|---|---|---|---|---|
+| **engine** | See which version of the swarm engine is installed, and from where | nobody's | command `d9r engine` | nothing: it only reads |
+| **install the engine** | The engine is installed, or installed again, from its source: a clone of it on this machine, or a git address. Every project here uses it from then on | the owner's, each time | command `d9r engine install` | by `uv`, which holds the installed copy, and in `.d9r/engine.json` in the home folder: the source, its commit, and when |
+
+The engine is another project's program, and is not part of this plugin. An install takes a copy: a
+change made in the clone afterwards is in use only after the next install.
+
+## Projects and their types
+
+The Deliverator knows nothing of any project. What differs from one project to the next is in the
+project's own repo: its page, `d9r.md`, and the scripts the page names, such as its install command.
+Every agent reads there how the project is run, checked, tried, released and installed.
+
+A **project type** (a web game, a command-line tool) is a reference kept in this plugin, in
+`project-types/<type>/`: the page as far as it is true for every project of that type, and the files such
+a project needs. It names no project. What is true for one project only is written into that
+project's copy.
+
+A new type is taken from a project that works: its page is gone through with the owner, and what is
+true for every project of that type becomes the type (the `d9r:project` skill).
+
+**A project that is not set up** has no page or no team. Filing an issue, and asking what waits, work
+there all the same. An agent that needs what is missing, to build, release or install, does not guess
+it: it says what is missing and that `/d9r:setup` makes it.
+
+## Teams and their handbooks
+
+All work on issues is done by a project's team: agents that the swarm engine runs, and that talk to
+each other. A project's teams are in its repo, a folder each, `team/<name>/`. A **reference team** is
+a working team kept in this plugin, in `teams/<name>/`, that names no project and can be copied into
+any. A team's folder holds `team.yaml`, `HANDBOOK.md`, its world when it has one, and a `README.md`.
+
+A team writes the labels of this page through the board and in no other way. The labels it needs for
+its own work, who has what and how a review went, are its handbook's, and must not be any of this
+page's.
+
+This page is between the owner and a team. How the work gets from **go** to **merge** inside it, who
+builds, who reviews, how often, who asks whom, is not here: that is the team's **handbook**,
+`HANDBOOK.md` in its folder. Whatever a handbook says, this page holds over it.
+
+## The board
+
+Everything that is written on an issue is written by one program, `scripts/board.py` in this plugin,
+which is what `d9r` runs. Besides the owner's commands above it has the steps that agents record their
+own work with. They are not primitives: the owner never asks for them.
+
+| Step | Who | What it records |
+|---|---|---|
+| `d9r file` | the `d9r:file` skill | the new issue, once the skill has written its text |
+| `d9r start` | the team's agent that takes a queued issue | `in-progress` on, `queued` off. Refused when nobody said go, or when a gate still waits |
+| `d9r ready` | the team's agent that built it | `ready`, and the comment that says what changed |
+| `d9r ask` | an agent that cannot go on without the owner | a comment that starts `Question:`, with the options and what it will do without an answer, and `needs-owner` |
+| `d9r note` | an agent that adds something to an issue, as the thinker does after a conversation | a comment signed with its name. Nothing waits, and no label changes |
+| `d9r grades` | the `d9r:grade` skill, and a team's tester | the part "Done when", and with `--approved` the label `grades-approved` |
+| `d9r merged` | the team's merge gate | the issue is closed. Refused while a gate holds it back |
+| `d9r gates` | anyone | nothing: it says which gates an issue has |
+
+**No label by hand.** The names of the labels are in that program and on this page, and nowhere else.
+When it refuses a step, say what it said: never do its work by other means.
+
+## The gates
+
+A gate is a primitive of the owner's that an issue waits for. Which issues wait depends on the
+priority:
+
+| Priority | Waits for **grade** before it is built | Waits for **accept** before it is merged |
+|---|---|---|
+| `P0` | yes | yes |
+| `P1` | no: it is built on a draft of "Done when" | no: the owner is told when it is merged |
+| `P2` | no | no |
+
+**hold** adds the second gate to any one issue.
+
+## What waits on the owner
+
+**Everything that waits on the owner is an open issue labelled `needs-owner`.** There is no other
+list, and **waiting** shows it. The first line of the issue's last comment says which primitive is
+asked for:
+
+- `Question:` an **answer**.
+- `Grades:` a **grade**.
+- `Accept:` an **accept**.
+
+An agent that asks takes other work meanwhile: a question never stops the rest. Something that belongs
+to no issue (a run broke, the tokens are nearly used up) gets a small issue of its own, with that
+label.
+
+## Rules for everyone
+
+- **Who spoke.** All agents write as the owner's account. So every comment an agent writes starts with
+  its name in bold: `**orchestrator:**`, `**dev-1:**`, and an answer it passes on with
+  `**owner, through orchestrator:**`. The board does that. A comment without such a name is the owner's
+  own, and it wins over the issue's text and over this page.
+- **The project's page.** A repo that is worked on has a page `d9r.md` at its top: how to run it, how
+  to check it, what nobody may change, how it is released and installed. `d9r project` gives a project its page, from a project type, and says what it lacks. An agent that builds, tests, releases or installs reads it first.
+- **Nothing leaves without being read.** A push, a comment, an issue: all of it is published. Read it
+  first. No key, token, password, email address, real person's name, path under a home folder, or
+  name of a machine or of a private repo.

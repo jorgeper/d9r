@@ -1,0 +1,71 @@
+# How this project works
+
+An app for Windows and the Mac, built with Tauri 2: Rust underneath, a web page as its face.
+
+## Run it
+Needs Rust, and the tools Tauri needs on each system. Windows: the MSVC build tools, the Windows SDK
+and WebView2. Mac: the Xcode command line tools.
+
+TODO: the package manager and its install line for a fresh copy (`bun install --frozen-lockfile`, or
+`npm ci`), the line that starts the app from the repo on Windows and on the Mac, what else must be on
+the machine, and where the app is then seen: a window, the tray, the menu bar.
+
+## Check it
+TODO: every command that must pass before a change is ready, in order, and what the last one prints
+when all is well. Say what must not run at the same time as the check.
+
+## Try a change
+A copy built from the repo is the same app as the installed one: it shares its settings and its data,
+and where the app allows only one running copy, it hands over to the installed one and exits. So a
+change is tried under another identifier, which gives it a data folder of its own:
+
+    TAURI_CONFIG='{"identifier":"com.example.<app>.try"}' <the line that builds or runs the app>
+
+TODO: the whole line for this app on Windows and on the Mac, and how a person reaches the part that
+changed. If this app cannot be run beside the installed one, say so, and say what a try touches.
+
+## Do not change
+- `node_modules/`, `target/`, `gen/`, and the lock files by hand.
+- What is generated: change its source and run the command that makes it.
+
+TODO: which files and folders are generated here, and the command for each (the page's bundled parts,
+the icons, the notices of other people's licences). And what is the owner's: specifications, existing
+tests that may not be weakened.
+
+## Limits
+A release build is heavy: one at a time on a machine, and never beside the check.
+
+TODO: whether only one copy of the app can run, the ports its development server and its tests take,
+and any command that deletes the app's settings or data.
+
+## Team
+TODO: which of the project's teams, in `team/`, builds what is queued when the owner names none.
+
+## Release
+The tag is `v<version>`. Pushing it starts the release workflow on GitHub, which checks the tag against
+the version in the files, builds the Windows installer and the Mac disk image on GitHub's own
+machines, and attaches them to a GitHub release. Nothing is built on this machine for a release. The
+Windows installer is not signed; the Mac app is signed ad hoc and not notarized.
+
+TODO: every file that holds the version number, and the command that moves them all, when there is
+one. Whether a suffix such as `-alpha.3` is in the files or in the tag only. Whether the release is
+published at once or left as a draft for the owner to publish. Where the notes come from: the
+project's `CHANGELOG.md`, or GitHub's own list. What is done after the push: watching the workflow,
+trying the installer.
+
+## Install
+A version is installed from its GitHub release: download the file for this system, and
+
+- Windows: run the `setup.exe`;
+- Mac: drag the app to Applications, then `xattr -dr com.apple.quarantine "/Applications/<App>.app"`,
+  because it is not notarized.
+
+Its data is kept under the app's identifier, in the user's application data folder, and an install
+leaves it alone.
+
+TODO: the one command, and how to ask it for each of these. Until the project has one, say which of
+them have no command:
+- install a version, or what is on main
+- show what would change, and change nothing
+- say what is installed now
+- go back to what was installed before

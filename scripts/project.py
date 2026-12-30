@@ -1,0 +1,199 @@
+#!/usr/bin/env python
+"""A project's page, d9r.md, and the project types it can be copied from.
+
+Everything that differs from one project to the next is in the project's own repo: its page, d9r.md,
+at the top, and whatever scripts the page names. A project type (a web game, a command-line tool)
+is a reference kept in this plugin, in project-types/<type>/: a page that is filled in as far as it is
+true for every project of that type, and the files such a project needs. It names no project.
+
+    d9r project                 the types there are, and how this project's page stands
+    d9r project add <type>      copy that type's page and files into this project
+    d9r project update          bring the files that were not changed here up to the type
+
+A type's folder mirrors a repo: each file in it goes to the same place in the project. Its README.md
+is about the type, and is not copied. .d9r/type.json in the project says which type it came from.
+"""
+import argparse
+import hashlib
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+PLUGIN = pathlib.Path(__file__).resolve().parent.parent
+TYPES = PLUGIN / "project-types"
+PAGE = "d9r.md"
+ORIGIN = pathlib.Path(".d9r") / "type.json"
+PARTS = ("Run it", "Check it", "Try a change", "Do not change", "Limits", "Team", "Release", "Install")
+NEEDED = {"Run it": "a team cannot start the project", "Check it": "nobody can tell whether a change is ready",
+          "Try a change": "a tester cannot look at a change", "Release": "no version can be cut",
+          "Install": "nothing can be installed"}
+
+
+class Refused(Exception):
+    pass
+
+
+def project():
+    done = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise Refused("This folder is not in a git repo: there is no project here.")
+    return pathlib.Path(done.stdout.strip())
+
+
+def plugin_version():
+    try:
+        return json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, ValueError, KeyError):
+        return "unknown"
+
+
+def mark(path):
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+
+
+def files_of(kind):
+    """Each file of a type, as its place in a project."""
+    return sorted(path.relative_to(kind).as_posix() for path in kind.rglob("*")
+                  if path.is_file() and "__pycache__" not in path.parts and path.relative_to(kind).as_posix() != "README.md")
+
+
+def first_line(folder):
+    readme = folder / "README.md"
+    for line in readme.read_text(encoding="utf-8").splitlines() if readme.is_file() else []:
+        if line.strip() and not line.startswith("#"):
+            return line.strip()
+    return ""
+
+
+def types():
+    return sorted(folder for folder in TYPES.iterdir() if (folder / PAGE).is_file()) if TYPES.is_dir() else []
+
+
+def origin_of(root):
+    try:
+        return json.loads((root / ORIGIN).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def parts_of(text):
+    """Each part of a page: its heading, and what is under it."""
+    found = {}
+    for match in re.finditer(r"^## (.+?)\s*\n(.*?)(?=^## |\Z)", text, re.S | re.M):
+        found[match.group(1).strip()] = match.group(2).strip()
+    return found
+
+
+def show(args):
+    print("Project types, in the Deliverator:")
+    for folder in types():
+        print(f"  {folder.name}: {first_line(folder)}")
+    if not types():
+        print("  (none yet)")
+    try:
+        root = project()
+    except Refused:
+        print("\nThis folder is not in a project.")
+        return
+    page = root / PAGE
+    if not page.is_file():
+        print(f"\nThis project has no page, {PAGE}: no agent knows how it is run, checked, released or installed. "
+              "d9r project add <type>")
+        return
+    origin = origin_of(root)
+    print(f"\nThis project's page, {PAGE}: " + (f"from the type {origin['type']} of d9r {origin['d9r']}." if origin
+                                                 else "written for this project, from no type."))
+    if origin:
+        kind = TYPES / origin["type"]
+        if not kind.is_dir():
+            print("  That type is no longer in the Deliverator.")
+        else:
+            now = {name: mark(kind / name) for name in files_of(kind)}
+            moved = sorted(name for name, was in origin["files"].items() if name in now and now[name] != was)
+            new = sorted(name for name in now if name not in origin["files"])
+            here = sorted(name for name, was in origin["files"].items() if (root / name).is_file() and mark(root / name) != was)
+            if moved or new:
+                print(f"  The type has changed since: {', '.join(moved + new)}. d9r project update")
+            if here:
+                print(f"  Changed here, as it should be where the project differs: {', '.join(here)}.")
+    parts = parts_of(page.read_text(encoding="utf-8"))
+    open_parts = [name for name, body in parts.items() if re.search(r"^TODO:", body, re.M)]
+    missing = [f"{name} ({why})" for name, why in NEEDED.items() if not parts.get(name)]
+    if open_parts:
+        print(f"  Still to be written: {', '.join(open_parts)}.")
+    if missing:
+        print(f"  Not there: {'; '.join(missing)}.")
+    if not open_parts and not missing:
+        print("  Every part an agent needs is written.")
+
+
+def add(args):
+    kind = TYPES / args.type
+    if not (kind / PAGE).is_file():
+        raise Refused(f"There is no project type \"{args.type}\". The types: "
+                      f"{', '.join(folder.name for folder in types()) or 'none yet'}.")
+    root = project()
+    names = files_of(kind)
+    there = [name for name in names if (root / name).exists()]
+    if there:
+        raise Refused(f"This project already has {', '.join(there)}. Nothing was copied: a file of the project's is "
+                      "never written over. Move it away first, or bring the two together by hand.")
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(kind / name, root / name)
+    (root / ORIGIN).parent.mkdir(exist_ok=True)
+    (root / ORIGIN).write_text(json.dumps({"type": args.type, "d9r": plugin_version(),
+                                           "files": {name: mark(kind / name) for name in names}}, indent=2) + "\n",
+                               encoding="utf-8")
+    print(f"This project is now of the type {args.type}: {', '.join(names)}. Nothing is committed.")
+    print("What is true for this project only is still to be written into its page: d9r project")
+
+
+def update(args):
+    root = project()
+    origin = origin_of(root)
+    if not origin:
+        raise Refused("This project's page came from no type: there is nothing to bring it up to.")
+    kind = TYPES / origin["type"]
+    if not kind.is_dir():
+        raise Refused(f"The type \"{origin['type']}\" is no longer in the Deliverator.")
+    done, kept, same = [], [], 0
+    for name in files_of(kind):
+        new, was, target = mark(kind / name), origin["files"].get(name), root / name
+        if was == new:
+            same += 1
+        elif not target.exists() or (was and mark(target) == was):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(kind / name, target)
+            origin["files"][name] = new
+            done.append(name)
+        else:
+            kept.append(name)
+    origin["d9r"] = plugin_version()
+    (root / ORIGIN).write_text(json.dumps(origin, indent=2) + "\n", encoding="utf-8")
+    print(f"Brought up to the type {origin['type']}: {', '.join(done) or 'nothing'}." + (f" {same} file(s) were up to date." if same else ""))
+    if kept:
+        print(f"Left as they are, because they were changed in this project and in the type: {', '.join(kept)}. "
+              f"Compare each with {(kind).as_posix()}/<file> and carry over by hand what the project wants.")
+
+
+def main(argv=None):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(prog="d9r project", description="A project's page, and the project types.")
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("add", help="copy a type's page and files into this project").add_argument("type")
+    commands.add_parser("update", help="bring the files that were not changed here up to the type")
+    args = parser.parse_args(argv)
+    try:
+        {"add": add, "update": update}.get(args.command, show)(args)
+    except Refused as refusal:
+        print(f"Refused: {refusal}")
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

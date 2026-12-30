@@ -1,0 +1,11 @@
+{
+  "name": "deliverator",
+  "owner": { "name": "jorgeper" },
+  "plugins": [
+    {
+      "name": "d9r",
+      "source": "./",
+      "description": "The Deliverator: a small staff of agents that builds apps through GitHub issues."
+    }
+  ]
+}

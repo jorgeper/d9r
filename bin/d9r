@@ -1,0 +1,5 @@
+#!/bin/sh
+# The d9r command: d9r waiting, d9r accept 7, d9r engine. See scripts/d9r.py.
+here=$(dirname "$0")
+if python -c "" >/dev/null 2>&1; then exec python "$here/../scripts/d9r.py" "$@"; fi
+exec python3 "$here/../scripts/d9r.py" "$@"
