@@ -131,7 +131,9 @@ Everything here works the same in both programs, but for this:
   GitHub, set it yourself: `/statusline`, or `statusLine` in its settings, with
   `python <the installed plugin>/scripts/copilot_status.py`.
 - **`release` and `install` run in your session**, on its model, and not in a helper on a cheaper one.
-- **A team's agents run on `claude` and `codex`**, not on Copilot: the swarm engine cannot do that yet.
+- **A team's agents can run on Copilot too**, on Windows. The reference teams come with `claude` and `codex`. In the
+  project's `team.yaml`, give an agent `command: [copilot, --acp]` and a model by Copilot's name for it, such as
+  `claude-opus-5.6`. Copilot's sandbox makes commands slow; the engine's `docs/sandbox.md` says how to turn it off.
 
 ## Working on a project
 
