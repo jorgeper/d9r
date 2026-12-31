@@ -1,7 +1,7 @@
 ---
 name: install
 description: Put a version of the project where it is used, with the project's own install command - a version, what is on main, or the one before - or say what is installed. Use when the owner says "install it", "install 1.4.0", "install main", "update it", "roll back", "what is installed".
-argument-hint: [what to install: a version, main, or "roll back". Without one it says what is installed]
+argument-hint: '[what to install: a version, main, or "roll back". Without one it says what is installed]'
 model: sonnet
 context: fork
 background: false

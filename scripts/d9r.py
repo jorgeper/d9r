@@ -17,7 +17,9 @@ except OSError:
     pass
 
 first = sys.argv[1] if len(sys.argv) > 1 else ""
-if first in ("engine", "team", "project"):
+if first == "where":
+    print(HERE.parent)
+elif first in ("engine", "team", "project"):
     __import__(first).main(sys.argv[2:])
 else:
     import board

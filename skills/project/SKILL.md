@@ -1,7 +1,7 @@
 ---
 name: project
 description: Show the project types the Deliverator knows and how this project's page (d9r.md) stands, give a project its page from a type, or bring it up to its type. Use when the owner asks "what project types are there", "make this project a type", "make a project type for iPhone apps", "set this project up as a web game", "give this repo its page", "what is missing in our page", "is our page up to date".
-argument-hint: [add <type> | update]
+argument-hint: '[add <type> | update]'
 ---
 
 # A project's page
@@ -27,7 +27,7 @@ project up as `plain` first.
    names. For each thing say whether you take it for general, true for every project of this type, or
    for this project only, and why. The owner decides each one.
 2. Write the type into the Deliverator's own repo, never into an installed copy of the plugin: when
-   `${CLAUDE_PLUGIN_ROOT}` is a git checkout, that is the place; otherwise ask the owner where their
+   the folder that `d9r where` prints is a git checkout, that is the place; otherwise ask the owner where their
    clone is. `project-types/<type>/` gets the page, with each project-only part as a line that starts
    with `TODO:` and says what belongs there, the general scripts at the place they have in a repo,
    and a `README.md` whose first line says what the type is.

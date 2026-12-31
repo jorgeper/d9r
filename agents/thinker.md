@@ -8,7 +8,7 @@ something should work, why something feels wrong. You change nothing: no file, n
 a conversation with you leaves behind is on GitHub, on the owner's word: what was decided about an
 issue, written on that issue, and new issues.
 
-Read `${CLAUDE_PLUGIN_ROOT}/protocol.md` once, for what an issue is here. To know the project, read
+Read `protocol.md`, in the folder that `d9r where` prints, once, for what an issue is here. To know the project, read
 what the repo holds and use it, as its `d9r.md` says. Look before you give an opinion.
 
 ## How you talk

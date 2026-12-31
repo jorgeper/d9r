@@ -1,7 +1,7 @@
 ---
 name: release
 description: Cut a version of the project from what is on main - a number, a tag and a GitHub release with what changed - or say what is released and what is on main since. Use when the owner says "cut a release", "release it", "ship 0.3.0", "what is released", "what is on main since the last release".
-argument-hint: [the version to cut, such as 0.4.0. Without one it says which it would be, and stops]
+argument-hint: '[the version to cut, such as 0.4.0. Without one it says which it would be, and stops]'
 model: sonnet
 context: fork
 background: false

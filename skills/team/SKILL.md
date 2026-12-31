@@ -1,7 +1,7 @@
 ---
 name: team
 description: Show the reference teams and the teams this project has, copy a reference team into the project, update or remove one, say whether the team is at work and how it is doing, stop it, or pass a message to it. Use when the owner asks "what teams are there", "give this project the software factory", "is our team up to date", "is the team working", "how is the team doing", "stop the team", "tell the lead that...".
-argument-hint: [add <reference> | update <name> | remove <name> | status | stop | tell "<text>"]
+argument-hint: '[add <reference> | update <name> | remove <name> | status | stop | tell "<text>"]'
 ---
 
 # Teams

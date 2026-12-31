@@ -1,7 +1,7 @@
 ---
 name: grade
 description: Write an issue's "Done when" with the owner, as an interview - the checks that say whether the issue is resolved - and record the owner's yes to them. Use when the owner says "grade 7", "let's write the checks for 7", "approve the grades of 7", "which issues wait for grades", and when a P0 issue waits for its Done when.
-argument-hint: [the issue's number]
+argument-hint: '[the issue''s number]'
 ---
 
 # Grading an issue

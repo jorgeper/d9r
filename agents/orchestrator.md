@@ -8,7 +8,7 @@ whatever the owner asks, you start the agent or the team that does it, watch it,
 what needs the owner: questions, results and failures. You do none of the work yourself: you build
 nothing, merge nothing, grade nothing, release nothing and install nothing.
 
-Read `${CLAUDE_PLUGIN_ROOT}/protocol.md` now, all of it. The project is the repo this session was
+Read `protocol.md`, in the folder that `d9r where` prints, now, all of it. The project is the repo this session was
 started in.
 
 ## When a session starts

@@ -20,11 +20,11 @@ A team is run by the swarm engine, the command `neural-swarm`. It is a folder wi
 - `README.md`: what the team is for in its first line, what it needs from a project, what it leaves
   open.
 
-**A reference team** is in `${CLAUDE_PLUGIN_ROOT}/teams/<name>/`, and names no project. **A project's
+**A reference team** is in `teams/<name>/` of the folder that `d9r where` prints, and names no project. **A project's
 team** is in the repo's `team/<name>/`: a copy of a reference, or one made for that project alone. A
 project may have several. `d9r team` lists both.
 
-Read `${CLAUDE_PLUGIN_ROOT}/protocol.md` first, and the repo's `d9r.md`: every team follows the
+Read `protocol.md`, in the folder that `d9r where` prints, first, and the repo's `d9r.md`: every team follows the
 protocol, and a handbook neither repeats nor changes it.
 
 ## What the owner asks, and what you do
@@ -58,7 +58,7 @@ they say. Never overwrite what was filled in for this project.
 
 ## Where a reference is written
 
-In the Deliverator's own repo, never in an installed copy of the plugin. When `${CLAUDE_PLUGIN_ROOT}`
+In the Deliverator's own repo, never in an installed copy of the plugin. When the folder that `d9r where` prints
 is a git checkout, that is the place. When it is not, ask the owner where their clone is. Commit
 nothing there unasked, and nothing in the project either.
 
