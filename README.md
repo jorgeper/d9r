@@ -74,10 +74,16 @@ You need [Claude Code](https://claude.com/claude-code) or
    **In Copilot CLI**, in a terminal: `copilot plugin marketplace add jorgeper/d9r`, then
    `copilot plugin install d9r@deliverator`. "In Copilot CLI", below, says what differs there.
 
-   **From a clone**, to work on the plugin itself: name the clone's folder instead of `jorgeper/d9r`, in either program.
-   Copilot CLI then uses the clone as it stands: a change is there in the next session. Claude Code takes a copy, and
-   takes a new one only when the version was raised, or when the plugin is uninstalled and installed again. To try a
-   change in one session of either, without installing: `--plugin-dir <the clone>`.
+   **From a clone**, to work on the plugin itself. Both take a copy of the folder as it stands, so have `main` there, with
+   nothing uncommitted:
+
+   - Claude Code: `claude plugin marketplace add <the clone>`, then the install line above. `claude plugin update
+     d9r@deliverator` takes a new copy when the version was raised.
+   - Copilot CLI: `copilot plugin install <the clone>`, and `copilot plugin update d9r` for a new copy. Copilot says that
+     this way of installing will go one day. Do not add the clone as a marketplace there: Copilot then runs the clone
+     itself, with whatever is half done in it.
+
+   To try a change in one session of either, without installing: `--plugin-dir <the clone>`.
 
 3. **Install the swarm engine**, from my fork. In any session, type:
 
