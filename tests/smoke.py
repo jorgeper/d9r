@@ -26,9 +26,10 @@ def ask(name, *args, **env):
 
 
 ask("claude", "plugin", "validate", ".")
+ask("claude", "plugin", "test", ".")
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:  # a home of its own: what is installed is not looked at
     said = ask("copilot", "--plugin-dir", str(ROOT), "skill", "list", COPILOT_HOME=home)
 missing = [skill for skill in SKILLS if f" {skill} - " not in said]
 if missing:
     sys.exit(f"FAILED: Copilot CLI does not load {', '.join(missing)}:\n{said}")
-print(f"PASSED: Claude Code accepts the plugin, and Copilot CLI loads its {len(SKILLS)} skills")
+print(f"PASSED: Claude Code accepts the plugin and shows its version, and Copilot CLI loads its {len(SKILLS)} skills")

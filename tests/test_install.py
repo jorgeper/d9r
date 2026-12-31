@@ -58,6 +58,10 @@ class Install(unittest.TestCase):
         for version in ("1.0.0", "1.1.0"):
             self.version(version)
             self.git("tag", f"v{version}")
+        self.copilot = pathlib.Path(room.name) / "copilot"
+        patch = mock.patch.dict(install.os.environ, COPILOT_HOME=str(self.copilot))
+        patch.start()
+        self.addCleanup(patch.stop)
         for name, value in (("ROOT", self.clone), ("HOME", self.home)):
             patch = mock.patch.object(install, name, value)
             patch.start()
@@ -111,6 +115,29 @@ class Install(unittest.TestCase):
             install.main(["main"])
         self.assertEqual((end.exception.code, both.has), (1, {"copilot": "1.1.0"}))
         self.assertIn("it did not work", out.getvalue())
+
+    def test_the_persons_own_status_line_is_kept_and_comes_back(self):
+        page = self.copilot / "settings.json"
+        script = self.copilot / "installed-plugins/deliverator/d9r/scripts/copilot_status.py"
+        script.parent.mkdir(parents=True)
+        self.home.mkdir()
+        for before in ({"statusLine": {"type": "command", "command": "python own.py", "padding": 1}, "theme": "dark"}, {"theme": "dark"}):
+            page.write_text(json.dumps(before), encoding="utf-8")
+            script.touch()
+            for _ in range(2):  # a second install does not take ours for the person's own
+                install.status_line()
+                now = json.loads(page.read_text(encoding="utf-8"))
+                self.assertIn("copilot_status.py", now["statusLine"]["command"])
+                self.assertEqual(now["theme"], "dark")
+            script.unlink()  # back to a version that has none
+            install.status_line()
+            self.assertEqual(json.loads(page.read_text(encoding="utf-8")), before)
+
+    def test_settings_that_cannot_be_read_are_left_alone(self):
+        self.copilot.mkdir()
+        (self.copilot / "settings.json").write_text("// by hand\n{}", encoding="utf-8")
+        self.assertIn("left as it is", install.status_line())
+        self.assertEqual((self.copilot / "settings.json").read_text(encoding="utf-8"), "// by hand\n{}")
 
     def test_an_unknown_version_is_refused(self):
         with self.assertRaises(SystemExit) as end:

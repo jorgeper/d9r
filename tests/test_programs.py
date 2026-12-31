@@ -55,6 +55,20 @@ class Programs(unittest.TestCase):
                                env={**os.environ, "HOME": str(home), "USERPROFILE": str(home)})
                 self.assertEqual((home / ".d9r" / "home").read_text(encoding="utf-8"), str(home / known), name)
 
+    def test_the_version_comes_after_the_persons_own_status_line(self):
+        script = ROOT / "scripts" / "copilot_status.py"
+        version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+        with tempfile.TemporaryDirectory() as home:
+            env = {**os.environ, "HOME": home, "USERPROFILE": home}
+            ask = lambda: subprocess.run([sys.executable, script], input=b'{"cwd": "shop"}', capture_output=True, check=True, env=env).stdout.decode("utf-8")
+            self.assertEqual(ask(), f"d9r {version}\n")
+            own = pathlib.Path(home) / "own.py"
+            own.write_text("import json, sys\nprint(json.load(sys.stdin)['cwd'])", encoding="utf-8")
+            (pathlib.Path(home) / ".d9r").mkdir()
+            (pathlib.Path(home) / ".d9r" / "copilot-status-line").write_text(f'"{sys.executable}" ~/own.py', encoding="utf-8")
+            said = ask()
+        self.assertTrue(said.startswith("shop") and said.endswith(f"d9r {version}\n"), said)
+
     def test_copilot_is_told_where_the_command_is(self):
         hook = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))["hooks"]["sessionStart"][0]
         for shell in ("powershell", "bash"):

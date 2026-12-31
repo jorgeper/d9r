@@ -6,6 +6,8 @@
   thinker and every skill. A team's agents still run on Claude and Codex.
 - `d9r where` says where the Deliverator is on this machine.
 - `python tools/install.py` puts a version of a clone in use in both programs, says what is installed, and goes back.
+- Both programs show under the prompt which Deliverator they run: Claude Code by itself, at the right end of the bottom
+  line, and Copilot CLI in its status line, which `tools/install.py` sets, after the person's own.
 - Running `d9r` from a clone no longer changes which Deliverator the teams at work use.
 
 What came before is in the messages of the commits, up to the tag `v0.4.1`.

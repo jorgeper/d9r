@@ -15,6 +15,7 @@ the clone itself the marketplace, both programs would run it as it stands, with 
 import argparse
 import datetime
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -125,6 +126,46 @@ def put_in(program):
     return None
 
 
+def program_home(program):
+    """The folder a program keeps its settings and plugins in: another one when this session was told so."""
+    told = os.environ.get({"claude": "CLAUDE_CONFIG_DIR", "copilot": "COPILOT_HOME"}[program])
+    return pathlib.Path(told or pathlib.Path.home() / f".{program}")
+
+
+def status_line():
+    """Makes Copilot CLI show the version under its prompt, after the person's own status line. Says what it did."""
+    home = program_home("copilot")
+    page, script = home / "settings.json", home / "installed-plugins" / SOURCE / PLUGIN / "scripts" / "copilot_status.py"
+    own = HOME / "copilot-status-line"
+    try:
+        settings = json.loads(page.read_text(encoding="utf-8")) if page.is_file() else {}
+    except ValueError:
+        return f"left as it is: {page} could not be read"
+    line = settings.get("statusLine") or {}
+    ours = "copilot_status.py" in line.get("command", "")
+    if not script.is_file():  # an older version: the person gets their own line back
+        if not ours:
+            return "this version shows none"
+        if own.is_file():
+            settings["statusLine"] = {**line, "command": own.read_text(encoding="utf-8")}
+        else:
+            del settings["statusLine"]
+        said = "this version shows none, so it is what it was before"
+    elif ours:
+        return "shows the version"
+    else:
+        if line.get("command"):
+            own.write_text(line["command"], encoding="utf-8")
+        else:
+            own.unlink(missing_ok=True)
+        settings["statusLine"] = {**line, "type": "command", "command": f'python "{script.as_posix()}"'}
+        said = "shows the version" + (f", after your own (`{line['command']}`)" if line.get("command") else "")
+    new = page.with_name("settings.json.new")
+    new.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    new.replace(page)
+    return said
+
+
 def install(what, dry_run):
     was = record().get("now")
     if what == "back":
@@ -143,7 +184,9 @@ def install(what, dry_run):
     (HOME / "plugin.json").write_text(json.dumps({"now": new, "before": record().get("before") if same else was}, indent=2), encoding="utf-8")
     wrong = {p: put_in(p) for p in there}
     for program in there:
-        print(f"{CALLED[program]}: " + (f"FAILED. {wrong[program]}" if wrong[program] else "installed"))
+        print(f"{CALLED[program]}: " + (f"FAILED. {wrong[program]}" if wrong[program] else f"installed, in {program_home(program)}"))
+    if "copilot" in there and not wrong["copilot"]:
+        print(f"Copilot CLI's status line: {status_line()}")
     for program in there:
         for one in installs(program):
             if one["where"]:
