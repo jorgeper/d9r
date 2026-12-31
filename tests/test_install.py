@@ -1,0 +1,127 @@
+"""tools/install.py, against a made-up clone and made-up programs: nothing on this machine is installed or read.
+
+    python -m unittest discover tests
+"""
+import contextlib
+import io
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
+
+import install    # noqa: E402
+
+
+class Programs:
+    """Claude Code and Copilot CLI, as far as install.py speaks to them."""
+
+    def __init__(self, missing=(), broken=(), own=None):
+        self.missing, self.broken, self.own, self.has, self.said = missing, broken, own, {}, []
+
+    def run(self, program, _, *step):
+        if program in self.missing:
+            return None
+        if step[0] == "list":
+            found = [{"id": "d9r@deliverator", "name": "d9r", "marketplace": "deliverator", "scope": "user", "version": self.has[program]}] if program in self.has else []
+            if self.own and program == "claude":
+                found.append({"id": "d9r@deliverator", "scope": "local", "version": self.own, "projectPath": "/work/shop"})
+            return True, json.dumps(found)
+        if step == ("marketplace", "list"):
+            return True, "deliverator" if program in self.has else ""
+        self.said.append((program, *step))
+        if program in self.broken:
+            return False, "it did not work"
+        if step[0] == "install":
+            source = json.loads((install.folder() / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))["plugins"][0]["source"]
+            with tempfile.TemporaryDirectory() as copy:  # what the programs do with a git address and a commit
+                subprocess.run(["git", "clone", "-q", "--no-checkout", source["url"], copy], check=True, capture_output=True)
+                subprocess.run(["git", "-C", copy, "checkout", "-q", source["sha"]], check=True, capture_output=True)
+                self.files = sorted(f.name for f in pathlib.Path(copy).iterdir() if f.name != ".git")
+                self.has[program] = json.loads((pathlib.Path(copy) / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+        if step[0] == "uninstall":
+            self.has.pop(program)
+        return True, ""
+
+
+class Install(unittest.TestCase):
+    def setUp(self):
+        room = tempfile.TemporaryDirectory()
+        self.addCleanup(room.cleanup)
+        self.clone, self.home = pathlib.Path(room.name) / "clone", pathlib.Path(room.name) / "home"
+        (self.clone / ".claude-plugin").mkdir(parents=True)
+        self.git("init", "-q", "-b", "main")
+        for version in ("1.0.0", "1.1.0"):
+            self.version(version)
+            self.git("tag", f"v{version}")
+        for name, value in (("ROOT", self.clone), ("HOME", self.home)):
+            patch = mock.patch.object(install, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.clone, "-c", "user.name=Ana", "-c", "user.email=ana@example.com", *args], check=True, capture_output=True)
+
+    def version(self, number):
+        (self.clone / ".claude-plugin/plugin.json").write_text(json.dumps({"version": number}), encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", f"Work on {number}")
+
+    def do(self, programs, *args):
+        out = io.StringIO()
+        with mock.patch.object(install, "run", programs.run), contextlib.redirect_stdout(out):
+            install.main(list(args))
+        return out.getvalue()
+
+    def test_a_version_goes_into_both_and_back_brings_the_one_before(self):
+        both = Programs()
+        self.do(both, "1.0.0")
+        self.assertEqual(both.has, {"claude": "1.0.0", "copilot": "1.0.0"})
+        self.do(both, "main")
+        self.assertEqual(both.has, {"claude": "1.1.0", "copilot": "1.1.0"})
+        self.do(both, "main")  # once more changes nothing about what was there before
+        self.do(both, "back")
+        self.assertEqual(both.has, {"claude": "1.0.0", "copilot": "1.0.0"})
+
+    def test_what_is_not_committed_is_never_installed(self):
+        (self.clone / "half-done.md").write_text("half done", encoding="utf-8")
+        both = Programs()
+        self.do(both, "main")
+        self.assertEqual(both.files, [".claude-plugin"])
+
+    def test_a_dry_run_changes_nothing(self):
+        both = Programs()
+        self.assertIn("1.1.0", self.do(both, "main", "--dry-run"))
+        self.assertEqual((both.said, self.home.exists()), ([], False))
+
+    def test_a_program_that_is_not_there_is_left_out(self):
+        one = Programs(missing=("copilot",))
+        self.do(one, "main")
+        self.assertEqual(one.has, {"claude": "1.1.0"})
+        self.assertIn("Copilot CLI: not on this machine", self.do(one))
+
+    def test_a_failure_is_said_and_the_other_program_goes_on(self):
+        both = Programs(broken=("claude",))
+        out = io.StringIO()
+        with self.assertRaises(SystemExit) as end, mock.patch.object(install, "run", both.run), contextlib.redirect_stdout(out):
+            install.main(["main"])
+        self.assertEqual((end.exception.code, both.has), (1, {"copilot": "1.1.0"}))
+        self.assertIn("it did not work", out.getvalue())
+
+    def test_an_unknown_version_is_refused(self):
+        with self.assertRaises(SystemExit) as end:
+            self.do(Programs(), "9.9.9")
+        self.assertIn("v1.0.0, v1.1.0", str(end.exception))
+
+    def test_a_project_with_an_install_of_its_own_is_named(self):
+        both = Programs(own="0.1.0")
+        self.assertIn("/work/shop has an install of its own, 0.1.0", self.do(both, "main"))
+        self.assertIn("0.1.0, for /work/shop only - not the same version", self.do(both))
+
+
+if __name__ == "__main__":
+    unittest.main()

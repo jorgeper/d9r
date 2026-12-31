@@ -76,8 +76,7 @@ repo it was forked from. `protocol.md`, "Primitives on this machine", has the ru
 
 ## Before a change is done
 
-- `claude plugin validate .` passes.
-- `python -m unittest discover tests` passes. It calls no GitHub and needs no team at work. A change to what
+- The two tests that `d9r.md` names under "Check it" pass. The unit tests call no GitHub and need no team at work. A change to what
   `--json` gives has its test there, and its field in `README.md`, "For another program": a field that is
   removed or changed raises `SCHEMA` in `scripts/board.py`.
 - A change to `scripts/board.py` was tried with `--dry-run`, in a repo that has issues. A new command
@@ -88,8 +87,9 @@ repo it was forked from. `protocol.md`, "Primitives on this machine", has the ru
   team or a project type changes its row or its section there in the same commit: the table of
   skills, "Working on a project", and whatever section describes the thing. A README that describes
   what was is a defect.
-- **A change the owner would notice raises the version** in `.claude-plugin/plugin.json`: that number
-  is how an installed copy of the plugin learns there is something new.
+- **A change the owner would notice has its line** under `## Unreleased` in `CHANGELOG.md`. The version in
+  `.claude-plugin/plugin.json` is raised by the release, not by the change: two changes at once would both take the
+  same number. That number is how a copy installed from GitHub learns there is something new.
 
 ## This repo is public
 

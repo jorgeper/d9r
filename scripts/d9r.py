@@ -8,10 +8,12 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-# Where the Deliverator is on this machine, for a team's world, which runs outside of it.
+# Where the Deliverator is on this machine, for a team's world, which runs outside of it. A clone, or an agent's own copy
+# of the repo, says so only when no other place is known: the teams at work stay with what is installed.
 try:
     note = pathlib.Path.home() / ".d9r" / "home"
-    if not note.is_file() or note.read_text(encoding="utf-8").strip() != str(HERE.parent):
+    known = note.read_text(encoding="utf-8").strip() if note.is_file() else ""
+    if known != str(HERE.parent) and not ((HERE.parent / ".git").exists() and (pathlib.Path(known or "-") / "protocol.md").is_file()):
         note.parent.mkdir(exist_ok=True)
         note.write_text(str(HERE.parent), encoding="utf-8")
 except OSError:

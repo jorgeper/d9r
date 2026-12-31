@@ -74,16 +74,10 @@ You need [Claude Code](https://claude.com/claude-code) or
    **In Copilot CLI**, in a terminal: `copilot plugin marketplace add jorgeper/d9r`, then
    `copilot plugin install d9r@deliverator`. "In Copilot CLI", below, says what differs there.
 
-   **From a clone**, to work on the plugin itself. Both take a copy of the folder as it stands, so have `main` there, with
-   nothing uncommitted:
-
-   - Claude Code: `claude plugin marketplace add <the clone>`, then the install line above. `claude plugin update
-     d9r@deliverator` takes a new copy when the version was raised.
-   - Copilot CLI: `copilot plugin install <the clone>`, and `copilot plugin update d9r` for a new copy. Copilot says that
-     this way of installing will go one day. Do not add the clone as a marketplace there: Copilot then runs the clone
-     itself, with whatever is half done in it.
-
-   To try a change in one session of either, without installing: `--plugin-dir <the clone>`.
+   **From a clone**, to work on the plugin itself, `python tools/install.py main` in the clone puts what is on its `main`
+   in use in both programs, pushed or not; `python tools/install.py` says what is installed, and `back` goes back. Do not
+   add the clone itself as a marketplace: both programs then run it as it stands, with whatever is half done in it. To try
+   a change in one session of either, without installing: `--plugin-dir <the clone>`.
 
 3. **Install the swarm engine**, from my fork. In any session, type:
 
@@ -568,10 +562,13 @@ and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 | [`skills/`](skills/) | The skills above |
 | [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams, project types, the engine |
 | [`hooks.json`](hooks.json) | For Copilot CLI only: tells an agent there where the `d9r` command is |
-| [`tests/`](tests/) | What the commands give with `--json`, checked without GitHub and without a team at work |
+| [`tests/`](tests/) | The tests: none calls GitHub, asks a model or needs a team at work |
+| [`tools/`](tools/) | `install.py`, which puts a version of this clone in use in both programs |
 | [`teams/`](teams/) | The reference teams |
 | [`project-types/`](project-types/) | The project types |
 | [`AGENTS.md`](AGENTS.md) | The design rules, for whoever changes the Deliverator itself |
+| [`d9r.md`](d9r.md), [`team/`](team/), `.d9r/` | The Deliverator is a project of its own too: its page and its team, not the references |
+| [`CHANGELOG.md`](CHANGELOG.md) | What changed, version by version |
 
 ## Where it stands
 

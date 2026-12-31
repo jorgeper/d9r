@@ -43,6 +43,18 @@ class Programs(unittest.TestCase):
             out = subprocess.run([sys.executable, scripts / "d9r.py", "where"], capture_output=True, check=True, env=env).stdout
         self.assertIn("\u0141ukasz \u03a9", out.decode("utf-8"))
 
+    def test_a_clone_does_not_take_the_place_of_what_is_installed(self):
+        with tempfile.TemporaryDirectory() as home:
+            home = pathlib.Path(home)
+            for name in ("installed", "clone"):
+                shutil.copytree(ROOT / "scripts", home / name / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+                (home / name / "protocol.md").touch()
+            (home / "clone" / ".git").touch()  # an agent's own copy, a worktree, has a file there
+            for name, known in (("clone", "clone"), ("installed", "installed"), ("clone", "installed")):
+                subprocess.run([sys.executable, home / name / "scripts" / "d9r.py", "where"], capture_output=True, check=True,
+                               env={**os.environ, "HOME": str(home), "USERPROFILE": str(home)})
+                self.assertEqual((home / ".d9r" / "home").read_text(encoding="utf-8"), str(home / known), name)
+
     def test_copilot_is_told_where_the_command_is(self):
         hook = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))["hooks"]["sessionStart"][0]
         for shell in ("powershell", "bash"):
