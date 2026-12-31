@@ -20,8 +20,8 @@ swarm:
 
 agents:
   - id: lead
-    command: [claude]
-    model: claude-opus-5-6
+    command: [copilot, --acp]
+    model: claude-opus-5.6
     effort: high
     budget_tokens: 100000000
     max_turns: 200
@@ -41,8 +41,8 @@ agents:
 
   - &developer
     id: dev-1
-    command: [claude]
-    model: claude-opus-5-6
+    command: [copilot, --acp]
+    model: claude-opus-5.6
     effort: high
     budget_tokens: 150000000
     max_turns: 200
@@ -61,10 +61,10 @@ agents:
 
   - &reviewer
     id: reviewer-1
-    # Another model's eyes on the developers' code. On Windows its sandbox must be 'unelevated': with
-    # 'elevated' it cannot read gh's login. Either way it can write no git state, so a reviewer reads.
-    command: [codex, -c, "windows.sandbox='unelevated'"]
-    model: gpt-6.3-astra
+    # Other eyes on the developers' code, on the same program and model as theirs: the owner's choice
+    # for this project. A reviewer reads, and writes no code.
+    command: [copilot, --acp]
+    model: claude-opus-5.6
     effort: high
     budget_tokens: 60000000
     max_turns: 200
@@ -79,16 +79,16 @@ agents:
       once, find at most three things that must be fixed, put everything else into one follow-up issue, and
       write no code.
 
-      You read, and do not run: your sandbox lets you use `gh` and read every file, but may refuse
-      `git fetch`, `git checkout` and starting the project. So read the pull request with `gh pr view` and
-      `gh pr diff`, and the whole code as the developer has it in the developer's folder,
-      .work/<the developer's name>/, which you must not change. If a command is refused, do not work round it.
+      You read, and do not run: no `git fetch`, no `git checkout`, and you do not start the project. Read
+      the pull request with `gh pr view` and `gh pr diff`, and the whole code as the developer has it in the
+      developer's folder, .work/<the developer's name>/, which you must not change. If a command is refused,
+      do not work round it.
   - {<<: *reviewer, id: reviewer-2}
 
   - &tester
     id: tester-1
-    command: [claude]
-    model: claude-opus-5-6
+    command: [copilot, --acp]
+    model: claude-opus-5.6
     effort: high
     budget_tokens: 150000000
     max_turns: 200

@@ -19,7 +19,7 @@ at, what nobody may change, and what this machine cannot take. Obey both.
 |---|---|
 | `lead` | Plans: who takes which issue, in which order. Is called when something is stuck. Writes no code, reviews nothing. |
 | `dev-1`, `dev-2`, `dev-3` | Developers. Each builds one issue at a time, in its own folder, and merges its own pull request. |
-| `reviewer-1`, `reviewer-2` | Review a pull request once, by reading it. Write no code and do not run the project. They are another model than the developers. |
+| `reviewer-1`, `reviewer-2` | Review a pull request once, by reading it. Write no code and do not run the project. |
 | `tester-1`, `tester-2` | Write an issue's "Done when", and check each pull request against it by really using what was built. Build nothing. |
 | the orchestrator | Not in the run. Starts and watches it, and is the only one who talks to the owner. Its messages come from `operator`. |
 | the owner | Files issues, sets priorities, says go, answers questions, accepts. Never talks to you directly. |
