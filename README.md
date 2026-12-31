@@ -69,10 +69,15 @@ You need [Claude Code](https://claude.com/claude-code) or
    ```
 
    It is then there in every repo. To have it in one repo only, run this in that repo's folder
-   instead of the second line: `claude plugin install d9r@deliverator --scope project`. To work on the plugin itself, load it from a clone instead: `claude --plugin-dir <the clone>`.
+   instead of the second line: `claude plugin install d9r@deliverator --scope project`.
 
    **In Copilot CLI**, in a terminal: `copilot plugin marketplace add jorgeper/d9r`, then
    `copilot plugin install d9r@deliverator`. "In Copilot CLI", below, says what differs there.
+
+   **From a clone**, to work on the plugin itself: name the clone's folder instead of `jorgeper/d9r`, in either program.
+   Copilot CLI then uses the clone as it stands: a change is there in the next session. Claude Code takes a copy, and
+   takes a new one only when the version was raised, or when the plugin is uninstalled and installed again. To try a
+   change in one session of either, without installing: `--plugin-dir <the clone>`.
 
 3. **Install the swarm engine**, from my fork. In any session, type:
 
