@@ -1,0 +1,56 @@
+"""That the plugin loads in both programs, Claude Code and Copilot CLI: what each reads of it, without starting either.
+
+    python -m unittest discover tests
+"""
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+class Programs(unittest.TestCase):
+    def test_every_header_is_text_in_yaml(self):
+        """Copilot loads no skill whose argument-hint starts with a bare [, which YAML reads as a list."""
+        for page in [*ROOT.glob("skills/*/SKILL.md"), *ROOT.glob("agents/*.md")]:
+            header = page.read_text(encoding="utf-8").split("---")[1]
+            for key, value in re.findall(r"^([\w-]+): *(.*)$", header, re.M):
+                self.assertNotRegex(value, r"^[\[{&*!|>%@`]", f"{page.relative_to(ROOT)}: {key} needs quotes")
+                if value[:1] not in "'\"":
+                    self.assertNotRegex(value, r": | #", f"{page.relative_to(ROOT)}: {key} has a colon or a # that ends it")
+
+    def test_no_page_counts_on_what_one_program_fills_in(self):
+        for page in [*ROOT.glob("skills/*/SKILL.md"), *ROOT.glob("agents/*.md"), ROOT / "protocol.md"]:
+            self.assertNotIn("CLAUDE_PLUGIN_ROOT", page.read_text(encoding="utf-8"), page.name)
+
+    def test_where_is_the_folder_of_the_protocol(self):
+        with tempfile.TemporaryDirectory() as home:  # d9r writes where it is into the home folder: not into the real one
+            out = subprocess.run([sys.executable, ROOT / "scripts" / "d9r.py", "where"], capture_output=True, text=True, check=True,
+                                 env={**os.environ, "HOME": home, "USERPROFILE": home}).stdout
+        self.assertTrue((pathlib.Path(out.strip()) / "protocol.md").is_file())
+
+    def test_where_in_a_folder_of_any_alphabet(self):
+        with tempfile.TemporaryDirectory() as home:
+            scripts = pathlib.Path(home) / "\u0141ukasz \u03a9" / "scripts"
+            shutil.copytree(ROOT / "scripts", scripts, ignore=shutil.ignore_patterns("__pycache__"))
+            env = {**os.environ, "HOME": home, "USERPROFILE": home, "PYTHONIOENCODING": "", "PYTHONUTF8": "0"}
+            out = subprocess.run([sys.executable, scripts / "d9r.py", "where"], capture_output=True, check=True, env=env).stdout
+        self.assertIn("\u0141ukasz \u03a9", out.decode("utf-8"))
+
+    def test_copilot_is_told_where_the_command_is(self):
+        hook = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))["hooks"]["sessionStart"][0]
+        for shell in ("powershell", "bash"):
+            self.assertIn("scripts/copilot_start.py", hook[shell])
+        said = json.loads(subprocess.run([sys.executable, ROOT / "scripts" / "copilot_start.py"], capture_output=True, text=True,
+                                         check=True).stdout)["additionalContext"]
+        self.assertTrue(pathlib.Path(re.search(r'"([^"]+)"', said).group(1)).is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

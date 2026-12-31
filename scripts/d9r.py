@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """The d9r command. `d9r engine ...` is the swarm engine on this machine, `d9r team ...` the teams of
-a project and a team at work, `d9r project ...` a project's page, and everything else the board: what is written on an issue."""
+a project and a team at work, `d9r project ...` a project's page, `d9r where` the folder the Deliverator is in, and
+everything else the board: what is written on an issue."""
 import pathlib
 import sys
 
@@ -18,6 +19,7 @@ except OSError:
 
 first = sys.argv[1] if len(sys.argv) > 1 else ""
 if first == "where":
+    sys.stdout.reconfigure(encoding="utf-8")   # a folder may be named in any alphabet
     print(HERE.parent)
 elif first in ("engine", "team", "project"):
     __import__(first).main(sys.argv[2:])

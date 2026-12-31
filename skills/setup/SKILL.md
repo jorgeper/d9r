@@ -52,8 +52,9 @@ changes none that exist.
 open and what each blocks, what is not committed. Then what comes next, as three numbered steps:
 
 1. File an issue, and say go on it: both work in this session.
-2. Open the orchestrator, in a terminal of its own, in this folder and with the same Claude setup as
-   this session: `claude --agent d9r:orchestrator`. It is the one session to keep open for this
+2. Open the orchestrator, in a terminal of its own, in this folder and with the same setup as
+   this session: `claude --agent d9r:orchestrator`, or `copilot --agent d9r:orchestrator` when this session is Copilot
+   CLI. It is the one session to keep open for this
    project: it puts the team to work when the owner says so, watches it, and brings its questions.
 3. Tell it what to work on.
 

@@ -3,7 +3,7 @@
 For an agent that changes this repo. It is not read by the Deliverator's own agents while they work:
 what they obey is `protocol.md` and their own page under `agents/`.
 
-The Deliverator is a Claude Code plugin, `d9r`: a small staff of agents that builds apps through GitHub
+The Deliverator is a plugin for Claude Code and Copilot CLI, `d9r`: a small staff of agents that builds apps through GitHub
 issues. `README.md` says what is in it.
 
 ## The rules of its design
@@ -32,7 +32,7 @@ issues. `README.md` says what is in it.
    to go to a command line. The skill adds only what a model is good for, and never does by other
    means what the command does. A new command of the owner's is not done until its skill and its row
    in `protocol.md` exist. The steps that agents record their own work with (`start`, `ready`, `ask`,
-   `note`, `grades`, `merged`, and `gates`, `setup`), and the orchestrator's `d9r team start`,
+   `note`, `grades`, `merged`, and `gates`, `setup`, `where`), and the orchestrator's `d9r team start`,
    `watch` and `revive`, are not the owner's, and have no skill.
    - *Later, not now:* these commands are meant to become the calls of a service one day. So a
      command prints plain results, asks no question, and holds no step that needs a model.
@@ -82,7 +82,8 @@ repo it was forked from. `protocol.md`, "Primitives on this machine", has the ru
   removed or changed raises `SCHEMA` in `scripts/board.py`.
 - A change to `scripts/board.py` was tried with `--dry-run`, in a repo that has issues. A new command
   of the owner's there has its skill and its row in `protocol.md`.
-- An agent's page that changed was loaded once: `claude --plugin-dir . --agent d9r:<name>`.
+- An agent's page that changed was loaded once in each program: `claude --plugin-dir . --agent d9r:<name>`, and the same
+  with `copilot`. `copilot --plugin-dir . skill list` shows every skill without an error.
 - **`README.md` says what is true now.** A change to a primitive, a command, a skill, an agent, a
   team or a project type changes its row or its section there in the same commit: the table of
   skills, "Working on a project", and whatever section describes the thing. A README that describes

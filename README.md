@@ -3,7 +3,8 @@
 The Deliverator (`d9r`) is a bundle of skills and a protocol for running a software factory with
 agents. I file issues on GitHub and say go. A team of agents builds each one, reviews it, tests it
 and merges it, and comes back to me only for what is mine to decide. It is a plugin for
-[Claude Code](https://claude.com/claude-code), and its teams are run by a swarm engine,
+[Claude Code](https://claude.com/claude-code) and for
+[GitHub Copilot CLI](https://github.com/features/copilot/cli), and its teams are run by a swarm engine,
 [neural-swarms](https://github.com/jorgeper/neural-swarms).
 
 It is the latest form of how I develop software with agents: these skills, these teams and this
@@ -13,7 +14,7 @@ protocol. It is written for the way I work, so take from it what suits yours.
 flowchart TB
     owner(["You"])
 
-    subgraph plugin["The Deliverator, a Claude Code plugin"]
+    subgraph plugin["The Deliverator, a plugin for Claude Code and Copilot CLI"]
         orch["Orchestrator<br/>the agent you talk to"]
         skills["Skills<br/>file, go, grade, accept,<br/>release, install, setup ..."]
         cmd["The d9r command<br/>no model involved"]
@@ -48,7 +49,8 @@ flowchart TB
 
 ### 1. Once for a machine
 
-You need [Claude Code](https://claude.com/claude-code), Python 3, git, and
+You need [Claude Code](https://claude.com/claude-code) or
+[Copilot CLI](https://github.com/features/copilot/cli), Python 3, git, and
 [`gh`](https://cli.github.com/) signed in to GitHub.
 
 1. **Install `uv`**, which installs the swarm engine. On Windows, in PowerShell:
@@ -69,7 +71,10 @@ You need [Claude Code](https://claude.com/claude-code), Python 3, git, and
    It is then there in every repo. To have it in one repo only, run this in that repo's folder
    instead of the second line: `claude plugin install d9r@deliverator --scope project`. To work on the plugin itself, load it from a clone instead: `claude --plugin-dir <the clone>`.
 
-3. **Install the swarm engine**, from my fork. In any Claude Code session, type:
+   **In Copilot CLI**, in a terminal: `copilot plugin marketplace add jorgeper/d9r`, then
+   `copilot plugin install d9r@deliverator`. "In Copilot CLI", below, says what differs there.
+
+3. **Install the swarm engine**, from my fork. In any session, type:
 
    ```
    /d9r:engine install it from https://github.com/jorgeper/neural-swarms
@@ -78,13 +83,14 @@ You need [Claude Code](https://claude.com/claude-code), Python 3, git, and
    To change the engine yourself, clone the fork and name the clone's folder instead of the address.
 
 4. **Sign in to the programs the team runs on.** The software factory uses `claude` for most of its
-   agents and `codex` for its reviewers. Each must work in a terminal by itself.
+   agents and `codex` for its reviewers, also when you talk to the orchestrator in Copilot. Each must
+   work in a terminal by itself.
 
 ### 2. Once for a repo
 
 The repo is on GitHub and cloned on this machine.
 
-1. Start `claude` in the repo's folder.
+1. Start `claude`, or `copilot`, in the repo's folder.
 2. Type `/d9r:setup`. It asks one thing at a time:
    - **which type of project this is**, and copies that type's page into the repo as `d9r.md`;
    - **what the page still leaves open** for this project: it reads the repo first and asks only
@@ -101,14 +107,26 @@ Keep one session open in the repo, and ask it for everything:
 
 ```
 claude --agent d9r:orchestrator
+copilot --agent d9r:orchestrator      # the same, in Copilot CLI
 ```
 
 It greets you, tells you what waits on you and where every issue stands, and waits. It starts nothing
-by itself: the team is put to work when you say so. One orchestrator per repo.
+by itself: the team is put to work when you say so. One orchestrator per repo, in one program or the other.
+
+### In Copilot CLI
+
+Everything here works the same in both programs, but for this:
+
+- **The `d9r` command** is not on the PATH of a Copilot session. The plugin tells the agent where it is when a session
+  starts, so nothing has to be set up. To type it yourself in a terminal, put the plugin's `bin/` on your PATH.
+- **A session that is taken up again** needs its role again: `copilot --resume --agent d9r:orchestrator`. Without it,
+  Copilot goes on as itself.
+- **`release` and `install` run in your session**, on its model, and not in a helper on a cheaper one.
+- **A team's agents run on `claude` and `codex`**, not on Copilot: the swarm engine cannot do that yet.
 
 ## Working on a project
 
-Everything below is said to the orchestrator. Each can also be typed as a skill in any Claude Code
+Everything below is said to the orchestrator. Each can also be typed as a skill in any
 session in the repo, and the ones marked with a command need no model at all.
 
 ### File an issue
@@ -203,7 +221,7 @@ a conversation that designs one (skill: `/d9r:team-design`). With several teams,
 
 ### Think something through
 
-For a long conversation, open the **thinker** in another terminal: `claude --agent d9r:thinker`. It
+For a long conversation, open the **thinker** in another terminal: `claude --agent d9r:thinker`, or `copilot --agent d9r:thinker`. It
 changes nothing in the project: it talks with you, writes what was decided on the issue, and files
 issues.
 
@@ -523,8 +541,8 @@ and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 | `d9r:close` | Closes an issue that will not be built: part of another, a duplicate, not wanted | one command |
 | `d9r:waiting` | Lists what waits on you, here or in every repo | one command |
 | `d9r:board` | Says where every issue stands | one command |
-| `d9r:release` | Cuts a version: a number, a tag, a GitHub release | in a helper |
-| `d9r:install` | Puts a version where it is used, with the project's own command | in a helper |
+| `d9r:release` | Cuts a version: a number, a tag, a GitHub release | in a helper; in Copilot CLI in your session |
+| `d9r:install` | Puts a version where it is used, with the project's own command | in a helper; in Copilot CLI in your session |
 | `d9r:team` | Lists, adds, updates and removes teams; says how the team at work is doing; stops it | one command |
 | `d9r:team-design` | Designs a team with you, or makes a project's team a reference | with you |
 | `d9r:project` | Lists the project types, gives a project its page, makes a new type | one command, or with you |
@@ -538,6 +556,7 @@ and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 | [`agents/`](agents/) | The orchestrator and the thinker |
 | [`skills/`](skills/) | The skills above |
 | [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams, project types, the engine |
+| [`hooks.json`](hooks.json) | For Copilot CLI only: tells an agent there where the `d9r` command is |
 | [`tests/`](tests/) | What the commands give with `--json`, checked without GitHub and without a team at work |
 | [`teams/`](teams/) | The reference teams |
 | [`project-types/`](project-types/) | The project types |
@@ -546,4 +565,5 @@ and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 ## Where it stands
 
 Every piece has been tried by itself, and nothing end to end yet: no team has been at work under the
-Deliverator, and no issue has gone from filed to merged with it. It works in Claude Code only.
+Deliverator, and no issue has gone from filed to merged with it. In
+Copilot CLI it was tried on Windows only.

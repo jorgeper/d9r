@@ -34,7 +34,8 @@ started?
   the owner was just looking at.
 - **It does not: it runs by itself in a helper**, on a cheaper model, and its result comes back.
   Releasing and installing are so. Such a skill cannot ask: what it would ask, it takes as an
-  argument, or it says in its result and stops.
+  argument, or it says in its result and stops. Copilot CLI has no helper: there it runs in the session, and
+  what it says goes to the owner directly.
 
 **What follows:**
 
@@ -165,6 +166,7 @@ own work with. They are not primitives: the owner never asks for them.
 | `d9r note` | an agent that adds something to an issue, as the thinker does after a conversation | a comment signed with its name. Nothing waits, and no label changes |
 | `d9r grades` | the `d9r:grade` skill, and a team's tester | the part "Done when", and with `--approved` the label `grades-approved` |
 | `d9r merged` | the team's merge gate | the issue is closed. Refused while a gate holds it back |
+| `d9r where` | anyone | nothing: it prints the folder this page and the reference teams are in |
 | `d9r gates` | anyone | nothing: it says which gates an issue has, and with `--json` which steps it goes through |
 
 **Where an issue stands is changed only through the board.** No label by hand, and no closing by

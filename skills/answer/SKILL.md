@@ -17,7 +17,7 @@ The issue and the answer: $ARGUMENTS.
 
        d9r answer <number> --as <your name> --body-file <file>
 
-   `<your name>` is your agent's name (`orchestrator`), or `claude` in a session that is none of the
-   Deliverator's agents.
+   `<your name>` is your agent's name (`orchestrator`), or in a session that is none of the
+   Deliverator's agents the program's: `claude` or `copilot`.
 
 Say that the answer is on the issue. An agent that asked and still runs is told by whoever started it.

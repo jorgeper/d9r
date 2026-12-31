@@ -17,9 +17,10 @@ waits for its grades, which is the `d9r:grade` skill; and that queueing starts n
 Unless you are the orchestrator, end with how the work gets built: the project's team builds what is
 queued, and the orchestrator is who puts it to work, watches it and brings its questions. Give the
 line that opens it, to be typed in a terminal of its own, in this project's folder and with the same
-Claude setup as this session:
+setup as this session:
 
-    claude --agent d9r:orchestrator
+    claude --agent d9r:orchestrator         when this session is Claude Code
+    copilot --agent d9r:orchestrator        when it is Copilot CLI
 
 Do not put the team to work yourself.
 

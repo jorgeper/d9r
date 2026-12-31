@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "powershell": "python \"$env:COPILOT_PLUGIN_ROOT/scripts/copilot_start.py\"",
+        "bash": "\"$(command -v python3 || command -v python)\" \"$COPILOT_PLUGIN_ROOT/scripts/copilot_start.py\"",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}
