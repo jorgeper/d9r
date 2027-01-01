@@ -114,9 +114,9 @@ TOOLS = [
                      "required": ["issue", "question"]}},
     {"name": "merge", "description": "Only the developer whose pull request it is: merge it into main. It must carry "
      "your label, `review-passed` and `test-passed`, name its issue with Refs, and not conflict with main. `see` says "
-     "what changed for a person who uses the project and how to see it in one minute. When the issue waits for the "
-     "owner's yes, nothing is merged: the owner is asked, and you call merge again once it is accepted. This is the "
-     "only way into main.",
+     "what changed for a person who uses the project, how to see it in one minute and, on a P0 or with "
+     "ask-before-merge, each line that was not tried. When the issue waits for the owner's yes, nothing is merged: the "
+     "owner is asked, and you call merge again once it is accepted. This is the only way into main.",
      "inputSchema": {"type": "object", "properties": {"pull": {"type": "integer", "description": "the pull request's number"},
                                                       "see": {"type": "string"}}, "required": ["pull", "see"]}},
     {"name": "close_shift", "description": "Only the lead: the shift is over. Call it after the report is in the "
