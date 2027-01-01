@@ -21,8 +21,10 @@ import board as rules
 FILE = "timings.json"
 UNKNOWN = "not known"
 MANY = 4            # a suite that ran this often for one issue stands out
+LATER = 120         # seconds without a sign of life, before the end was written: nobody was there to see it
 NEAR = 300          # seconds between a comment and a label that say the same result
 KINDS = ("review", "test")
+CHECKS = {"reviewer": "review", "tester": "test"}
 # The labels of the team software-factory on a pull request: teams/software-factory/factory.py has them
 ASKS = {"needs-review": "review", "needs-test": "test"}
 RESULTS = {f"{kind}-{result}": (kind, result) for kind in KINDS for result in ("passed", "failed")}
@@ -35,16 +37,15 @@ MENTION = re.compile(r"(?:pull/|issues/|#|\bissue-|\b(?:pr|issue) (?:view|edit|c
 
 # The engine's record
 
-def ending(fields, at, last, resumed):
-    """How a stretch of a run ended, and when: (how, when). A run whose main process was gone is written down as
-    stopped by whoever closed it, and then the last sign of life was its end."""
-    outcome, note = fields.get("outcome"), str(fields.get("note") or "")
-    if outcome == "died" or fields.get("ended") == "died" or "died" in note:
+def ending(fields, at, last):
+    """How a stretch of a run ended, and when: (how, when). One whose main process was gone is written down by
+    whoever closed it, perhaps much later: its end was its last sign of life."""
+    outcome, note, later = fields.get("outcome"), str(fields.get("note") or ""), at - last > LATER
+    if "died" in (outcome, fields.get("ended")) or "died" in note:
         return "died", last
-    if outcome == "stopped" and note:
-        # before `ended` was written: a stop closes the run at once, and one that died was found dead later
-        died = fields.get("ended") is None and (resumed or at - last > 120)
-        return ("died" if died else "stopped"), last
+    if outcome == "stopped":      # an older record by d9r does not say which: a stop closes the run at once
+        unsaid = note and not fields.get("ended")
+        return ("died" if unsaid and later else "stopped"), last if note or later else at
     return {"quiescent": "finished", None: "stopped" if fields.get("stopped") else "finished"}.get(outcome, outcome), at
 
 
@@ -73,7 +74,7 @@ def read(folder, db, how):
             it["stretches"].append({"from": ts})
         elif kind == "run_done" and going:
             by_hand = bool(fields.get("note")) and fields.get("ended") is None
-            close(*ending(fields, ts, last or ts, False))
+            close(*ending(fields, ts, last or ts))
             it["stretches"][-1]["by_hand"] = by_hand
         elif kind == "agent_start":
             it["agents"].setdefault(agent, {}).update({key: fields.get(key) for key in ("model", "effort", "command")})
@@ -148,7 +149,7 @@ TIMELINE = {
     "pullRequests": ("number title body state createdAt updatedAt additions deletions headRefName headRefOid "
                      "mergeCommit{oid} labels(first:50){nodes{name}}",
                      "LABELED_EVENT,UNLABELED_EVENT,ISSUE_COMMENT,PULL_REQUEST_COMMIT,MERGED_EVENT",
-                     LABELLED + " ... on IssueComment{createdAt body} ... on MergedEvent{createdAt} "
+                     LABELLED + " ... on IssueComment{createdAt lastEditedAt body} ... on MergedEvent{createdAt} "
                      "... on PullRequestCommit{commit{oid committedDate parents{totalCount}}}"),
 }
 
@@ -290,11 +291,13 @@ class Issues:
                 if what["what"] == "developer" and what["who"] == agent and what["at"] <= at]
         return max(mine)[1] if mine else None
 
-    def result(self, number, at, kind, result, who=None, commit=None):
-        """A comment and a label that say the same are one result, which came when the first of them did."""
+    def result(self, number, at, kind, result, who=None, commit=None, edited=False):
+        """A comment and a label about the same are one result, which came when the first of them did. A comment
+        that was edited says what it said last: then the label is right."""
         for what in self.get(number)["happenings"]:
-            if what["what"] == "result" and (what["kind"], what["result"]) == (kind, result) and abs(what["at"] - at) <= NEAR:
-                what["at"], what["who"], what["commit"] = min(what["at"], at), what["who"] or who, what["commit"] or commit
+            if what["what"] == "result" and what["kind"] == kind and abs(what["at"] - at) <= NEAR \
+                    and (what["result"] == result or edited):
+                what["at"], what["who"], what["commit"] = min(what["at"], at), who or what["who"], what["commit"] or commit
                 return
         self.add(number, at, "result", kind=kind, result=result, who=who, commit=commit)
 
@@ -307,27 +310,26 @@ class Issues:
         if it["pull"] is None or node["state"] == "MERGED":
             it.update(pull=pull, commits=commits, head=node["headRefOid"], lines=(node["additions"], node["deletions"]),
                       merged_as=(node["mergeCommit"] or {}).get("oid") if node["state"] == "MERGED" else None)
-        later = []
-        for event in node["events"]:
+        on_it = [label["name"] for label in node["labels"]["nodes"] if label["name"] in self.names]
+        for event in sorted(node["events"], key=lambda event: event["__typename"] == "IssueComment"):      # labels first
             at = seconds(event.get("createdAt"))
             if event["__typename"] == "MergedEvent":
                 self.add(number, at, "merged")
             elif event["__typename"] == "LabeledEvent":
-                later.append((at, event["label"]["name"]))
+                label = event["label"]["name"]
+                who = self.author(pull, label, at)
+                if label in RESULTS and not who:
+                    fits = [name for name in on_it if CHECKS.get(role(name)) == RESULTS[label][0]]
+                    who = fits[0] if len(fits) == 1 else None
+                self.labelled(number, at, label, who)
             elif event["__typename"] == "IssueComment":
                 who, _, text = rules.said(event["body"].lstrip("\ufeff"))
-                said = SAID.match(text)
-                if said and who != "owner":
-                    named = [commit["sha"] for commit in commits if any(
-                        commit["sha"].startswith(sha) for sha in re.findall(r"\b[0-9a-f]{7,40}\b", event["body"]))]
-                    self.result(number, at, *MEANS[said.group(1).lower()], who=who, commit=named[-1] if named else None)
-        on_it = [label["name"] for label in node["labels"]["nodes"] if label["name"] in self.names]
-        for at, label in later:
-            who = self.author(pull, label, at)
-            if label in RESULTS and not who:
-                fits = [name for name in on_it if role(name) == RESULTS[label][0] + ("er" if RESULTS[label][0] == "review" else "er")]
-                who = fits[0] if len(fits) == 1 else None
-            self.labelled(number, at, label, who)
+                means = SAID.match(text)
+                if means and who != "owner":
+                    edited = bool(event["lastEditedAt"])
+                    named = re.findall(r"\b[0-9a-f]{7,40}\b", event["body"]) if not edited else []
+                    had = [commit["sha"] for commit in commits if commit["at"] <= at and any(commit["sha"].startswith(sha) for sha in named)]
+                    self.result(number, at, *MEANS[means.group(1).lower()], who=who, commit=had[-1] if had else None, edited=edited)
 
     def author(self, pull, label, at):
         """Which agent put a label on: GitHub knows only the owner, whose login they all have."""
@@ -340,7 +342,7 @@ class Issues:
     def from_messages(self):
         """A developer that asks again after a fix may say so in a message only. One that asks writes to whom."""
         for message in self.record["messages"].values():
-            kind = {"reviewer": "review", "tester": "test"}.get(role(message["to"]))
+            kind = CHECKS.get(role(message["to"]))
             number = self.mentioned(message["text"])
             if not kind or number not in self.all or self.developer(number, message["at"]) != message["from"]:
                 continue
@@ -479,7 +481,8 @@ def between(record, issues, worked, rounds):
                     why = waits_for(now)
                     held.append((why == "owner", number, ("answer" if waits else UNKNOWN) if why in ("agent", UNKNOWN) else why))
             for entry in rounds:
-                if entry["who"] == agent and entry["kind"] in KINDS and entry["began_at"] and entry["began_at"] <= at < (entry["ended_at"] or float("inf")):
+                if entry["who"] == agent and entry["kind"] in KINDS and entry["began_at"] and not standing(
+                        issues.all[entry["issue"]]["happenings"], at)["over"] and entry["began_at"] <= at < (entry["ended_at"] or float("inf")):
                     held.append((False, entry["issue"], "answer" if waits else UNKNOWN))
             if held:
                 _, number, why = min(held)
@@ -555,9 +558,11 @@ def rounds_of(number, it, issues, worked):
             after = max([entry["asked_at"] or 0] + [other["ended_at"] for other in others
                                                     if other["ended_at"] and other["ended_at"] < (entry["ended_at"] or float("inf"))])
             if not shared:      # one agent that gives two results in one go: how long the second took is not known
-                entry["began_at"] = next((max(span["from"], after) for span in worked.get(entry["who"], [])
-                                          if span["issue"] == number and span["to"] > after
-                                          and span["from"] < (entry["ended_at"] or float("inf"))), None)
+                its = [max(span["from"], after) for span in worked.get(entry["who"], []) if span["issue"] == number
+                       and span["to"] > after and span["from"] < (entry["ended_at"] or float("inf"))]
+                if not entry["asked_at"] and len(its) > 1 and its[0] == after:
+                    its.pop(0)      # the rest of the turn that gave the result before this one
+                entry["began_at"] = its[0] if its else None
         if entry["commit"] is None:
             by = entry["ended_at"] if entry["kind"] == "build" else entry["began_at"] or entry["asked_at"] or entry["ended_at"]
             had = [commit["sha"] for commit in it["commits"] if by and commit["at"] <= by]
@@ -601,7 +606,7 @@ def waited(spans):
     for span in spans:
         if span["state"] == "waiting":
             found[span["for"]] = found.get(span["for"], 0) + span["to"] - span["from"]
-    return {why: round(took) for why, took in sorted(found.items(), key=lambda pair: -pair[1])}
+    return {why: round(took) for why, took in sorted(found.items(), key=lambda pair: -pair[1]) if round(took)}
 
 
 # The project's own suites
@@ -862,7 +867,7 @@ def lines(doc):
     """Where the time went, in a few lines."""
     ends = {"finished": "and finished", "stopped": "and was stopped", "died": "and its main process died", "running": "so far, and goes on"}
     out = [f"{doc['run']} took {long(doc['seconds'])} {ends.get(doc['state'], 'and ended: ' + str(doc['state']))}"
-           + (f", after it was down for {long(doc['down_seconds'])}" if doc["down_seconds"] else "") + ". "
+           + (f", without the {long(doc['down_seconds'])} that it was down" if doc["down_seconds"] else "") + ". "
            + (f"It merged {len(doc['merged'])}: {', '.join(f'#{number}' for number in doc['merged'])}." if doc["merged"] else "It merged nothing.")]
     agents = doc["agents"]
     by_role = added({role(agent["name"]): agent["working_seconds"]} for agent in agents)
@@ -874,7 +879,7 @@ def lines(doc):
     if last:
         it = next(it for it in doc["issues"] if it["number"] == last["issue"])
         out.append(f"The end waited for #{last['issue']}, {long(last['seconds'])} " + ("from its start to its merge" if last["merged"] else "and it is not merged")
-                   + (f", {long(last['seconds_after_the_one_before'])} of them after the merge before it" if last["seconds_after_the_one_before"] else "")
+                   + (f", {long(last['seconds_after_the_one_before'])} after the merge before it" if last["seconds_after_the_one_before"] else "")
                    + f". It was worked on for {long(it['working_seconds'])}" + (f", and waited {parts(it['waiting_seconds'])}" if any(it["waiting_seconds"].values()) else "") + ".")
     odd = stands_out(doc)
     if odd:
@@ -894,11 +899,13 @@ def stands_out(doc):
                        + ", ".join(f"#{number}" for number in dict.fromkeys(number for number, _ in late)) + ")")
     for level, its in doc["suites"].items():
         per = added({run["issue"]: run["times"]} for run in its["runs"] or [] if run["issue"])
-        odd += [f"the {level} test ran {times} times for #{number}" for number, times in sorted(per.items(), key=lambda pair: -pair[1]) if times >= MANY]
-    for it in doc["issues"]:
-        again = sum(entry["result"] == "failed" for entry in it["rounds"])
-        if again > 1:
-            odd.append(f"#{it['number']} did not pass {again} times")
+        many = [f"{times} times for #{number}" for number, times in sorted(per.items(), key=lambda pair: -pair[1]) if times >= MANY]
+        if many:
+            odd.append(f"the {level} test ran " + ", ".join(many[:3]) + (f", and {MANY} times or more for {len(many) - 3} others" if many[3:] else ""))
+    again = {it["number"]: sum(entry["result"] == "failed" for entry in it["rounds"]) for it in doc["issues"]}
+    often = [f"#{number} ({times} times)" for number, times in sorted(again.items(), key=lambda pair: -pair[1]) if times > 1]
+    if often:
+        odd.append("sent back more than once: " + ", ".join(often))
     return odd
 
 

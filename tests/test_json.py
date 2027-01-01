@@ -330,11 +330,12 @@ class TeamStatus(Commands):
         self.folder = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.folder.name).resolve() / "shop"
         self.root.mkdir()
-        self.was = running.RUNS, running.project, running.alive
+        self.was = running.RUNS, running.project, running.alive, running.uncounted
         running.RUNS, running.project = self.root.parent / "runs", lambda: self.root
+        running.uncounted = lambda folder: False      # where the time went has its own tests: test_timings.py
 
     def tearDown(self):
-        running.RUNS, running.project, running.alive = self.was
+        running.RUNS, running.project, running.alive, running.uncounted = self.was
         self.folder.cleanup()
 
     def team(self, name="factory", text=TEAM):

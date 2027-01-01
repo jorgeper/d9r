@@ -6,6 +6,10 @@
                                   with their agents and limits, and the run. README.md, "For another program"
     d9r team stop [run]           stop it
     d9r team tell "<text>"        a message to the team's lead, from the operator (--to another agent)
+    d9r team timings [run] [--json]
+                                  where the time of a run went: the newest one, or the one named, also while it
+                                  runs. Counted without a model, and kept as timings.json in the run's folder.
+                                  README.md, "The timings of a run", has its fields
 
 The orchestrator's own tools:
 
@@ -17,7 +21,8 @@ The orchestrator's own tools:
                                   failed, or an issue newly waits on the owner. Started in the background.
     d9r team revive [run]         bring back a team whose main process died, with each agent's memory
 
-A team at work stops by itself when nothing is queued any more, and costs nothing until the next go.
+A team at work stops by itself when nothing is queued any more, and costs nothing until the next go. However a
+run ends, its timings are kept: watch and stop do it, or else the next status or start.
 """
 import argparse
 import ctypes
@@ -32,6 +37,7 @@ import sys
 import time
 
 import board as rules
+import timings
 
 HERE = pathlib.Path(__file__).resolve().parent
 RUNS = pathlib.Path(os.environ.get("NEURAL_SWARMS_HOME", "~/.neural-swarms")).expanduser() / "runs"
@@ -321,6 +327,44 @@ def public(facts):
     return [public(item) for item in facts] if isinstance(facts, list) else facts
 
 
+def counted(root, folder):
+    """A run's timings, made now and kept in its folder."""
+    db = events(folder)
+    try:
+        return timings.make(folder, db, state(folder), root)
+    finally:
+        db.close()
+
+
+def where_it_went(root, folder):
+    """The same in a few lines. It never stands in the way of what it is said with."""
+    try:
+        return "\n".join(timings.lines(counted(root, folder)))
+    except Exception as error:  # noqa: BLE001
+        return f"Where the time of {folder.name} went could not be counted: {error}. To try again: d9r team timings {folder.name}"
+
+
+def uncounted(folder):
+    """Has this run ended, or moved, since its timings were kept?"""
+    try:
+        return (folder / timings.FILE).stat().st_mtime < (folder / "events.db").stat().st_mtime
+    except OSError:
+        return True
+
+
+def show_timings(args):
+    root = project()
+    folder = one(root, args.run, ("running", "dead", "ended"))
+    if not folder:
+        raise Refused(f"This project has no run {args.run}." if args.run else "This project's team has not been at work on this machine: there is no run to count.")
+    doc = counted(root, folder)
+    if args.json:
+        rules.emit(doc)
+        return
+    print("\n".join(timings.lines(doc)))
+    print(f"All of it is in {timings.FILE}, in the run's folder.")
+
+
 def show(args):
     root = project()
     mine = runs(root)
@@ -338,6 +382,8 @@ def show(args):
             how, since = it["state"], age(t - it["_last_sign"])
             print(f"Its last run, {it['name']}, " + (f"finished {since} ago." if how == "ended" else
                   f"stopped without ending, {since} ago: `d9r team revive` brings it back, `d9r team stop` ends it."))
+            if uncounted(last):
+                print(where_it_went(root, last))
         return
     print(f"The team is at work: {it['name']}, started {age(t - it['_began'])} ago, last sign of life {t - it['_last_sign']:.0f} s ago."
           + (f" {it['minutes_left']} minutes left." if it["minutes_left"] is not None else ""))
@@ -368,7 +414,7 @@ def start(args):
     cmd = [ENGINE, "launch", team / "team.yaml", "--project", root, "--max-agents", agents]
     if budget:
         cmd += ["--max-tokens", budget]
-    dead = one(root, None, ("dead",))
+    dead, before = one(root, None, ("dead",)), runs(root)[:1]
     limits = (f"{agents} agents" + (f", {minutes} minutes" if minutes else "")
               + (f", {budget / 1e6:.0f} million tokens" if budget else ""))
     if args.dry_run:
@@ -387,6 +433,8 @@ def start(args):
     print(f"At most, until it stops by itself: {limits}. Only the lead is awake.")
     if dead:
         print(f"An earlier run, {dead.name}, stopped without finishing. It was left as it is: `d9r team stop {dead.name}` ends it.")
+    for folder in filter(uncounted, before):
+        where_it_went(root, folder)
 
 
 def sweep(run_id):
@@ -416,7 +464,8 @@ def stop(args):
         raise Refused("The team is not at work for this project." if not args.run else f"This project has no run {args.run}.")
     if state(now) == "ended":
         raise Refused(f"{now.name} has ended already.")
-    if state(now) == "running":
+    ended = "died" if state(now) == "dead" else "stopped"
+    if ended == "stopped":
         engine()
         run(ENGINE, "stop", now.name)
         for _ in range(20):
@@ -425,9 +474,10 @@ def stop(args):
             time.sleep(1)
     if state(now) != "ended":          # on Windows the stop kills the main process, and records no end
         left = sweep(now.name)
-        in_engine(now.name)
+        in_engine(now.name, ended)
         print(f"Stopped {left} program(s) that {now.name} left behind.")
     print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root))
+    print(where_it_went(root, now))
 
 
 def tell(args):
@@ -450,7 +500,7 @@ def revive(args):
     if how == "running":
         raise Refused(f"{was.name} is running.")
     print(f"Stopped {sweep(was.name)} program(s) that {was.name} left behind.")
-    print(in_engine(was.name, BACK))
+    print(in_engine(was.name, "died", BACK))
     print(f"{was.name} is back. Look with `d9r team status` in a minute who really came back, and tell the lead who did not.")
 
 
@@ -519,6 +569,8 @@ def watch(args):
                 print(f"{time.strftime('%H:%M:%S')} {again}")
                 if again.startswith("TEAM FINISHED"):
                     print(cleared(root))
+                if again.startswith(("TEAM FINISHED", "TEAM STOPPED")):
+                    print(where_it_went(root, folder))
                 return
         time.sleep(args.every)
     print(f"{time.strftime('%H:%M:%S')} WATCH PERIOD OVER: {folder.name} is still running")
@@ -528,7 +580,7 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     argv = sys.argv[1:] if argv is None else argv
-    rules.Parser.json, rules.Parser.command = "--json" in argv, "team status"
+    rules.Parser.json, rules.Parser.command = "--json" in argv, "team timings" if argv[:1] == ["timings"] else "team status"
     parser = rules.Parser(prog="d9r team", description="A project's team at work.")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("status", help="is the team at work, and how is it doing").add_argument(
@@ -549,18 +601,22 @@ def main(argv=None):
     sub.add_argument("--minutes", type=float, default=240)
     sub.add_argument("--known", default="", help="issues that wait on the owner and that the owner knows of: 4,9")
     sub.add_argument("--every", type=float, default=30, help=argparse.SUPPRESS)
+    sub = commands.add_parser("timings", help="where the time of a run went, and keep it in the run's folder")
+    sub.add_argument("run", nargs="?", help="a run of this project: the newest one when none is named")
+    sub.add_argument("--json", action="store_true", help="for another program: the document that is kept, and nothing "
+                     "else. README.md, \"The timings of a run\", has its fields")
     commands.add_parser("revive", help="bring back a team whose main process died").add_argument("run", nargs="?")
     args = parser.parse_args(argv)
     as_json = getattr(args, "json", False)
     try:
-        {"start": start, "stop": stop, "tell": tell, "watch": watch, "revive": revive}.get(args.command, show)(args)
+        {"start": start, "stop": stop, "tell": tell, "watch": watch, "revive": revive, "timings": show_timings}.get(args.command, show)(args)
     except Refused as refusal:
-        rules.emit(rules.document("team status", "refused", message=str(refusal))) if as_json else print(f"Refused: {refusal}")
+        rules.emit(rules.document(rules.Parser.command, "refused", message=str(refusal))) if as_json else print(f"Refused: {refusal}")
         sys.exit(2)
     except Exception as error:  # noqa: BLE001 - another program is told in JSON, whatever went wrong
         if not as_json:
             raise
-        rules.emit(rules.document("team status", "failed", message=f"{type(error).__name__}: {error}"))
+        rules.emit(rules.document(rules.Parser.command, "failed", message=f"{type(error).__name__}: {error}"))
         sys.exit(1)
 
 
