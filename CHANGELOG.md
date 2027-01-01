@@ -4,6 +4,11 @@
 
 - The team `software-factory` has four developers in place of three, so a longer queue waits less. Its limits for a whole run
   stay as they are. A project that has the team gets this with `d9r team update`.
+- In the team `software-factory` only a big or a risky change gets a tester, and one that you want tested. A small one goes from
+  its review to the full test and the merge. When you say go, the answer says for each issue "tester" or "no tester" and why, and
+  waits for nothing. "No tester for 9", with `d9r tester`, changes it until the merge. `d9r board` shows it, and whether it was
+  your word. A change that outgrew a suggestion gets a tester and you are told; your own word stays. A project that has the
+  team gets this with `d9r team update`; until then its team tests every change.
 - What it takes to try a change is kept in the project's repo, once, and no longer made by every agent in every run. The
   project's page has a place, under "Try a change", for the command that starts a test copy, the one that cleans up after it,
   what the copy is kept apart from, the stand-ins and the script that drives the page, and `/d9r:setup` asks for them. In
@@ -13,6 +18,8 @@
 - `d9r team revive <run>` and `d9r team stop <run>` get to their end when the run is named: they ended themselves, and the
   terminal they were typed in, without a word. They still end what the dead run left behind, now also a PowerShell of it, and
   say how many programs that were. When a run cannot be brought back, `revive` says why.
+- `d9r team status`, and its `--json`, show the tokens a team has really used, as the swarm engine's record has them. They showed
+  far more, and the longer a run went on, the further off they were.
 - A team can look back at its runs. Ask "what should we do differently next time", for the last run, an earlier one or several
   together: a helper reads their timings and recommends four things at most, each with what was inefficient, what it saves,
   what would be lost and how sure it is. Your yes or no to each is kept, and the next one takes it into account. Nothing is

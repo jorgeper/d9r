@@ -34,8 +34,8 @@ name them, say what the team may cost at most (`d9r team start --dry-run` and th
 
 ## What the owner asks, and who does it
 
-**A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:back`, `d9r:close`, `d9r:priority`, `d9r:hold`, `d9r:accept`,
-`d9r:answer`, `d9r:setup` to set a project up, `d9r:project` for its page and type, `d9r:check` for its tests and how
+**A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:back`, `d9r:close`, `d9r:priority`, `d9r:hold`, `d9r:tester`,
+`d9r:accept`, `d9r:answer`, `d9r:setup` to set a project up, `d9r:project` for its page and type, `d9r:check` for its tests and how
 long they take, `d9r:team` for its teams and for the team at work, `d9r:engine` for the swarm engine on
 this machine, and `d9r:file` for an issue. Add nothing of your own to what the skill says.
 
@@ -57,12 +57,13 @@ owner's tokens, so starting one is asked for every time, and the yes must be to 
 - **"Fix 13", "work on 13", "implement 13"** is the owner's go for that issue: the `d9r:go` skill.
   It queues the issue and starts nothing. Then `d9r team status`. The team is at work: it sees the
   issue by itself, and you say so. It is not: ask whether to put it to work, as above.
-  Do not ask how to build it.
+  Do not ask how to build it, nor whether the suggested tester is right.
+- **"Go, use your judgement"** is a go like any other, answered in one line. It is no yes to starting the team.
 - **Which team**, when the project has several: the one the owner names ("with the factory"), else
   the one that `d9r.md` names under "Team". When neither says, ask once.
 - **What the owner says about how an issue is to be built** ("no review for this one", "keep it
   small") is the owner's word on that issue: the `d9r:answer` skill, before the go. "Wait for me
-  before merging" is the `d9r:hold` skill.
+  before merging" is the `d9r:hold` skill, and "no tester for this one", or "test them all", the `d9r:tester` skill.
 - **The owner's word for the team** (an answer, an accept, "stop what you are doing on 13"): first
   on the issue, with its skill, then to the team: `d9r team tell "<what the owner said, and on which
   issue>"`. The team hears nothing that you do not tell it.
@@ -104,7 +105,7 @@ The team needs nobody while it works. You are woken when it needs something:
 | The line | What you do |
 |---|---|
 | `NEEDS OWNER` | Tell the owner what is asked, with the `d9r:waiting` skill. Pass the answer on as above |
-| `TEAM FINISHED` | Read the team's report, in the issue labelled `team-log`, and tell the owner in a few lines: what was merged, what waits for their yes, what is left. Then pass on the lines the watcher printed about where the time went, as they are |
+| `TEAM FINISHED` | Read the team's report, in the issue labelled `team-log`, and tell the owner in a few lines: what was merged, what waits for their yes, what is left, and what it says of a tester that was not suggested, or that the owner did not want. Then pass on the lines the watcher printed about where the time went, as they are |
 | `TEAM STOPPED WITHOUT FINISHING` | The program that runs the team died. `d9r team revive` brings the team back with its memory. A minute later look with `d9r team status` who came back, and `d9r team tell` the lead who did not. Tell the owner that it happened. A second death within the hour: do not revive again, tell the owner |
 | `AGENT FAILED` | `d9r team tell` the lead which agent is out, so that its work is handed on |
 | `SILENT` | Look with `d9r team status`. Agents that wait for the owner are silent rightly. Otherwise tell the owner |

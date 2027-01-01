@@ -35,11 +35,11 @@ EVERY_STATE = [
     node(8, "A lamp can be sent back", ["P1", "ready", "area-cart"], "**dev-2:** Ready: it can.\nTry it in the cart."),
     node(7, "The cart forgets what was in it", ["P0", "ready", "grades-approved", "needs-owner"],
          "**dev-1:** Accept: The cart is kept between visits now.\n\nTo see it: add a lamp, close the tab, open the shop again."),
-    node(6, "Prices in two currencies", ["P1", "in-progress", "needs-owner", "dev-3"],
+    node(6, "Prices in two currencies", ["P1", "in-progress", "needs-owner", "dev-3", "no-tester", "owner-chose"],
          "**dev-3:** Question: Which currencies?\n\n1. Two\n2. All of them"),
     node(5, "A wishlist", ["P0", "queued", "needs-owner"],
          "**d9r:** Grades: this is a P0, and it is not built before the owner has said yes to its Done when."),
-    node(4, "Faster first page", ["P2", "queued", "ask-before-merge"]),
+    node(4, "Faster first page", ["P2", "queued", "ask-before-merge", "tester"]),
     node(3, "Dark colours", []),
     node(2, "The first page", ["P1"], state="CLOSED", reason="COMPLETED"),
     node(1, "A page for gift cards", ["P2"], "Closed without being built. Not wanted.", state="CLOSED", reason="NOT_PLANNED"),
@@ -118,7 +118,7 @@ class Board(Commands):
                           2: "nothing", 1: "nothing"})
         self.assertEqual(by_number[7], {
             "repo": "acme/shop", "number": 7, "title": "The cart forgets what was in it",
-            "url": "https://github.com/acme/shop/issues/7", "priority": "P0", "state": "ready", "hold": False,
+            "url": "https://github.com/acme/shop/issues/7", "priority": "P0", "state": "ready", "hold": False, "tester": None,
             "changed_at": "2026-03-02T09:14:00Z", "labels": [],
             "gates": {"grade": {"needed": True, "passed": True}, "accept": {"needed": True, "passed": False}},
             "waits_on_owner": {"for": "accept", "asked_by": "dev-1", "asked_at": "2026-03-02T09:00:00Z",
@@ -131,6 +131,8 @@ class Board(Commands):
         # a team's own labels are passed on, and the protocol's are not among them
         self.assertEqual((by_number[6]["labels"], by_number[8]["labels"]), (["dev-3"], ["area-cart"]))
         self.assertEqual((by_number[4]["hold"], by_number[4]["gates"]["accept"]["needed"], by_number[3]["priority"]), (True, True, None))
+        self.assertEqual((by_number[6]["tester"], by_number[4]["tester"]),
+                         ({"needed": False, "owner_chose": True}, {"needed": True, "owner_chose": False}))
         self.assertEqual((by_number[3]["latest"], by_number[8]["latest"]["text"]), (None, "Ready: it can."))
         self.assertEqual((doc["truncated"], doc["more_closed"], code), (False, False, 0))
 
@@ -177,10 +179,10 @@ class Board(Commands):
         out, code = self.d9r("board", github=GitHub(EVERY_STATE))
         self.assertEqual(out, "needs-owner: 4\n"
                               "  #9 The search finds nothing (P1)\n  #7 The cart forgets what was in it (P0)\n"
-                              "  #6 Prices in two currencies (P1)\n  #5 A wishlist (P0)\n"
+                              "  #6 Prices in two currencies (P1, no tester, the owner's word)\n  #5 A wishlist (P0, tester not chosen)\n"
                               "ready: 2\n  #8 A lamp can be sent back (P1)\n  #7 The cart forgets what was in it (P0)\n"
-                              "in-progress: 1\n  #6 Prices in two currencies (P1)\n"
-                              "queued: 2\n  #5 A wishlist (P0)\n  #4 Faster first page (P2)\n"
+                              "in-progress: 1\n  #6 Prices in two currencies (P1, no tester, the owner's word)\n"
+                              "queued: 2\n  #5 A wishlist (P0, tester not chosen)\n  #4 Faster first page (P2, tester, suggested)\n"
                               "backlog: 2\n")
         self.assertEqual(self.d9r("board")[0], "needs-owner: 0\n  (none)\nready: 0\n  (none)\nin-progress: 0\n  (none)\n"
                                                "queued: 0\n  (none)\nbacklog: 0\n")
@@ -290,6 +292,54 @@ class WhatIsWritten(Commands):
         self.assertIn("**d9r:** Grades: this is a P0, and it is not built before the owner has said yes to its Done when.", out)
 
 
+class Tester(Commands):
+    """Who gets a tester: suggested with a go, or the owner's word. The labels of two issues, as the commands change them."""
+
+    def setUp(self):
+        self.labels = {7: {"P1"}, 9: {"P2"}}
+
+    def gh(self, *args, mutate=False, check=True):
+        if args[:2] == ("issue", "view"):
+            return json.dumps({"number": int(args[2]), "title": "An issue", "body": "", "state": "OPEN", "comments": [], "url": "",
+                               "labels": [{"name": name} for name in sorted(self.labels[int(args[2])])]})
+        if args[:2] == ("issue", "edit"):
+            mine = self.labels[int(args[2])]
+            mine.update(name for flag, name in zip(args, args[1:]) if flag == "--add-label")
+            mine.difference_update(name for flag, name in zip(args, args[1:]) if flag == "--remove-label")
+        return ""
+
+    def say(self, *argv):
+        return self.d9r(*argv, github=self.gh)
+
+    def test_a_go_labels_every_issue_and_says_why(self):
+        out, _ = self.say("go", "7", "9", "--no-tester", "9: only a text changes.")
+        self.assertEqual(out, "#7 An issue: queued. Tester: nobody has judged how big or risky it is.\n"
+                              "#9 An issue: queued. No tester: only a text changes.\n")
+        self.assertEqual(self.labels, {7: {"P1", "queued", "tester"}, 9: {"P2", "queued", "no-tester"}})
+        self.say("go", "7", "9", "--no-tester", "#7: one line")      # judged now; of 9 nothing new was said
+        self.assertEqual(self.labels, {7: {"P1", "queued", "no-tester"}, 9: {"P2", "queued", "no-tester"}})
+
+    def test_a_suggestion_that_cannot_be_read_queues_nothing(self):
+        for wrong in (["--tester", "8: not in this go"], ["--tester", "7"], ["--tester", "7: big", "--no-tester", "7: small"]):
+            with self.subTest(wrong):
+                self.assertEqual(self.say("go", "7", "9", *wrong)[1], 2)
+                self.assertEqual(self.labels, {7: {"P1"}, 9: {"P2"}})
+
+    def test_the_owners_word_stands_over_every_suggestion_until_the_owner_changes_it(self):
+        self.say("tester", "7", "9", "--off")
+        out, _ = self.say("go", "7", "--tester", "7: it changes how people sign in")
+        self.assertEqual(out, "#7 An issue: queued. No tester: the owner's word.\n")
+        self.assertEqual(self.say("tester", "7", "--suggested", "--as", "dev-1", "--body", "900 lines")[1], 2)
+        self.assertEqual(self.labels[7], {"P1", "queued", "no-tester", "owner-chose"})
+        self.say("tester", "7")
+        self.assertEqual(self.labels[7], {"P1", "queued", "tester", "owner-chose"})
+
+    def test_a_team_changes_a_suggestion_and_it_stays_one(self):
+        self.labels[7] |= {"in-progress", "no-tester"}
+        self.assertEqual(self.say("tester", "7", "--suggested", "--as", "dev-1", "--body", "900 lines")[1], 0)
+        self.assertEqual(self.labels[7], {"P1", "in-progress", "tester"})
+
+
 class IssueView:
     """Stands in for board.gh where a command that writes reads its issue first."""
 
@@ -393,7 +443,7 @@ class TeamStatus(Commands):
             (t - 3000, "lead", "turn_end", json.dumps({"tokens": 1840000})),
             (t - 1800, "dev-1", "turn_failed", None),
             (t - 600, "dev-1", "turn_end", json.dumps({"tokens": 3000000})),
-            (t - 500, "dev-1", "turn_end", json.dumps({"tokens": 360000})),
+            (t - 500, "dev-1", "turn_end", json.dumps({"tokens": 3360000})),      # the total so far, as the engine writes it
             (t - 60, None, "environment_state", json.dumps({"state": {"minutes_left": 154}})),
         ], status={"lead": {"state": "idle"}, "dev-1": {"state": "working"}, "dev-2": {"state": "asleep"}})
         doc, code = self.json("status", "--json", team=True)
@@ -415,7 +465,22 @@ class TeamStatus(Commands):
                                       "  lead         idle           1      1.8M  50 min ago",
                                       "  dev-1        working        2      3.4M  8 min ago"])
         self.assertEqual(lines[4], "  dev-2        asleep         0      0.0M  never woken")
-        self.assertRegex(lines[5], r"^  in all 5\.2M tokens in finished turns\. Trouble: \d\d:\d\d dev-1: turn_failed$")
+        self.assertRegex(lines[5], r"^  in all 5\.2M tokens used so far\. Trouble: \d\d:\d\d dev-1: turn_failed$")
+
+    def test_the_tokens_are_what_the_engines_record_says(self):
+        t = time.time()
+        events = [(t - 900 + at, agent, "turn_end", json.dumps({"tokens": tokens})) for at, (agent, tokens) in enumerate(
+            [("lead", 300000), ("dev-1", 1000000), ("lead", 800000), ("dev-1", 2900000)])]
+        agents = {"lead": {"state": "idle"}, "dev-1": {"state": "working"}, "dev-2": {"state": "asleep"}}
+        record = {"lead": {"tokens": 800000}, "dev-1": {"tokens": 3300000}, "dev-2": {"tokens": 0}}     # dev-1 is in a turn
+        for name, ending, alive in (("running", [], True), ("ended", [(t - 10, None, "run_done", "{}")], True), ("dead", [], False)):
+            for saved, used in ((record, [800000, 3300000, 0]), (None, [800000, 2900000, 0])):      # without it, the last total said
+                with self.subTest(name, saved=bool(saved)):
+                    folder = self.run_of_the_team(f"{name}-{bool(saved)}", events + ending, alive=alive, status=agents)
+                    if saved:
+                        (folder / "state.json").write_text(json.dumps({"agents": saved}), encoding="utf-8")
+                    run = running.run_facts(folder, name)
+                    self.assertEqual(([agent["tokens"] for agent in run["agents"]], run["tokens"]), (used, sum(used)))
 
     def test_a_run_that_ended_and_one_that_died_have_the_same_fields(self):
         t = time.time()

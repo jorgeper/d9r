@@ -297,11 +297,14 @@ def run_facts(folder, how):
             last[agent] = ts
         if kind == "turn_end":
             turns[agent] = turns.get(agent, 0) + 1
-            tokens[agent] = tokens.get(agent, 0) + fields.get("tokens", 0)
+            tokens[agent] = fields.get("tokens") or tokens.get(agent, 0)      # the agent's total so far, not this turn's
         if kind == "environment_state":
             clock = fields.get("state", fields)
         if "fail" in kind or kind in ("error", "agent_stopped", "budget_exhausted", "swarm_budget_exhausted"):
             bad.append({"at": stamp(ts), "agent": agent or None, "what": kind, "_at": ts})
+    for agent, saved in (timings.loaded(folder / "state.json").get("agents") or {}).items():
+        if saved.get("tokens") is not None:       # newer: it also has a turn that failed, or is not finished
+            tokens[agent] = saved["tokens"]
     try:
         status = json.loads((folder / "status.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -395,7 +398,7 @@ def show(args):
         seen = f"{age(t - agent['_last_seen'])} ago" if agent["_last_seen"] is not None else "never woken"
         print(f"  {agent['name']:<12} {str(agent['state']):<10} {agent['turns']:>5} {agent['tokens'] / 1e6:>8.1f}M  {seen}")
     bad = [f"{time.strftime('%H:%M', time.localtime(what['_at']))} {what['agent'] or 'the run'}: {what['what']}" for what in it["trouble"]]
-    print(f"  in all {it['tokens'] / 1e6:.1f}M tokens in finished turns. Trouble: {'; '.join(bad[-5:]) or 'none'}")
+    print(f"  in all {it['tokens'] / 1e6:.1f}M tokens used so far. Trouble: {'; '.join(bad[-5:]) or 'none'}")
 
 
 def start(args):

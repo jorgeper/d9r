@@ -1,8 +1,8 @@
 # The Deliverator
 
 The Deliverator (`d9r`) is a bundle of skills and a protocol for running a software factory with
-agents. I file issues on GitHub and say go. A team of agents builds each one, reviews it, tests it
-and merges it, and comes back to me only for what is mine to decide. It is a plugin for
+agents. I file issues on GitHub and say go. A team of agents builds each one, reviews it, tests it when it is
+big or risky, and merges it, and comes back to me only for what is mine to decide. It is a plugin for
 [Claude Code](https://claude.com/claude-code) and for
 [GitHub Copilot CLI](https://github.com/features/copilot/cli), and its teams are run by a swarm engine,
 [neural-swarms](https://github.com/jorgeper/neural-swarms).
@@ -159,6 +159,15 @@ team may cost at most and asks whether to put it to work: it never starts a team
 lead sees the issue within minutes and plans it in. You start and stop nothing, and you set no order:
 the lead does, `P0` before `P1` before `P2`. Command: `d9r go 13`.
 
+The answer also says for each issue whether its change gets a tester, and why. A big or risky one does, and a small one goes
+from its review to the merge. That is a suggestion, and nothing waits for it:
+
+> No tester for 13. &nbsp;·&nbsp; Test them all. &nbsp;·&nbsp; Go, use your judgement.
+
+Your word stands until you change it, and you can until the merge. Where you said nothing and a change turns out big or risky,
+the team calls a tester, and you are told. Where you wanted none, it gets none, and the team's report says how big or what was
+risky. Command: `d9r tester 13`, or `d9r tester 13 --off` for none.
+
 ### See where things stand
 
 > Where are we? &nbsp;·&nbsp; What waits on me? &nbsp;·&nbsp; Is the team working? &nbsp;·&nbsp; Where did the time go?
@@ -283,7 +292,7 @@ stateDiagram-v2
     [*] --> backlog: file
     backlog --> queued: go
     queued --> in_progress: a developer starts
-    in_progress --> ready: built, reviewed, tested
+    in_progress --> ready: built, reviewed, tested if big or risky
     ready --> merged: merge
     merged --> [*]
 
@@ -298,7 +307,7 @@ stateDiagram-v2
     end note
 ```
 
-**Primitives.** On an issue: file, go, grade, answer, hold, accept and merge, and the two that leave
+**Primitives.** On an issue: file, go, grade, answer, hold, tester, accept and merge, and the two that leave
 the straight path, back and close. On a project: release,
 install, set up, give it a team. Each one says whose word it needs, how it is done and how it is
 recorded.
@@ -316,7 +325,7 @@ a change to accept.
 
 **Three examples.**
 
-- *A small fix.* You file "the list jumps" as a `P2` and say go. It is built, reviewed, tested,
+- *A small fix.* You file "the list jumps" as a `P2` and say go. It is built, reviewed,
   merged and closed. You hear about it when it is done.
 - *An important change.* You file a `P0` and say go. Nobody builds it until you have approved its
   "Done when". When it is ready it is not merged: you are told how to see it in a minute, you try
@@ -405,7 +414,7 @@ flowchart LR
 
     lead -->|assigns| dev
     dev -->|asks first| rev
-    dev -->|asks when the<br/>review has passed| test
+    dev -->|asks for a big or risky change,<br/>when the review has passed| test
     rev -->|at most three must-fix| dev
     test -->|what it tried, what broke,<br/>what it did not reach| dev
     dev -->|merge tool:<br/>the gates hold| main
@@ -461,7 +470,7 @@ A project may have several teams, a folder each. There are two references:
 
 | Reference | What it is | Works from |
 |---|---|---|
-| [`software-factory`](teams/software-factory/README.md) | Nine agents that work through queued issues: build, review once, test, merge | GitHub issues, by the protocol |
+| [`software-factory`](teams/software-factory/README.md) | Nine agents that work through queued issues: build, review once, test what is big or risky, merge | GitHub issues, by the protocol |
 | [`game-builder`](teams/game-builder/README.md) | Ten agents that build a whole game from its script in one sitting, against a clock, with a grader that plays it | a script. No git and no GitHub while it runs |
 
 The game builder is a different kind of team: nothing in it is approved or accepted on the way. It
@@ -549,6 +558,7 @@ cannot be read exits with 2 as well, so `result` says which it is, not the exit 
 | `priority` | `P0`, `P1`, `P2`, or `null` when it has none |
 | `state` | where it stands: `backlog`, `queued`, `in-progress` or `ready`; a closed one is `merged`, or `closed` when it was closed without being built |
 | `hold` | the owner wants to say yes to this one before it is merged |
+| `tester` | `null` when nobody has said, or whether its change gets a tester. `needed`: it does; `owner_chose`: that is the owner's word, and not a suggestion |
 | `gates` | `grade` and `accept`, each with `needed`: the issue waits for that yes of the owner's, and `passed`: the owner gave it |
 | `waits_on_owner` | `null`, or what it waits for. `for`: `answer`, `grade` or `accept`, and `null` when the last comment does not say which. `asked_by`, `asked_at`, and `text`: the whole of what is asked, without the name and the word in front |
 | `latest` | the last comment, or `null`. `by`: the name it is signed with, and `owner` for one without a name; `at`; `text`: its first line |
@@ -572,8 +582,9 @@ order, each with its `step` and its `status`: `done`, `next` or `later`. A step 
 | `run` | the run that is at work, or else the last one, or `null` when there never was one. The same fields whatever its `state`: `running`, `ended`, or `dead`, which is stopped without ending |
 
 A run has `name`, the engine's own id of it; `started_at`; `last_sign_at`; `minutes_left`, while it runs;
-`tokens`, in finished turns; `agents`, each with `name`, `state` (the engine's own word), `turns`, `tokens`
-and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
+`tokens`, what was used so far, as the engine's record had it when an agent last began or ended a turn; `agents`, each with
+`name`, `state` (the engine's own word), `turns`, those that were finished, `tokens`, its own part of them, and
+`last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 
 ### The timings of a run
 
@@ -626,10 +637,11 @@ was down; `not known`.
 |---|---|---|
 | `d9r:setup` | Sets a project up: its type and page, its team, its labels | with you |
 | `d9r:file` | Files an issue, with a priority, into the backlog | with you |
-| `d9r:go` | Says go on an issue | one command |
+| `d9r:go` | Says go on issues, and suggests for each whether its change gets a tester | one command |
 | `d9r:grade` | Writes an issue's "Done when" with you, and records your yes | with you |
 | `d9r:answer` | Writes your answer, or your word on how to build it, on an issue | one command |
 | `d9r:hold` | Makes one issue wait for your yes before it is merged | one command |
+| `d9r:tester` | Says whether an issue's change gets a tester, by your word | one command |
 | `d9r:priority` | Changes how much an issue matters: `P0`, `P1` or `P2` | one command |
 | `d9r:accept` | Records that you tried a change and say yes | one command |
 | `d9r:back` | Moves an issue one step back: sends a change back, stops the building of one, or takes a go back | one command |
