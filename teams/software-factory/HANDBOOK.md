@@ -108,7 +108,10 @@ take the first `queued` issue itself, and tells `lead`.
 own, and `in-progress`. In its folder: `git fetch origin`, then
 `git switch -c issue-<number>-<two-words> origin/main`. Build the smallest change that passes "Done
 when". Run it and look at it early and often; when unsure about an idea, try it and look, before
-thinking long. Do not polish. **Write the unit tests with the change**, and run them all the time, as
+thinking long. Do not polish. **Try it with what the repo has**: "Try a change" in `d9r.md` names the command that
+starts a test copy, the one that cleans up after it, the stand-ins and the page driver. Use those, and make none of your own
+beside them. One that you need and the repo does not have goes into the repo with your change, made so that the next one can use it, and
+into its row on that page; where "Do not change" names the page, write the row on the pull request, for the owner. **Write the unit tests with the change**, and run them all the time, as
 "Check it" in `d9r.md` says: a fix brings a test that fails without it; what can only be seen or heard
 needs none, and you say so on the pull request. A change a person who uses the project would notice gets a line under
 `## Unreleased` in `CHANGELOG.md`, in the same commit.
@@ -151,7 +154,11 @@ folder (`git fetch origin`, then `git checkout --detach origin/<the branch>`), a
 the reviewer's `To try`. It does not go through the list again, nor run the full test: it **tries to
 break what the list promises**, by really using what was built, as "Try a change" in `d9r.md` says. Two
 quick presses, a restart at a bad moment, a second way to the same thing, whatever a person might do that
-the list does not name. `main` is run beside the change only when something breaks: what breaks there
+the list does not name. It uses the test copy, the stand-ins and the page driver that are named there, and cleans up
+with the command that is. A helper it needed and had to make does not stay in its folder: it gives the developer the
+file, who adds it to the branch as in step 2, in a commit that holds only the helper and its row. For that commit the developer
+takes only `review-passed` off and puts `needs-review` on: the reviewer looks at it, and `test-passed` stays, since the tester
+has just used it. `main` is run beside the change only when something breaks: what breaks there
 too, and the issue does not ask for, is no fail, and goes into a follow-up issue as in step 4.
 **At ten minutes the test stops**, or sooner when nothing worth trying is left. One comment:
 `**tester-1:** Test passed` or `Test failed`, with what it tried, what broke, what it did not reach, and
@@ -162,7 +169,7 @@ not hold up the merge, and nobody takes it for passed. Labels: `test-passed` or 
 **6. Fixed, once.** The developer fixes what the review or the test found, in one go, pushes, and asks
 the same reviewer to look **only at those fixes**. The fix for a bug that a tester found brings an
 automated test that fails without it, or the pull request says why it cannot.
-**When code changes after the test**, for a fix or anything else, only that change is looked at again:
+**When code changes after the test**, for a fix or anything else but a helper that the tester made (step 5), only that change is looked at again:
 the developer takes `review-passed` and `test-passed` off and puts `needs-review` on; once it is
 reviewed, the same tester tries what broke, which stays broken until it is tried again and holds, and
 what the change touches, as in step 5. Bringing in `main` is no such change, unless code had to be

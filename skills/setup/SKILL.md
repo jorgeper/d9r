@@ -43,6 +43,13 @@ is, and go through what `protocol.md` says, in its order: try the suite in paral
 tests, and only then pick tests. The owner may also keep it as it is, or give this project another limit: do that only when
 they said so, after hearing the time.
 
+**Ask for the test copy**, for "Try a change". Say first what it is for: agents try every change in a copy that runs apart from the
+real one, and without one in the repo each of them makes its own, again in every run. `protocol.md`, "The test copy", has
+the rows. Look in the repo for what is there already, then ask for each that it does not show: the command that starts a copy, the one
+that cleans up after it, where the stand-ins for outside programs and services are, and the script that drives the page. Ask by
+name how the copy is kept from the owner's real data and from their logins, and write down what it cannot be kept from. What is not there is
+written "none yet", and is no reason to stop: offer to file an issue for it.
+
 **4. The team.** `d9r team`.
 
 - It has one: go on. When `d9r team` says that it is behind, say so, and bring it up to date as it says when the owner

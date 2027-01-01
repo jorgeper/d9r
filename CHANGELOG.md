@@ -4,6 +4,12 @@
 
 - The team `software-factory` has four developers in place of three, so a longer queue waits less. Its limits for a whole run
   stay as they are. A project that has the team gets this with `d9r team update`.
+- What it takes to try a change is kept in the project's repo, once, and no longer made by every agent in every run. The
+  project's page has a place, under "Try a change", for the command that starts a test copy, the one that cleans up after it,
+  what the copy is kept apart from, the stand-ins and the script that drives the page, and `/d9r:setup` asks for them. In
+  the team `software-factory` developers and testers use them, and a helper that was missing goes into the repo with the
+  change. `d9r project` says that a page from before this is behind: "bring our page up to date", and what is not there
+  yet is written "none yet". A project that has the team gets its part with `d9r team update`.
 - `d9r team revive <run>` and `d9r team stop <run>` get to their end when the run is named: they ended themselves, and the
   terminal they were typed in, without a word. They still end what the dead run left behind, now also a PowerShell of it, and
   say how many programs that were. When a run cannot be brought back, `revive` says why.

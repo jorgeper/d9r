@@ -38,11 +38,23 @@ is still over the limit, the smoke test opens the game and runs the test files n
 TODO: the three commands.
 
 ## Try a change
+| To try a change | Here |
+|---|---|
+| **Start a test copy** | TODO |
+| **Clean up after it** | TODO |
+| **Kept apart from** | the game the owner is playing, by a port of its own: a browser keeps what a page saves for each port by itself |
+| **Stand-ins** | TODO |
+| **Page driver** | TODO |
+
+What each row holds: the Deliverator's `protocol.md`, "The test copy". What this project has not got yet is written
+"none yet", and the first change that needs it brings it, into this repo.
+
 Start the copy that holds the change on a port of its own, as "Run it" says, and play the part that
 changed. Look at it: a game that starts is not a game that works. Close the browser and stop the
 server when you are done.
 
-TODO: how to see one change in a minute without playing through: the script that takes a picture of a
+TODO: the other rows, and whether the game uses a login or a service that a test copy would share. How to see one change
+in a minute without playing through: the script that takes a picture of a
 given place, the one that plays a whole game by itself, and what cannot be judged that way (sound, the
 feel of the controls) and is the owner's to judge.
 
