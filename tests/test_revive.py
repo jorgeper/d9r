@@ -1,0 +1,172 @@
+"""`d9r team stop <run>` and `d9r team revive <run>` after the run's main process died.
+
+The programs here are real, and they are ended for real: so the run is a made-up one, with a name that no other program
+on the machine can have in its command line, in a folder of runs of its own. The engine is a stand-in.
+"""
+import contextlib
+import json
+import os
+import pathlib
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import uuid
+from unittest import mock
+
+SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+import running    # noqa: E402
+
+# d9r, but with this Python for the engine's, and without GitHub
+D9R = """import pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import running
+running.engine_python = lambda: sys.executable
+running.where_it_went = lambda root, folder: ""
+running.main(sys.argv[2:])
+"""
+ENGINE = """import json, os, pathlib, sqlite3
+RUNS = pathlib.Path(os.environ["NEURAL_SWARMS_HOME"]) / "runs"
+def run_finished(db):
+    return db.execute("select type from events order by id desc limit 1").fetchone()[0] == "run_done"
+def log(db, agent, kind, **data):
+    db.execute("insert into events (ts, agent, type, data) values (0, ?, ?, ?)", (agent, kind, json.dumps(data)))
+def resume(run, messages, sender):
+    if (RUNS / run / ".resuming").exists():
+        raise ValueError(f"{run} is already resuming")
+    (RUNS / run / "resumed.json").write_text(json.dumps(messages))
+def supervisor():
+    return None if (RUNS / "no-supervisor").exists() else {"pid": 1}
+"""
+# what a run leaves behind: a program that names the run, and one it started, which does not
+LEFT = """import subprocess, sys, time
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+print(child.pid, flush=True)
+time.sleep(120)
+"""
+
+
+class AfterTheMainProcessDied(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        home = pathlib.Path(folder.name).resolve()
+        self.root, self.name = home / "shop", f"made-up-{uuid.uuid4().hex}"
+        self.root.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (home / "neural_swarms").mkdir()
+        (home / "neural_swarms" / "__init__.py").touch()
+        (home / "neural_swarms" / "swarm.py").write_text(ENGINE, encoding="utf-8")
+        (home / "d9r_here.py").write_text(D9R, encoding="utf-8")
+        self.home, self.run_folder = home, home / "runs" / self.name
+        self.env = {**os.environ, "NEURAL_SWARMS_HOME": str(home), "PYTHONPATH": str(home)}
+        self.run_folder.mkdir(parents=True)
+        (self.run_folder / "project.json").write_text(json.dumps({"path": str(self.root)}), encoding="utf-8")
+        (self.run_folder / "state.json").write_text(json.dumps({"agents": {"lead": {"session": "s1"}, "dev-1": {}}}), encoding="utf-8")
+        with contextlib.closing(sqlite3.connect(self.run_folder / "events.db")) as db:
+            db.execute("create table events (id integer primary key, ts real, agent text, type text, data text)")
+            db.execute("insert into events (ts, type) values (1, 'run_start')")
+            db.commit()
+
+    def leave(self):
+        """Two programs of the run that are still at work."""
+        left = subprocess.Popen([sys.executable, "-c", LEFT, self.name], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(left.stdout.close)
+        self.addCleanup(left.wait)
+        self.addCleanup(left.kill)
+        child = int(left.stdout.readline())
+        self.addCleanup(self.end, child)
+        return left, child
+
+    @staticmethod
+    def end(number):
+        if running.alive(number):
+            with contextlib.suppress(OSError):
+                os.kill(number, 15)
+
+    def typed(self, *args):
+        """The command as a person types it: in a shell whose own command line names the run."""
+        line = subprocess.list2cmdline([sys.executable, str(self.home / "d9r_here.py"), str(SCRIPTS), *args])
+        done = subprocess.run(f"{line} && echo the shell is still here || echo the shell is still here, refused", shell=True,
+                              cwd=self.root, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertIn("the shell is still here", done.stdout, done.stderr)
+        return done.stdout
+
+    def gone(self, left, child):
+        left.wait(timeout=20)
+        for _ in range(100):
+            if not running.alive(child):
+                return True
+            time.sleep(0.1)
+        return False
+
+    def test_revive_by_name_ends_what_was_left_and_brings_the_run_back(self):
+        left = self.leave()
+        said = self.typed("revive", self.name)
+        self.assertTrue(self.gone(*left))
+        self.assertIn(f"Stopped 2 program(s) that {self.name} left behind.", said)
+        self.assertIn("resumed: lead\n", said)
+        self.assertIn(f"{self.name} is back.", said)
+        self.assertEqual([who for who, _ in json.loads((self.run_folder / "resumed.json").read_text())], ["lead"])
+
+    def test_stop_by_name_ends_what_was_left_and_records_the_end(self):
+        left = self.leave()
+        said = self.typed("stop", self.name)
+        self.assertTrue(self.gone(*left))
+        self.assertIn(f"Stopped 2 program(s) that {self.name} left behind.", said)
+        self.assertIn(f"The team has stopped: {self.name} has ended.", said)
+        self.assertEqual(running.state(self.run_folder), "ended")
+
+    def test_a_run_that_cannot_be_brought_back_says_why(self):
+        for why, change in (
+                ("already resuming", lambda: (self.run_folder / ".resuming").touch()),
+                ("supervisor, which starts it, is not running", lambda: ((self.run_folder / ".resuming").unlink(), (self.home / "runs" / "no-supervisor").touch())),
+                ("No agent of this run has a saved session", lambda: (self.run_folder / "state.json").unlink())):
+            with self.subTest(why):
+                change()
+                said = self.typed("revive", self.name)
+                self.assertIn("Refused: ", said)
+                self.assertIn(why, said)
+                self.assertNotIn("is back.", said)
+        self.assertIn(f"To bring it back all the same: d9r team revive {self.name}", self.typed("revive"))
+        self.assertIn("This project has no run nope.", self.typed("revive", "nope"))
+
+
+class WhatIsLeftBehind(unittest.TestCase):
+    """Which programs are the run's, from a made-up list: number: (parent, began, file, command line)."""
+
+    def found(self, everything):
+        return sorted(running.left_behind(everything, "run-a1", 10))
+
+    def test_what_has_the_runs_name_is_ended_whatever_the_program_is_called(self):
+        self.assertEqual(self.found({
+            10: (9, 9, None, "python d9r.py team revive run-a1"), 9: (1, 8, None, 'pwsh -c "d9r team revive run-a1 | more"'),
+            20: (9, 9, None, 'pwsh -c "d9r team revive run-a1 | more"'),      # the shell's copy, for the other side of the pipe
+            30: (999, 1, None, "powershell -c cd runs/run-a1"), 31: (30, 2, None, "node"), 32: (31, 3, None, "browser"),
+            33: (30, 0, None, "older than 30: its parent was another program with that number"),
+            40: (1, 1, None, "python -m neural_swarms.swarm up"), 41: (1, 1, None, "neural-swarm wait run-a1"),
+            42: (1, 1, None, "python server.py --wait run-a1"), 50: (1, 1, None, "editor notes.md")}), [30, 31, 32, 42])
+
+    def test_a_number_that_was_given_out_again_is_not_the_parent(self):
+        self.assertEqual(self.found({10: (9, 5, None, "d9r team stop run-a1"), 9: (1, 7, None, "python mailbox.py run-a1")}), [9])
+
+    def test_the_shell_of_git_bash_is_found_though_windows_says_the_parent_is_gone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("ps.exe", "msys-2.0.dll"):
+                (pathlib.Path(folder) / name).touch()
+            listed = ("      PID    PPID    PGID     WINPID   TTY         UID    STIME COMMAND\n"
+                      "     1961    1960    1960      10     ?         197609 09:28:35 /c/python\n"      # in the place of sh, 11
+                      "S    1960       1    1960      12     ?         197609 09:28:35 /usr/bin/bash\n")
+            with mock.patch.object(running, "run", lambda *cmd, **_: (0, listed)):
+                self.assertEqual(self.found({
+                    10: (11, 5, None, "python d9r.py team stop run-a1"), 11: (998, 4, str(pathlib.Path(folder) / "sh.exe"), "sh d9r team stop run-a1"),
+                    12: (13, 3, None, 'bash -c "d9r team stop run-a1; ls"'), 13: (1, 2, None, 'bash -c "d9r team stop run-a1; ls"'),
+                    30: (999, 1, None, "python mailbox.py run-a1")}), [30])
+
+
+if __name__ == "__main__":
+    unittest.main()

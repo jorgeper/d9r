@@ -9,6 +9,15 @@
   waits for nothing. "No tester for 9", with `d9r tester`, changes it until the merge. `d9r board` shows it, and whether it was
   your word. A change that outgrew a suggestion gets a tester and you are told; your own word stays. A project that has the
   team gets this with `d9r team update`; until then its team tests every change.
+- What it takes to try a change is kept in the project's repo, once, and no longer made by every agent in every run. The
+  project's page has a place, under "Try a change", for the command that starts a test copy, the one that cleans up after it,
+  what the copy is kept apart from, the stand-ins and the script that drives the page, and `/d9r:setup` asks for them. In
+  the team `software-factory` developers and testers use them, and a helper that was missing goes into the repo with the
+  change. `d9r project` says that a page from before this is behind: "bring our page up to date", and what is not there
+  yet is written "none yet". A project that has the team gets its part with `d9r team update`.
+- `d9r team revive <run>` and `d9r team stop <run>` get to their end when the run is named: they ended themselves, and the
+  terminal they were typed in, without a word. They still end what the dead run left behind, now also a PowerShell of it, and
+  say how many programs that were. When a run cannot be brought back, `revive` says why.
 
 ## 0.7.0 - 2027-01-01
 

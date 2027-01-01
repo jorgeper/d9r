@@ -199,6 +199,25 @@ class Behind(Project):
         for line in ("d9r check unit <files> --write", "d9r check smoke --write", "d9r check full --write"):
             self.assertIn(line, said)
 
+    def test_a_page_that_does_not_say_how_a_change_is_tried_is_behind_and_none_yet_says_it(self):
+        def said(part):
+            return [what for what in project.behind(f"{PAGE}\n## Try a change\n{part}\n## Limits\n| Page driver | elsewhere |\n")
+                    if "Try a change" in what]
+
+        (older,) = said("Start it on another port.")
+        for name in project.TEST_COPY:
+            self.assertIn(name, older)
+        rows = [f"| **{name}** | none yet |" for name in project.TEST_COPY]
+        self.assertEqual(said("\n".join(rows)), [])
+        (one,) = said("\n".join([*rows[:-1], "| **Page driver** | |"]))
+        self.assertIn("no row for: Page driver.", one)
+        self.page(f"{PAGE}\n## Try a change\nStart it on another port.\n")
+        self.assertIn("It is BEHIND the protocol: \"Try a change\" has no row for", self.run_it(project)[0])
+
+    def test_the_rows_of_the_test_copy_are_the_protocols(self):
+        protocol = project.parts_of((ROOT / "protocol.md").read_text(encoding="utf-8"))["The test copy"]
+        self.assertEqual(tuple(re.findall(r"^\| \*\*(.+?)\*\*", protocol, re.M)), project.TEST_COPY)
+
     def test_a_page_that_was_filled_in_is_brought_up_to_its_type_by_hand_and_that_is_recorded(self):
         (self.root / "d9r.md").unlink()
         types = self.root / "types"
