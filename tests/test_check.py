@@ -97,13 +97,13 @@ class Check(Project):
             wrote.append(args)
             return "https://github.com/acme/shop/issues/31\n" if args[:2] == ("issue", "create") else ""
 
-        with mock.patch.object(board, "gh", gh), mock.patch.object(check, "run", return_value=(True, took)):
+        with mock.patch.object(board, "gh", gh), mock.patch.object(check, "run", return_value=(True, took, b"")):
             return (*self.run_it(check, *argv), wrote)
 
     def test_it_runs_the_commands_of_the_page_in_their_order(self):
-        with mock.patch.object(check.subprocess, "run", wraps=subprocess.run) as ran:
+        with mock.patch.object(check.subprocess, "Popen", wraps=subprocess.Popen) as ran:
             out, code = self.run_it(check)
-        self.assertEqual([call.args[0] for call in ran.call_args_list[1:]], ['python -c "print(\'one\')"', 'python -c "print(\'two\')"'])
+        self.assertEqual([call.args[0] for call in ran.call_args_list if isinstance(call.args[0], str)], ['python -c "print(\'one\')"', 'python -c "print(\'two\')"'])
         self.assertRegex(out, r"Smoke test passed in \d+\.\d seconds\. Its limit is 30 seconds\.")
         self.assertEqual(code, 0)
 
@@ -112,6 +112,39 @@ class Check(Project):
         self.assertRegex(out, r"Full test FAILED after \d+\.\d seconds\.")
         self.assertNotIn("never')", out)
         self.assertEqual(code, 1)
+
+    def test_the_result_has_the_code_it_was_of_and_the_tests_that_failed(self):
+        (self.root / "red.py").write_text("import unittest\nclass Cart(unittest.TestCase):\n    def test_total(self): self.fail('<no>')\n"
+                                          "    def test_sum(self): pass\n", encoding="utf-8")
+        self.page(PAGE.replace("python -c \"raise SystemExit(3)\"", "python -m unittest red"))
+
+        def result():
+            with contextlib.redirect_stderr(io.StringIO()):
+                return check.RESULT.search(self.run_it(check, "full")[0]).groups()
+        level, how, _, limit, code, failed = result()
+        self.assertEqual((level, how, limit, failed), ("Full", "FAILED after", None, " <red.Cart.test_total>"))
+        ignored = {"cwd": self.root, "check": True, "capture_output": True}
+        (self.root / ".gitignore").write_text("__pycache__\n", encoding="utf-8")
+        before = result()[4]
+        subprocess.run(["git", "add", "-A"], **ignored)
+        subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-qm", "All"], **ignored)
+        self.assertEqual(result()[4], before)      # the same files, now committed
+        (self.root / "new.py").write_text("x = 1\n", encoding="utf-8")
+        self.assertNotIn(result()[4], (before, code))
+        self.assertIn("?? new.py", subprocess.run(["git", "status", "--short"], cwd=self.root, capture_output=True, text=True).stdout)
+
+    def test_the_tests_that_failed_are_named_by_what_their_runner_prints(self):
+        for printed, named in (
+                ("FAIL: test_a (tests.test_x.X) (i=1)\nERROR: test_a (tests.test_x.X) (i=2)\nFAILED (failures=2)", ["tests.test_x.X.test_a"]),
+                ("=== FAILURES ===\nFAILED tests/test_x.py::test_a[1 2] - assert 1\n", ["tests/test_x.py::test_a[1 2]"]),
+                ("(pass) cart > adds\n(fail) cart > holds <b> [1.20ms]\n 1 fail", ["cart / holds (b)"]),
+                ("ok 1 - adds\nnot ok 2 - holds\n", ["holds"]),
+                ("\x1b[31m\u2716 holds (1.5ms)\x1b[0m\n\u2716 failing tests:\n", ["holds"]),
+                ("--- FAIL: TestCart (0.00s)\nFAIL\n", ["TestCart"]),
+                ("test cart::holds ... FAILED\ntest cart::adds ... ok\n", ["cart::holds"]),
+                ("something broke", [])):
+            with self.subTest(printed):
+                self.assertEqual(check.failures(printed), named)
 
     def test_what_the_page_leaves_open_is_filled_in_or_asked_for(self):
         quote = '"' if os.name == "nt" else "'"

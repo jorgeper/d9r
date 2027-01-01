@@ -11,6 +11,9 @@ protocol.md, "The levels of test". The commands are the project's own, in "Check
 
 --dry-run runs the tests all the same, and shows what would be written. It exits with 0 when the tests passed, also
 over the limit, with 1 when they failed, and with 2 when the page names no command that can be run.
+
+The line with the result also has the code it was of, the same for the same files however they were committed, and the tests
+that failed, as far as their runner names them. The timings of a team's run are read from that line: scripts/timings.py.
 """
 import argparse
 import datetime
@@ -19,14 +22,27 @@ import os
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 
 PAGE, PART = "d9r.md", "Check it"
 LEVELS = {"unit": "Unit tests", "smoke": "Smoke test", "full": "Full test"}
 LIMIT = 30                  # seconds, for the smoke test, where the page names no other. protocol.md says it too
 OVER = "The smoke test is over its time limit"      # the title of the one issue that tells the owner
+RESULT = re.compile(r"(?:\b|(?<=\\[nr]))(Unit|Smoke|Full) tests? (passed in|FAILED after) ([\d.]+) seconds\.(?: Its limit is (\d+) seconds\.)?"
+                    r"(?: Code: ([0-9a-f]{12})\.)?(?: Failed:((?: <[^<>]*>)+))?")
+NAMES, LONGEST = 12, 110    # of the tests that failed: an agent's record keeps only the end of what was printed
+# How a runner names a test that failed: unittest, pytest, bun, node, vitest and jest, playwright, go, cargo, dotnet
+FAILED = re.compile(r"""^\s*(?:
+    (?:FAIL|ERROR):\ (?P<name>\w+)\ \((?P<where>[\w.]+)\)
+    | (?:FAILED|ERROR)\ (?P<pytest>\S+::.+?)(?:\ -\ .*)?$
+    | (?: \(fail\) | not\ ok\ \d+\ - | [\u2716\u00d7] | FAIL\ | \u25cf(?=.*\u203a) | \d+\)(?=\ \[.*\u203a) | ---\ FAIL: )
+      \s*(?P<line>\S.*?)(?:\ [\[(][\d.]+\ ?m?s[\])])?\s*$
+    | test\ (?P<cargo>\S+)\ \.\.\.\ FAILED | Failed\ (?P<dotnet>\S.*?)\ \[[^\]]*\]$ )""", re.X | re.M)
 OPEN = re.compile(r"<\w[^<>]*>")                    # what a command on the page leaves open: bun test <the test file>
 
 
@@ -90,13 +106,69 @@ def commands(text, level, words=()):
 
 
 def run(root, lines):
-    """The commands one after the other, until one fails. (whether all passed, the seconds)"""
-    began = time.monotonic()
+    """The commands one after the other, until one fails. (whether all passed, the seconds, what the last one printed)"""
+    began, printed = time.monotonic(), b""
     for line in lines:
         print(f"> {line}", flush=True)
-        if subprocess.run(line, shell=True, cwd=root, stdin=subprocess.DEVNULL).returncode:
-            return False, time.monotonic() - began
-    return True, time.monotonic() - began
+        code, printed = heard(line, root)
+        if code:
+            return False, time.monotonic() - began, printed
+    return True, time.monotonic() - began, printed
+
+
+def heard(line, root):
+    """Runs a command, and keeps what it prints while it is passed on as it is. In a terminal nothing stands in between."""
+    if sys.stdout.isatty():
+        return subprocess.run(line, shell=True, cwd=root, stdin=subprocess.DEVNULL).returncode, b""
+    kept = []
+
+    def pass_on(pipe, to):
+        while chunk := pipe.read1(65536):
+            kept.append(chunk)
+            if hasattr(to, "buffer"):
+                to.buffer.write(chunk)
+            else:
+                to.write(chunk.decode("utf-8", "replace"))
+            to.flush()
+
+    going = subprocess.Popen(line, shell=True, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    readers = [threading.Thread(target=pass_on, args=pair, daemon=True) for pair in ((going.stdout, sys.stdout), (going.stderr, sys.stderr))]
+    for reader in readers:
+        reader.start()
+    code = going.wait()
+    for reader in readers:
+        reader.join(5)      # a program that the test left running may hold the pipe open: that one is not waited for
+    return code, b"".join(kept)
+
+
+def failures(text):
+    """The tests that failed, by the lines in which their runner names them."""
+    found = []
+    for match in FAILED.finditer(re.sub(r"\x1b\[[\d;]*m", "", text)):
+        name, where = match["name"], match["where"]
+        its = (where if where.split(".")[-1] == name else f"{where}.{name}") if name else next(part for part in match.groups()[2:] if part)
+        if not its.endswith(":"):      # a heading, such as "failing tests:"
+            found.append(" ".join(its.split()).replace(" > ", " / ").replace("<", "(").replace(">", ")")[:LONGEST])
+    return list(dict.fromkeys(found))
+
+
+def code_of(root):
+    """What the files of the project are, as git would name them if they were committed now. None when git cannot say.
+    Nothing is written into the repo: the list of files and what is new in them go into a folder that is thrown away."""
+    def git(*args, **env):
+        done = subprocess.run(["git", *args], cwd=root, env={**os.environ, **env}, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60, check=True)
+        return done.stdout.strip()
+    try:
+        index, objects = (root / git("rev-parse", "--git-path", what) for what in ("index", "objects"))
+        with tempfile.TemporaryDirectory() as aside:
+            env = {"GIT_INDEX_FILE": str(pathlib.Path(aside) / "index"), "GIT_OBJECT_DIRECTORY": aside, "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(objects)}
+            if index.is_file():
+                shutil.copy2(index, env["GIT_INDEX_FILE"])
+            git("add", "-A", **env)
+            return git("write-tree", **env)[:12]
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def in_words(seconds):
@@ -155,12 +227,16 @@ def check(args):
     text = page.read_text(encoding="utf-8")
     lines = commands(text, args.level, args.files)
     print(f"{name} of {root}")
-    passed, took = run(root, lines)
-    if not passed:
-        print(f"{name} FAILED after {took:.1f} seconds.")
-        return 1
+    code = code_of(root)
+    passed, took, printed = run(root, lines)
     limit = limit_of(text) if args.level == "smoke" else None
-    print(f"{name} passed in {took:.1f} seconds." + (f" Its limit is {limit} seconds." if limit else ""))
+    about = (f" Its limit is {limit} seconds." if limit else "") + (f" Code: {code}." if code else "")
+    if not passed:
+        failed = failures(printed.decode("utf-8", "replace"))
+        about += " Failed:" + "".join(f" <{one}>" for one in failed[:NAMES]) if failed else ""
+        print(f"{name} FAILED after {took:.1f} seconds." + about + (f" And {len(failed) - NAMES} more." if len(failed) > NAMES else ""))
+        return 1
+    print(f"{name} passed in {took:.1f} seconds." + about)
     if args.write and args.dry_run:
         print(f"would write into {PAGE}: {in_words(took)}")
     elif args.write:
