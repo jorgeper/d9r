@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In the team `software-factory`, when a tester drops out in the middle of a test, `lead` asks the other one and tells the
+  developer, so that no pull request waits for nothing. A project that has the team gets this with `d9r team update`.
+
 ## 0.6.0 - 2026-12-31
 
 - In the team `software-factory` a test stops at 15 minutes. Each line of "Done when" is tried once, by one tester, and a
