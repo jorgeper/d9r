@@ -445,7 +445,7 @@ flowchart LR
 |---|---|
 | To see the references, and this project's teams | `d9r team` |
 | A reference team in this project | `d9r team add software-factory` |
-| The copy brought up to its reference, when `d9r team` says that it is behind | "Bring this project up to date", the `d9r:setup` skill. For a copy that was not changed here, `d9r team update software-factory` is enough |
+| The copy brought up to its reference, when `d9r team` says that it is behind | "Bring this project up to date", the `d9r:setup` skill. `d9r team update software-factory` does it alone: it keeps what was changed here, and names the places where both changed, which are yours to settle |
 | A team that does not exist yet | the `d9r:team-design` skill, a conversation |
 | This project's team to be reusable | the same skill: it goes through the team with you and takes out what is the project's |
 | To know whether the team is at work | `d9r team status`. With `--json`, for another program: the teams, their agents and limits, and the run |

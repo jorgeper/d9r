@@ -2,7 +2,7 @@
 
     python -m unittest discover tests
 
-No test calls GitHub: what would be written there is caught here. Each project is a folder made for the test.
+No test calls GitHub: what would be read or written there is caught here. Each project is a folder made for the test.
 """
 import contextlib
 import io
@@ -26,6 +26,7 @@ import check      # noqa: E402
 import project    # noqa: E402
 import running    # noqa: E402
 import team       # noqa: E402
+import together   # noqa: E402
 from test_factory import load    # noqa: E402
 
 TYPES = [folder.name for folder in project.types()]
@@ -54,6 +55,17 @@ class Project(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())      # the last one added is the first one done: out of the folder, then it goes
         os.chdir(self.root)
         self.page(PAGE)
+        self.came_from(together.NotKnown("no GitHub here"))
+
+    def came_from(self, files):
+        """What GitHub has of the version both came from: {place: text}, or why it cannot be had."""
+        def before(place, version):
+            if isinstance(files, Exception):
+                raise files
+            return files[place].encode("utf-8") if place in files else None
+        patch = mock.patch.object(together, "before", before)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def page(self, text):
         (self.root / "d9r.md").write_bytes(text.encode("utf-8"))
@@ -230,9 +242,75 @@ class Behind(Project):
             (self.root / "team" / "crew" / "HANDBOOK.md").write_text("ours", encoding="utf-8")
             self.assertRegex(self.run_it(team)[0], "BEHIND. .*d9r:setup skill")
             self.assertEqual(self.run_it(team, "update", "crew")[1], 2)
-            self.assertIn("Recorded", self.run_it(team, "update", "crew", "--carried-over")[0])
+            self.assertEqual(self.run_it(team, "update", "crew", "--carried-over")[1], 0)
             self.assertNotIn("BEHIND", self.run_it(team)[0])
             self.assertEqual((self.root / "team" / "crew" / "HANDBOOK.md").read_text(encoding="utf-8"), "ours")
+
+
+class Together(Project):
+    OLD = "# Crew\none\ntwo\nthree\nfour\nfive\n"
+
+    def setUp(self):
+        super().setUp()
+        self.reference, self.copy = self.root / "references" / "crew", self.root / "team" / "crew"
+        self.reference.mkdir(parents=True)
+        patch = mock.patch.object(team, "REFERENCES", self.root / "references")
+        patch.start()
+        self.addCleanup(patch.stop)
+        for name in ("HANDBOOK.md", "gone.md", "ours.md"):
+            self.put(self.reference / name, self.OLD)
+        self.run_it(team, "add", "crew")
+        self.came_from({f"teams/crew/{name}": self.OLD for name in ("HANDBOOK.md", "gone.md", "ours.md")})
+
+    def put(self, path, text):
+        path.write_bytes(text.encode("utf-8"))
+
+    def text(self, name):
+        return (self.copy / name).read_bytes().decode("utf-8")
+
+    def test_what_one_side_changed_is_taken_and_recorded_without_a_question(self):
+        self.put(self.reference / "HANDBOOK.md", self.OLD.replace("five", "FIVE"))
+        self.put(self.reference / "new.md", "new\n")
+        (self.reference / "gone.md").unlink()
+        self.put(self.copy / "HANDBOOK.md", self.OLD.replace("one", "ours").replace("\n", "\r\n"))
+        self.put(self.copy / "ours.md", "ours\n")
+        self.put(self.copy / "added.md", "added\n")
+        said, code = self.run_it(team, "update", "crew")
+        self.assertEqual((code, "Both changed" in said), (0, False), said)
+        self.assertEqual(self.text("HANDBOOK.md"), "# Crew\r\nours\r\ntwo\r\nthree\r\nfour\r\nFIVE\r\n")
+        self.assertEqual([self.text(name) for name in ("new.md", "ours.md", "added.md")], ["new\n", "ours\n", "added\n"])
+        self.assertFalse((self.copy / "gone.md").exists())
+        self.assertNotIn("BEHIND", self.run_it(team)[0])
+
+    def test_where_both_changed_the_projects_words_stay_and_it_is_behind_until_that_is_settled(self):
+        self.put(self.reference / "HANDBOOK.md", self.OLD.replace("one", "theirs").replace("five", "FIVE"))
+        (self.reference / "gone.md").unlink()
+        self.put(self.copy / "HANDBOOK.md", self.OLD.replace("one", "ours"))
+        self.put(self.copy / "gone.md", "still needed here\n")
+        for _ in range(2):      # a second time changes nothing more
+            said, _ = self.run_it(team, "update", "crew")
+            self.assertIn("    | ours\nThe new version's:\n    | theirs\n", said)
+            self.assertIn("Both changed, in gone.md", said)
+            self.assertEqual(self.text("HANDBOOK.md"), "# Crew\nours\ntwo\nthree\nfour\nFIVE\n")
+            self.assertEqual(self.text("gone.md"), "still needed here\n")
+            self.assertIn("BEHIND", self.run_it(team)[0])
+        self.run_it(team, "update", "crew", "--carried-over")
+        self.assertNotIn("BEHIND", self.run_it(team)[0])
+        self.assertEqual(self.text("gone.md"), "still needed here\n")
+
+    def test_a_page_is_brought_up_to_its_type_in_the_same_way(self):
+        (self.root / "d9r.md").unlink()
+        kind = self.root / "types" / "plain"
+        kind.mkdir(parents=True)
+        self.put(kind / "d9r.md", self.OLD)
+        self.came_from({"project-types/plain/d9r.md": self.OLD})
+        with mock.patch.object(project, "TYPES", self.root / "types"):
+            self.run_it(project, "add", "plain")
+            self.page(self.OLD.replace("one", "ours"))
+            self.put(kind / "d9r.md", self.OLD.replace("five", "FIVE"))
+            self.run_it(project, "update")
+            self.assertEqual((self.root / "d9r.md").read_bytes(), b"# Crew\nours\ntwo\nthree\nfour\nFIVE\n")
+            self.assertNotIn("BEHIND", self.run_it(project)[0])
 
 
 class Start(Project):

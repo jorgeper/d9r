@@ -8,8 +8,8 @@ argument-hint: '[add <type> | update]'
 
     d9r project               # the types there are, and what this project's page still lacks
     d9r project add <type>    # copy that type's page and files into this project
-    d9r project update        # bring what was not changed here up to the type
-    d9r project update --carried-over    # record that the rest was brought up to it by hand
+    d9r project update        # bring this project's files up to the type, and keep what was changed here
+    d9r project update --carried-over    # record that the places where both changed were settled
 
 Copy or update only when the owner asks for it.
 

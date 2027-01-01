@@ -8,8 +8,9 @@ true for every project of that type, and the files such a project needs. It name
 
     d9r project                 the types there are, and how this project's page stands
     d9r project add <type>      copy that type's page and files into this project
-    d9r project update          bring the files that were not changed here up to the type
-    d9r project update --carried-over   what the type has new was brought by hand into the files that were
+    d9r project update          bring this project's files up to the type, and keep what was changed here. Where both changed
+                                the same place, the project's words stay and the place is said
+    d9r project update --carried-over   those places were settled by hand
 
 A type's folder mirrors a repo: each file in it goes to the same place in the project. Its README.md
 is about the type, and is not copied. .d9r/type.json in the project says which type it came from.
@@ -24,6 +25,7 @@ import subprocess
 import sys
 
 import check
+import together
 
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent
 TYPES = PLUGIN / "project-types"
@@ -129,7 +131,7 @@ def behind_type(root):
         said.append((f"the type has changed since, in {', '.join(sorted(moved - by_hand))}", "To bring it up to date: d9r project update"))
     if by_hand:
         said.append((f"the type has changed since, in {', '.join(sorted(by_hand))}, and so has this project's",
-                     "What is new there is carried over by hand: say \"bring this project up to date\", the d9r:setup skill"))
+                     "The two are brought together: say \"bring this project up to date\", the d9r:setup skill"))
     return said
 
 
@@ -211,7 +213,7 @@ def update(args):
     kind = TYPES / origin["type"]
     if not kind.is_dir():
         raise Refused(f"The type \"{origin['type']}\" is no longer in the Deliverator.")
-    done, kept, same = [], [], 0
+    done, kept, meet, same = [], [], {}, 0
     for name in files_of(kind):
         new, was, target = mark(kind / name), origin["files"].get(name), root / name
         if was == new:
@@ -225,14 +227,28 @@ def update(args):
             origin["files"][name] = new
             done.append(f"{name} (by hand)")
         else:
-            kept.append(name)
-    if not kept:
+            try:
+                text, places = together.bring(target, kind / name, f"project-types/{kind.name}/{name}", origin["d9r"])
+            except together.NotKnown:
+                kept.append(name)
+                continue
+            together.write(target, text)
+            if places:
+                meet[name] = places
+            else:
+                origin["files"][name] = new
+                done.append(f"{name} (what was changed here is kept)")
+    if not kept and not meet:
         origin["d9r"] = plugin_version()
     (root / ORIGIN).write_text(json.dumps(origin, indent=2) + "\n", encoding="utf-8")
     print(f"Brought up to the type {origin['type']}: {', '.join(done) or 'nothing'}." + (f" {same} file(s) were up to date." if same else ""))
+    for name, places in meet.items():
+        together.say(name, places)
+    if meet:
+        print(f"All else that is new is in {', '.join(meet)}. When each of these places is settled: d9r project update --carried-over")
     if kept:
-        print(f"Left as they are, because they were changed in this project and in the type: {', '.join(kept)}. "
-              f"Compare each with {(kind).as_posix()}/<file> and carry over by hand what the project wants. "
+        print(f"Left as they are, because they were changed in this project and in the type, and the version both came from could "
+              f"not be had from GitHub: {', '.join(kept)}. Compare each with {(kind).as_posix()}/<file> and carry over by hand what the project wants. "
               "Then: d9r project update --carried-over")
 
 
@@ -242,8 +258,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="d9r project", description="A project's page, and the project types.")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("add", help="copy a type's page and files into this project").add_argument("type")
-    commands.add_parser("update", help="bring the files that were not changed here up to the type").add_argument(
-        "--carried-over", action="store_true", help="what is new in the type was brought by hand into the files that were changed here")
+    commands.add_parser("update", help="bring this project's files up to the type, and keep what was changed here").add_argument(
+        "--carried-over", action="store_true", help="each place where both were changed was settled by hand")
     args = parser.parse_args(argv)
     try:
         {"add": add, "update": update}.get(args.command, show)(args)

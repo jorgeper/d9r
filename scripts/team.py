@@ -7,8 +7,9 @@ project's team is a copy of one, or a team made for that project alone, in the r
     d9r team                        the reference teams, and the teams this project has
     d9r team add factory            copy the reference team "factory" into this project
     d9r team add factory --as dev   the same, under another name here
-    d9r team update factory         bring this project's copy up to its reference
-    d9r team update factory --carried-over   what the reference has new was brought by hand into a copy that was changed here
+    d9r team update factory         bring this project's copy up to its reference, and keep what was changed here. Where
+                                    both changed the same place, the project's words stay and the place is said
+    d9r team update factory --carried-over   those places were settled by hand
     d9r team remove factory         take a team out of this project
     d9r team status                 is the team at work, and how is it doing
     d9r team stop                   stop it
@@ -27,6 +28,8 @@ import pathlib
 import shutil
 import subprocess
 import sys
+
+import together
 
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent
 REFERENCES = PLUGIN / "teams"
@@ -161,6 +164,25 @@ def write_origin(target, reference):
         encoding="utf-8")
 
 
+def files_in(folder):
+    return {path.relative_to(folder).as_posix() for path in folder.rglob("*")
+            if path.is_file() and path.name != ORIGIN and "__pycache__" not in path.parts}
+
+
+def bring_together(target, reference, origin):
+    """Bring what the reference has new into a copy that was changed here. Each file where both changed one place."""
+    try:
+        found = {name: together.bring(target / name, reference / name, f"teams/{reference.name}/{name}", origin["d9r"])
+                 for name in sorted(files_in(target) | files_in(reference))}
+    except together.NotKnown as why:
+        raise Refused(f"The team \"{target.name}\" was changed in this project, and its reference has changed too. The version both "
+                      f"came from, d9r {origin['d9r']}, could not be had from GitHub, so nothing was changed: {why}\n"
+                      f"Compare it by hand with {reference.as_posix()}, and then: d9r team update {target.name} --carried-over") from None
+    for name, (text, _) in found.items():
+        together.write(target / name, text)
+    return {name: places for name, (_, places) in found.items() if places}
+
+
 def update(args):
     target = mine(args.name)
     origin = origin_of(target)
@@ -174,13 +196,16 @@ def update(args):
               + (" It was changed here." if digest(target) != origin["digest"] else ""))
         return
     if digest(target) != origin["digest"]:
-        if not args.carried_over:
-            raise Refused(f"The team \"{args.name}\" was changed in this project, and its reference has changed too. A copy over "
-                          "it would lose what was changed here. To bring the two together, say \"bring this project up to "
-                          f"date\": the d9r:setup skill. Then: d9r team update {args.name} --carried-over")
+        meet = {} if args.carried_over else bring_together(target, reference, origin)
+        for name, places in meet.items():
+            together.say(name, places)
+        if meet:
+            print(f"All else that is new is in the team \"{args.name}\", and what was changed here is kept. It is not committed. "
+                  f"When each of these places is settled: d9r team update {args.name} --carried-over")
+            return
         write_origin(target, reference)
-        print(f"Recorded: the team \"{args.name}\" has what is new in the reference {reference.name} of d9r {plugin_version()}, "
-              "brought in by hand. None of its other files was touched. It is not committed.")
+        print(f"The team \"{args.name}\" has what is new in the reference {reference.name} of d9r {plugin_version()}, and what was "
+              "changed here is kept. It is not committed. A team that is at work keeps the files it started with.")
         return
     shutil.rmtree(target)
     shutil.copytree(reference, target, ignore=shutil.ignore_patterns("__pycache__"))
@@ -215,9 +240,9 @@ def main(argv=None):
     sub = commands.add_parser("add", help="copy a reference team into this project")
     sub.add_argument("reference")
     sub.add_argument("--as", dest="name", help="the team's name in this project, when not the reference's")
-    sub = commands.add_parser("update", help="bring a team of this project up to its reference")
+    sub = commands.add_parser("update", help="bring a team of this project up to its reference, and keep what was changed here")
     sub.add_argument("name")
-    sub.add_argument("--carried-over", action="store_true", help="what is new in the reference was brought by hand into a copy that was changed here")
+    sub.add_argument("--carried-over", action="store_true", help="each place where both were changed was settled by hand")
     sub = commands.add_parser("remove", help="take a team out of this project")
     sub.add_argument("name")
     sub.add_argument("--yes", action="store_true", help="also when what is in it is nowhere else")

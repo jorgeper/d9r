@@ -8,7 +8,8 @@
   the page, the team or both. You can have it started anyway, for that one run, when you say so. All else goes on working.
 - "Bring this project up to date" is one thing to say, and brings up both the page and the team. What was changed in the project
   is kept, and you are asked only where your change and the new version meet. The orchestrator offers it when a session starts.
-  `d9r team update <name> --carried-over` records that a team which was changed here has what is new.
+  Under it, `d9r project update` and `d9r team update` now bring what is new also into files that were changed here, and name the
+  places where both changed; `--carried-over` records that those are settled, now for a team too.
 
 ## 0.7.0 - 2027-01-01
 
