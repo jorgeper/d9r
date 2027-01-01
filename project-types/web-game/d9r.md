@@ -15,23 +15,27 @@ TODO: what the address takes to get somewhere fast: how to skip the title, start
 camera, fix the seed.
 
 ## Check it
-Three levels. Each is one command, and each prints clearly whether it passed.
+Three levels. What each is, when it is run and the limit of the smoke test: the Deliverator's `protocol.md`, "The levels
+of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
-| Level | Command | It takes | Who runs it, and when |
-|---|---|---|---|
-| **Unit tests** | TODO | seconds | the developer, all the time while building |
-| **Smoke test**: does it still start | TODO | under half a minute | the developer, before asking for a review and after every fix |
-| **Full test**: everything | TODO | a few minutes at most | the tester, and the developer again right before the merge |
+| Level | Command | It takes |
+|---|---|---|
+| **Unit tests** | TODO | not measured yet |
+| **Smoke test** | TODO | not measured yet |
+| **Full test** | TODO | not measured yet |
 
 Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
 be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
 a test to make a change pass. A level this project has not got yet is written "none yet": making it is
 an issue, and until then the next level down counts for it.
 
-TODO: the three commands, and how long each takes on this machine. For a game the unit tests cover
-its logic without a browser, the smoke test opens the game in a hidden browser, lets it draw one
-place and fails on any error, and the full test is the scripts that walk or play it. None of them
-needs to play a whole game.
+For a game the unit tests cover its logic without a browser. The smoke test is all of them, and then the game opened once in
+a hidden browser, where it draws one place and any error is a failure. The full test adds the scripts that walk or play it. None
+of them needs to play a whole game. To make the suite faster, before any test is left out: the files without a browser in
+parallel (`node --test` does it by itself), one browser kept open for all that need one, and the game stepped forward in code. If it
+is still over the limit, the smoke test opens the game and runs the test files named after the files that changed.
+
+TODO: the three commands.
 
 ## Try a change
 Start the copy that holds the change on a port of its own, as "Run it" says, and play the part that

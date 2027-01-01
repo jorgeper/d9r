@@ -18,18 +18,25 @@ TODO: what this app needs beyond that to be of use: a sign-in to another service
 home folder, data to load. Take the line out when it needs nothing.
 
 ## Check it
-Three levels. Each is one command, and each prints clearly whether it passed.
+Three levels. What each is, when it is run and the limit of the smoke test: the Deliverator's `protocol.md`, "The levels
+of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
-| Level | Command | It takes | Who runs it, and when |
-|---|---|---|---|
-| **Unit tests** | `bun run typecheck`, then `bun test <the test file nearest to the change>` | seconds | the developer, all the time while building |
-| **Smoke test**: does it still start | `bun test` | under half a minute | the developer, before asking for a review and after every fix |
-| **Full test**: everything | `bun run typecheck`, then `bun test`, then `bun run standard` | a few minutes at most | the tester, and the developer again right before the merge |
+| Level | Command | It takes |
+|---|---|---|
+| **Unit tests** | `bun run typecheck`, then `bun test <the test files nearest to the change>` | not measured yet |
+| **Smoke test** | `bun test --parallel` | not measured yet |
+| **Full test** | `bun run typecheck`, then `bun test --parallel`, then `bun run standard` | not measured yet |
 
 Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
 be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
 a test to make a change pass. A level this project has not got yet is written "none yet": making it is
 an issue, and until then the next level down counts for it.
+
+The smoke test is the whole suite, with its test files run in parallel. When it outgrows the limit, look first at the few
+test files that take most of the time. Only when it is still over are tests picked: the smoke test is then
+`bun test --parallel <the test files of the change>`, where a changed file brings the test file of its name, and the developer adds
+those of anything else the change could affect. `bun test --parallel --changed=origin/main` finds them by following the
+code, which helps little where most tests load the whole app.
 
 The last command of the full test checks the app against the kit's standard, and says nothing when
 nothing departs from it.
