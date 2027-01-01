@@ -1,4 +1,5 @@
-"""What the team `software-factory` prepares on GitHub when a shift starts. No test calls GitHub or starts a shift.
+"""What the team `software-factory` prepares on GitHub when a shift starts, and its gate in front of main. No test calls
+GitHub or starts a shift.
 
     python -m unittest discover tests
 """
@@ -69,6 +70,20 @@ class Labels(unittest.TestCase):
         labels, wrote = self.prepared(there)
         self.assertEqual({name: tuple(labels[name]) for name in there}, there)
         self.assertEqual(wrote, {*self.factory.OWN, "dev-1"})
+
+
+class Gate(unittest.TestCase):
+    def test_a_change_that_went_back_to_review_or_test_is_not_merged_on_its_old_result(self):
+        for again in ("needs-review", "needs-test"):
+            pull = {"title": "A change", "state": "OPEN", "baseRefName": "main", "headRefName": "issue-7-a-change",
+                    "mergeable": "MERGEABLE", "body": "Refs #7",
+                    "labels": [{"name": name} for name in ("dev-1", "review-passed", "test-passed", again)]}
+            with self.subTest(again), tempfile.TemporaryDirectory() as home:
+                factory = load(pathlib.Path(home))
+                with mock.patch.object(factory, "gh", return_value=pull) as gh:
+                    said, refused = factory.merge("dev-1", 12, "what changed")
+                self.assertEqual((said, refused), (f"Pull request #12 is not merged: it has the label `{again}`.", True))
+                gh.assert_called_once()
 
 
 if __name__ == "__main__":
