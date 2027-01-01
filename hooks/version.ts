@@ -1,11 +1,11 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-/** The engine as `d9r engine install` recorded it, version and commit, or nothing. `scripts/copilot_status.py` says the same. */
+/** The engine as `d9r engine install` recorded it, or nothing: its version, and its commit when it is no release. `scripts/copilot_status.py` says the same. */
 async function engine($: EngineInterface): Promise<string[]> {
   try {
     const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))
     const was = JSON.parse(await $.fs.read(`${home}/.d9r/engine.json`))
-    const known = [was.version, /^commit (\S+)/.exec(was.state ?? '')?.[1]].filter(Boolean)
+    const known = [was.version, was.commit].filter(Boolean)
     return known.length ? [`engine ${known.join(' ')}`] : []
   } catch {
     return []

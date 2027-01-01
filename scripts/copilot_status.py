@@ -27,12 +27,12 @@ def own_line(session):
 
 
 def engine():
-    """The engine as `d9r engine install` recorded it, version and commit, or nothing. `hooks/version.ts` says the same."""
+    """The engine as `d9r engine install` recorded it, or nothing: its version, and its commit when it is no release.
+    `hooks/version.ts` says the same."""
     try:
         was = json.loads(ENGINE.read_text(encoding="utf-8"))
-        commit = re.match(r"commit (\S+)", was.get("state") or "")
-        known = [part for part in (was.get("version"), commit and commit[1]) if part]
-    except (OSError, ValueError, AttributeError, TypeError):
+        known = [part for part in (was.get("version"), was.get("commit")) if part]
+    except (OSError, ValueError, AttributeError):
         return ""
     return " ".join(["engine", *known]) if known else ""
 

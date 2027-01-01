@@ -75,9 +75,8 @@ class Programs(unittest.TestCase):
             env = {**os.environ, "HOME": home, "USERPROFILE": home}
             record = pathlib.Path(home) / ".d9r" / "engine.json"
             record.parent.mkdir()
-            for held, said in (('{"version": "0.1.0", "state": "commit abc1234 on main"}', " · engine 0.1.0 abc1234"),
-                               ('{"state": "commit abc1234 on main"}', " · engine abc1234"),  # from before the version was in it
-                               ('{"version": "0.1.0", "state": null}', " · engine 0.1.0"),
+            for held, said in (('{"version": "0.1.0", "commit": "abc1234+"}', " · engine 0.1.0 abc1234+"),
+                               ('{"version": "0.1.0", "commit": null, "state": "commit abc1234 on main"}', " · engine 0.1.0"),
                                ('{"source": "x"}', ""), ("not json", "")):
                 record.write_text(held, encoding="utf-8")
                 out = subprocess.run([sys.executable, script], input=b"{}", capture_output=True, check=True, env=env).stdout.decode("utf-8")

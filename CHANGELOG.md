@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The engine's commit is under the prompt only when what is installed is not exactly a release, with a `+` when the clone
+  held changes that were not committed. An engine that an older d9r installed shows its version alone, or nothing when
+  that was not recorded, until the next `d9r engine install`.
+
 ## 0.5.1 - 2026-12-31
 
 - The Deliverator can be used in Copilot CLI as well as in Claude Code, with nothing to set up: the orchestrator, the

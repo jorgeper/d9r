@@ -1,9 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 for (const [name, engine, said] of [
-  ['version and commit', { version: '0.1.0', state: 'commit abc1234 on main' }, ['engine 0.1.0 abc1234']],
-  ['a record from before the version was in it', { state: 'commit abc1234 on main' }, ['engine abc1234']],
-  ['installed from a git address', { version: '0.1.0', state: null }, ['engine 0.1.0']],
+  ['a commit that is no release', { version: '0.1.0', commit: 'abc1234+' }, ['engine 0.1.0 abc1234+']],
+  ['a release', { version: '0.1.0', commit: null, state: 'commit abc1234 on main' }, ['engine 0.1.0']],
   ['no engine', undefined, []],
 ] as const) {
   test(`the versions come after what the line says already, and stay what they were: ${name}`, async ($, on) => {
