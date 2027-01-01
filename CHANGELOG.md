@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The team `software-factory` has four developers in place of three, so a longer queue waits less. Its limits for a whole run
+  stay as they are. A project that has the team gets this with `d9r team update`.
+
 ## 0.7.0 - 2027-01-01
 
 - Every run of a team keeps its timings, however it ended: each time an issue was built, reviewed, tested and merged, and for

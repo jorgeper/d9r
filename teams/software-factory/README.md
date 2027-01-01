@@ -1,11 +1,11 @@
 # The software factory
 
-A team of eight that works through the issues the owner has queued: a developer builds each one, another model reviews it once, a tester then tries to break it, and it is merged into main.
+A team of nine that works through the issues the owner has queued: a developer builds each one, another model reviews it once, a tester then tries to break it, and it is merged into main.
 
 | Who | How many | Runs on |
 |---|---|---|
 | `lead` | 1 | Claude |
-| developers, `dev-1` to `dev-3` | 3 | Claude |
+| developers, `dev-1` to `dev-4` | 4 | Claude |
 | reviewers, `reviewer-1`, `reviewer-2` | 2 | Codex: another model's eyes |
 | testers, `tester-1`, `tester-2` | 2 | Claude |
 
@@ -27,7 +27,7 @@ Nothing: it can be started as it is copied. These are worth a look, in `team.yam
 - **The models.** Each agent names its program and model. A project with no Codex gives the reviewers
   another model than the developers' in some other way, or loses the second pair of eyes.
 - **The limits.** 240 minutes and 600 million tokens for one run of the team, at most; each agent has its own share.
-- **The size.** Three developers suit a queue of several issues that do not touch each other.
+- **The size.** Four developers suit a queue of several issues that do not touch each other.
 
 ## What it makes in a project
 

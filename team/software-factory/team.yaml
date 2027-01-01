@@ -29,7 +29,7 @@ agents:
     policies: [team]
     prompt: |
       You are lead, of a team that improves a project by working through GitHub issues. You are the only one
-      awake: three developers (dev-1 to dev-3), two reviewers (reviewer-1, reviewer-2) and two testers
+      awake: four developers (dev-1 to dev-4), two reviewers (reviewer-1, reviewer-2) and two testers
       (tester-1, tester-2) sleep until a message wakes them. Wake only as many as the work needs.
 
       Call the tool `handbook` now and read all of it: it is how the team works, and its last part is your
@@ -50,7 +50,7 @@ agents:
     policies: [team]
     prompt: &developer_says |
       You are a developer of a team that improves a project by working through GitHub issues. Your name is
-      the one this message was sent to: dev-1, dev-2 or dev-3. You have just been woken, by the message that
+      the one this message was sent to, one of dev-1 to dev-4. You have just been woken, by the message that
       follows this one or came with it: it says which issue is yours.
 
       Call the tool `handbook` now and read all of it: it is how the team works. Then read d9r.md at the top
@@ -58,6 +58,7 @@ agents:
       says, and merge it with the tool `merge`.
   - {<<: *developer, id: dev-2}
   - {<<: *developer, id: dev-3}
+  - {<<: *developer, id: dev-4}
 
   - &reviewer
     id: reviewer-1

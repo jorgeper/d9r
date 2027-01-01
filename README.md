@@ -377,7 +377,7 @@ is one folder:
   and the gate in front of `main`.
 
 The Deliverator comes with one team, the **software factory**: a lead who plans and orders the work,
-three developers, two reviewers on another model, and two testers. Only the lead starts. The others
+four developers, two reviewers on another model, and two testers. Only the lead starts. The others
 sleep, at no cost, until a message wakes them, so a small queue wakes few of them. It knows the
 protocol: its world writes the protocol's states through the `d9r` command and in no other way.
 
@@ -446,7 +446,7 @@ A project may have several teams, a folder each. There are two references:
 
 | Reference | What it is | Works from |
 |---|---|---|
-| [`software-factory`](teams/software-factory/README.md) | Eight agents that work through queued issues: build, review once, test, merge | GitHub issues, by the protocol |
+| [`software-factory`](teams/software-factory/README.md) | Nine agents that work through queued issues: build, review once, test, merge | GitHub issues, by the protocol |
 | [`game-builder`](teams/game-builder/README.md) | Ten agents that build a whole game from its script in one sitting, against a clock, with a grader that plays it | a script. No git and no GitHub while it runs |
 
 The game builder is a different kind of team: nothing in it is approved or accepted on the way. It
