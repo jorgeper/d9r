@@ -1,7 +1,7 @@
 ---
 name: team
-description: Show the reference teams and the teams this project has, copy a reference team into the project, update or remove one, say whether the team is at work and how it is doing, say where the time of a run went, stop it, or pass a message to it. Use when the owner asks "what teams are there", "give this project the software factory", "is our team up to date", "is the team working", "how is the team doing", "where did the time go", "why did the last run take so long", "stop the team", "tell the lead that...".
-argument-hint: '[add <reference> | update <name> | remove <name> | status | timings [<run>] | stop | tell "<text>"]'
+description: Show the reference teams and the teams this project has, copy a reference team into the project, update or remove one, say whether the team is at work and how it is doing, say where the time of a run went, check a team's file, stop it, or pass a message to it. Use when the owner asks "what teams are there", "give this project the software factory", "is our team up to date", "is the team working", "how is the team doing", "where did the time go", "why did the last run take so long", "is our team's file all right", "stop the team", "tell the lead that...".
+argument-hint: '[add <reference> | update <name> | remove <name> | status | timings [<run>] | check [<name or file>] | stop | tell "<text>"]'
 ---
 
 # Teams
@@ -12,10 +12,11 @@ argument-hint: '[add <reference> | update <name> | remove <name> | status | timi
     d9r team remove <name>      # take a team out of this project
     d9r team status             # is the team at work, and how each agent is doing
     d9r team timings            # where the time of the newest run went; an earlier one by its name
+    d9r team check <name>       # would the swarm engine take its team.yaml, or any other team's file
     d9r team stop               # stop it
     d9r team tell "<text>"      # a message to the team's lead, from the operator
 
-The first, `status` and `timings` answer a question. Run any other only when the owner asks for it.
+The first, `status`, `timings` and `check` answer a question. Run any other only when the owner asks for it.
 
 - An update that names places where the copy and the reference both changed is finished with the `d9r:setup` skill ("bring this
   project up to date").

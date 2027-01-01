@@ -472,6 +472,7 @@ flowchart LR
 | A team that does not exist yet | the `d9r:team-design` skill, a conversation |
 | This project's team to be reusable | the same skill: it goes through the team with you and takes out what is the project's |
 | To know whether the team is at work | `d9r team status`. With `--json`, for another program: the teams, their agents and limits, and the run |
+| To know whether the swarm engine takes a team's file, after a change to it | `d9r team check`, or `d9r team check <team or file>`. It uses the limits that the team is started with, and starts nothing |
 | To know where the time of a run went | `d9r team timings`, or `d9r team timings <run>` for an earlier one. "The timings of a run", below |
 | To know what to do otherwise in the next run | the `d9r:retro` skill. "Look back at a run", above |
 

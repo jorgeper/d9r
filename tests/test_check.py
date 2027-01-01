@@ -577,6 +577,25 @@ class Start(Project):
         self.launched.clear()
         self.refused("its team crew")      # it held for that one run
 
+    def test_a_teams_file_is_checked_with_the_limits_it_is_started_with(self):
+        self.start("--owner-said-yes")
+        limits = self.launched.pop()[5:]
+        self.assertEqual(limits, ("--max-agents", 1, "--max-tokens", 5000000))
+        file = self.crew / "team.yaml"      # a reference, which is no team of this project
+        for named, checked in (((), self.root / "team" / "crew" / "team.yaml"), (("crew",), self.root / "team" / "crew" / "team.yaml"),
+                               ((str(file),), file)):
+            with self.subTest(named):
+                said, code = self.run_it(team, "check", *named)
+                self.assertEqual((code, "passes" in said), (0, True))
+                self.assertEqual(self.launched.pop(), (running.ENGINE, "validate", checked, *limits))
+
+    def test_a_file_the_engine_does_not_take_is_reported_in_its_words(self):
+        with mock.patch.object(running, "run", lambda *cmd, **how: (1, "agents: Field required")):
+            said, code = self.run_it(team, "check", str(self.crew / "team.yaml"))
+        self.assertEqual(code, 1)
+        self.assertIn("does NOT pass", said)
+        self.assertIn("agents: Field required", said)
+
 
 class Handbook(unittest.TestCase):
     def test_it_brings_the_levels_of_test_and_the_way_to_call_d9r(self):
