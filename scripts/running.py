@@ -358,6 +358,11 @@ def where_it_went(root, folder):
         return f"Where the time of {folder.name} went could not be counted: {error}. To try again: d9r team timings {folder.name}"
 
 
+def its_retrospective(root, folder):
+    import retro      # it imports this module
+    return retro.cue(root, folder)
+
+
 def uncounted(folder):
     """Has this run, which goes on no more, ended or moved since its timings were kept?"""
     try:
@@ -575,6 +580,7 @@ def stop(args):
         in_engine(now.name, ended)
     print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root))
     print(where_it_went(root, now))
+    print(its_retrospective(root, now))
 
 
 def tell(args):
@@ -671,6 +677,8 @@ def watch(args):
                     print(cleared(root))
                 if again.startswith(("TEAM FINISHED", "TEAM STOPPED")):
                     print(where_it_went(root, folder))
+                if again.startswith("TEAM FINISHED"):
+                    print(its_retrospective(root, folder))
                 return
         time.sleep(args.every)
     print(f"{time.strftime('%H:%M:%S')} WATCH PERIOD OVER: {folder.name} is still running")
