@@ -19,8 +19,10 @@ README), and ask only what it does not show. Say which parts are left. Commit no
 
 **A page that is behind**, as `d9r project` says it ("bring our page up to date"): run the update. For each file it left as it
 is, show the owner what the type has that the file has not, and carry over what they say, keeping what is this project's own.
-Then `d9r project update --carried-over`. What is behind the protocol is done as its line says; the times under "Check it"
-are written by `d9r check <level> --write` and never by you. `d9r project` once more then says nothing of it.
+Then `d9r project update --carried-over`. What is behind the protocol is done as its line says. Where a time was not measured,
+run the `d9r check <level> --write` of that line yourself, each of them: it writes the time. Until then write nothing on the page
+about how fast the tests are. Tell the owner first of a smoke test over its limit. You are done when `d9r project` no longer says
+BEHIND.
 
 ## Making a project type
 
