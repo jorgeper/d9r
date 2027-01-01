@@ -126,7 +126,7 @@ class Check(Project):
         self.assertEqual(comment[2], "31")
         by, kind, text = board.said(comment[3])       # as `d9r waiting` reads it
         self.assertEqual((by, kind), ("dev-1", "question"))
-        self.assertIn("It took 56 seconds, and its limit is 30 seconds.", text)
+        self.assertIn("It took 56.0 seconds, and its limit is 30.", text)
 
     def test_the_owner_is_told_once(self):
         out, _, wrote = self.over("--as", "dev-2", issues=[{"number": 31, "title": check.OVER}])

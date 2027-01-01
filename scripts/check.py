@@ -127,19 +127,19 @@ def tell_owner(name, took, limit):
     there = next((it["number"] for it in opened if it["title"] == OVER), None)
     if there:
         return f"The owner was told before, in #{there}, which is still open."
-    times = f"It took {in_words(took)}, and its limit is {in_words(limit)}."
+    times = f"It took {took:.1f} seconds, and its limit is {limit}."
     url = board.new_issue(OVER, f"## What is wrong\n\n{times} Whoever builds runs it before every review and after every fix, "
                           "so each of these costs that much.\n\nMeasured by `d9r check smoke`, perhaps while others were at "
                           "work on the same machine.\n\n## What should be different\n\nThe smoke test is within its limit. "
                           "How, and in which order: the Deliverator's `protocol.md`, \"The levels of test\".\n",
                           [board.PRIORITIES[-1], board.NEEDS_OWNER])
-    number = url.rsplit("/", 1)[-1] or "?"
+    number = url.rsplit("/", 1)[-1] or "?"      # no address with --dry-run
     board.comment(number, f"**{name}:** {board.opening('question')} the smoke test is over its limit. {times} What should be done?\n\n"
                   "1. Make it faster: say go on this issue.\n"
                   f"2. Give it more time: a line `Smoke limit: 45 seconds`, with the number you want, under \"{PART}\" in `{PAGE}`. "
                   "Then close this issue.\n\n"
                   "Without an answer nothing stops: the team goes on, with the smoke test as slow as it is.")
-    return f"It is on the owner's list: {url or 'an issue'}"
+    return f"It is on the owner's list: {url}" if url else "With --dry-run the owner was not told."
 
 
 def check(args):
