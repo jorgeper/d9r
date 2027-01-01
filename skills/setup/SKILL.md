@@ -89,13 +89,18 @@ work keeps what it started with.
 project's own was kept, and that nothing is committed: that is theirs to do.
 
 **Two versions of a file are brought together from three.** The project's own; the new one, in `project-types/<type>/` or
-`teams/<reference>/` of the folder that `d9r where` prints; and the one both came from, which is the same file at the tag
-`v<version>` of the Deliverator's repo on GitHub, with the version that `.d9r/type.json` or the team's `reference.json` names.
+`teams/<reference>/` of the folder that `d9r where` prints; and the one both came from, which is the same file as it was in the
+version that `.d9r/type.json` or the team's `reference.json` names as `d9r`:
+
+    gh api "repos/jorgeper/d9r/contents/project-types/<type>/<file>?ref=v<version>" -H "Accept: application/vnd.github.raw"
+    gh api "repos/jorgeper/d9r/contents/teams/<reference>/<file>?ref=v<version>" -H "Accept: application/vnd.github.raw"
+
 Put the last two in a temporary folder, with the line endings of the project's file, and run
 `git merge-file -p <the project's> <the one both came from> <the new one>`: it writes no file, and marks where the two meet.
 
 - Changed on one side only: take it, and do not ask. A file the project added stays. One that is new in the reference is added;
-  one that is gone from it goes, unless it was changed here.
+  one that is gone from it goes, unless it was changed here. What the project wrote in the place of a `TODO:` line stays, also
+  when that line has changed in the type: it is no question for the owner.
 - **Changed on both sides, in the same place: ask the owner**, one place at a time: what the project says, what the new version
   says, and your suggestion. Until they answer, the project's own words stay, and nothing is recorded with `--carried-over`.
 - The one both came from cannot be had: compare the other two, and ask about each difference where you cannot tell whose it is.
