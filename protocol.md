@@ -82,6 +82,7 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 | **project** | See the project types, and what this project's page, `d9r.md`, still lacks | nobody's | command `d9r project` | nothing: it only reads |
 | **set a project up** | The page and the files of a project type are copied into the project | the owner's | command `d9r project add` | `d9r.md` and the type's files in the repo, and `.d9r/type.json`: which type, and of which version |
 | **update a project** | What was not changed in the project is brought up to its type | the owner's | command `d9r project update` | the same files |
+| **check** | One level of the project's tests is run and timed, the smoke test unless another is named, and a smoke test over its limit is said ("The levels of test", below) | nobody's | command `d9r check` | nothing, but with `--write` the time on the project's page, and with `--as <agent>` a smoke test over its limit as an issue that waits on the owner |
 | **team** | See the reference teams, and the teams this project has | nobody's | command `d9r team` | nothing: it only reads |
 | **add a team** | A reference team is copied into the project, as it is | the owner's | command `d9r team add` | the folder `team/<name>/` in the repo, with `reference.json`: which reference it came from, and of which version |
 | **update a team** | A copy that was not changed in the project is brought up to its reference | the owner's | command `d9r team update` | the same folder, and its `reference.json` |
@@ -136,6 +137,31 @@ true for every project of that type becomes the type (the `d9r:project` skill).
 **A project that is not set up** has no page or no team. Filing an issue, and asking what waits, work
 there all the same. An agent that needs what is missing, to build, release or install, does not guess
 it: it says what is missing and that `/d9r:setup` makes it.
+
+## The levels of test
+
+What each level is, and when it is run, is the same in every project. The command of each is on the project's page,
+under "Check it".
+
+| Level | What it is | When whoever builds runs it |
+|---|---|---|
+| **Unit tests** | The tests nearest to the change | All the time while building |
+| **Smoke test** | The quick check that the change has broken nothing. Where the app can be started in the time, it checks that too. **It has a limit: 30 seconds**, unless the page names another | While building, before a review is asked for, and after every fix |
+| **Full test** | Everything. It catches what the smoke test missed | **Once for a change, right before the merge**, on the branch as it will be merged. Again only when it failed, or when the change was altered after it |
+
+**What the smoke test is** follows from how long the whole suite takes:
+
+1. **The whole suite fits in the limit: it is the smoke test.** Nothing is picked, so nothing is missed by picking.
+2. **It does not: it is made faster first.** The test files are run in parallel, where the language has that, and the
+   few tests that take most of the time are looked at.
+3. **Only when it is still over the limit are tests picked**, and the page says how: by name, where a changed file runs
+   the test file that belongs to it, or by following the code, where a tool finds the tests that use what changed. The
+   developer always adds the tests of anything else the change could affect.
+
+**`d9r check` measures it.** It runs the page's command of a level and says how long it took. The times on a page are
+written by it, with `--write`, and are never a guess. A page that needs another limit has a line of its own under
+"Check it": `Smoke limit: 45 seconds`. A smoke test over its limit is the owner's to hear of: an agent that runs it while
+the owner is not there adds `--as <its name>`, and the command puts it on the list of what waits on the owner, once.
 
 ## Teams and their handbooks
 

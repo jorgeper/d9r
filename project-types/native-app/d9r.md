@@ -11,20 +11,27 @@ TODO: the package manager and its install line for a fresh copy (`bun install --
 the machine, and where the app is then seen: a window, the tray, the menu bar.
 
 ## Check it
-Three levels. Each is one command, and each prints clearly whether it passed.
+Three levels. What each is, when it is run and the limit of the smoke test: the Deliverator's `protocol.md`, "The levels
+of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
-| Level | Command | It takes | Who runs it, and when |
-|---|---|---|---|
-| **Unit tests** | TODO | seconds | the developer, all the time while building |
-| **Smoke test**: does it still start | TODO | under half a minute | the developer, before asking for a review and after every fix |
-| **Full test**: everything | TODO | a few minutes at most | the tester, and the developer again right before the merge |
+| Level | Command | It takes |
+|---|---|---|
+| **Unit tests** | TODO | not measured yet |
+| **Smoke test** | TODO | not measured yet |
+| **Full test** | TODO | not measured yet |
 
 Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
 be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
 a test to make a change pass. A level this project has not got yet is written "none yet": making it is
 an issue, and until then the next level down counts for it.
 
-TODO: the three commands, in order where one needs another, and how long each takes. Say what must
+The smoke test leaves the release build out: that alone is over the limit. To make the suite faster, before any test is
+left out: the page's test files in parallel (`bun test --parallel`; Vitest and Jest do it by themselves), and for the Rust side
+`cargo nextest run`, which runs the tests of all its crates at once, where `cargo test` takes one test program after the other.
+If it is still over the limit, the smoke test is the tests around the change: `cargo test -p <the crate that changed>`, and the
+page's test files by name.
+
+TODO: the three commands, in order where one needs another. Say what must
 not run at the same time as a check.
 
 ## Try a change

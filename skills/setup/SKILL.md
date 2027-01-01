@@ -15,7 +15,8 @@ same: the rest needs no engine.
 
 **2. The project's type.** `d9r project`.
 
-- It has a page: say which type it came from, and go to step 3.
+- It has a page: say which type it came from. When `d9r project` says that it is behind, say with what, and bring it up to
+  date with the `d9r:project` skill when the owner says yes. Then step 3.
 - It has none: show the project types, and ask which this project is. Suggest one from what the repo
   holds. Then `d9r project add <type>`.
 - It is of no type on the list: `d9r project add plain`, the empty page. Say that when this project's
@@ -30,16 +31,22 @@ change" are what a team needs; "Release" and "Install" can wait until the first 
 
 Never ask about a part by its heading alone: the owner has not read the page. Say first, in a sentence
 or two, what the part is for and who uses it, then ask. For "Check it": it is how an agent knows that
-a change did not break the project, at three levels. **Unit tests** run in seconds, all the time while
-building. The **smoke test** answers one question, does it still start, and must be fast: under half a
-minute. The **full test** is everything, once before a merge. A project that has none of them yet
+a change did not break the project, at three levels. What they are, and the limit of the smoke test, is in `protocol.md`, "The
+levels of test", in the folder that `d9r where` prints: read it, and say it in your own words. A project that has none of them yet
 gets the smallest version of each now (propose what, from what the repo holds, and make it on the
-owner's yes), since a team cannot work safely without them. Run each one before writing it down, and
-write down how long it took.
+owner's yes), since a team cannot work safely without them.
+
+**Ask for the smoke command, and measure it.** Suggest the whole suite. Write the command into the page, then run `d9r check
+smoke --write`, which runs it and writes the time down; then the same with `full`, and with `unit` and a test file. No time is
+ever written by hand. **A smoke test over its limit is never passed over:** tell the owner how long it took and what the limit
+is, and go through what `protocol.md` says, in its order: try the suite in parallel and measure again, name the slowest
+tests, and only then pick tests. The owner may also keep it as it is, or give this project another limit: do that only when
+they said so, after hearing the time.
 
 **4. The team.** `d9r team`.
 
-- It has one: go on.
+- It has one: go on. When `d9r team` says that it is behind, say so, and bring it up to date as it says when the owner
+  says yes.
 - It has none: `d9r team add software-factory`, the team every project can use, and say so in one
   line. Ask whether another one is wanted only when the list has others. Read the new team's
   `README.md`, and say what it needs that this machine or this project lacks.

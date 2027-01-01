@@ -104,6 +104,9 @@ def show(args):
             notes.append("changed here")
         print(f"  {folder.name}: from the reference {origin['reference']} of d9r {origin['d9r']}"
               + (" (" + ", ".join(notes) + ")" if notes else " (the same as the reference)"))
+        if reference.is_dir() and digest(reference) != origin["digest"]:
+            print("    It is BEHIND. " + (f"To bring it up to date: d9r team update {folder.name}" if digest(folder) == origin["digest"] else
+                                          "Both were changed, so the two are brought together in a conversation: the d9r:team-design skill"))
     if not teams:
         print("  (none: nothing can be built here until it has one. d9r team add <reference>)")
     else:

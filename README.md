@@ -217,6 +217,15 @@ directly: a new title or text, making one issue a child of another, opening a cl
 
 Commands: `d9r team stop`, `d9r team tell "<text>"`. A team with nothing queued stops by itself.
 
+### See whether the tests are still fast
+
+> How long does the smoke test take?
+
+It runs the smoke test, says how long it took, and warns when that is over its limit: 30 seconds, unless the project's page names
+another. The team runs it the same way, and when it is over the limit you are told: an issue waits on you, once. Other levels:
+"run the full test". What the levels are is in [`protocol.md`](protocol.md), "The levels of test". Command: `d9r check`,
+`d9r check full`.
+
 ### Cut a release, and install it
 
 > Cut a release.
@@ -427,7 +436,7 @@ flowchart LR
 |---|---|
 | To see the references, and this project's teams | `d9r team` |
 | A reference team in this project | `d9r team add software-factory` |
-| The copy brought up to its reference | `d9r team update software-factory` |
+| The copy brought up to its reference, when `d9r team` says that it is behind | `d9r team update software-factory` |
 | A team that does not exist yet | the `d9r:team-design` skill, a conversation |
 | This project's team to be reusable | the same skill: it goes through the team with you and takes out what is the project's |
 | To know whether the team is at work | `d9r team status`. With `--json`, for another program: the teams, their agents and limits, and the run |
@@ -462,7 +471,8 @@ that type. What is true for one project only is left open, and filled in there.
 | `web-game` | A game that runs in the browser from the repo, with no build step | running it, and the limits on test browsers |
 | `plain` | The empty page, for anything else | nothing |
 
-`/d9r:setup` asks which type a project is and fills in the rest with you. A new type is taken from a
+`/d9r:setup` asks which type a project is and fills in the rest with you. When a type changes later, or the protocol does, `d9r project`
+says that a project's page is behind, and "bring our page up to date" carries over what is new. A new type is taken from a
 project that already works, never written before the first one.
 
 ## Commands, skills and agents
@@ -562,7 +572,7 @@ GitHub did not answer. It holds no text of a message.
 | `state` | `finished`, `stopped`, `died`, `running`, or the engine's own word, as `out of budget` |
 | `began_at`, `ended_at`, `seconds`, `down_seconds`, `stretches` | a run that was brought back has several stretches, each with `from`, `to` and how it `ended`. `seconds` is without the time in between, `down_seconds`. A run that died ended at its last sign of life |
 | `merged` | the numbers of the issues it merged, in that order |
-| `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, or since this run began when it was `started_before`, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
+| `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, or since this run began when it was `started_before` or its start is not known, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
 | `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times` and `seconds`; the totals `times` and `seconds`; and `seconds_not_known_for`: how many of the runs went on in the background |
 | `issues`, `agents`, `missing` | below. Each of `missing` has `what` and `why` |
 
@@ -611,6 +621,7 @@ was down; `not known`.
 | `d9r:team` | Lists, adds, updates and removes teams; says how the team at work is doing, and where the time of a run went; stops it | one command |
 | `d9r:team-design` | Designs a team with you, or makes a project's team a reference | with you |
 | `d9r:project` | Lists the project types, gives a project its page, makes a new type | one command, or with you |
+| `d9r:check` | Runs one level of the project's tests, and says how long it took and whether the smoke test is within its limit | one command |
 | `d9r:engine` | Says which swarm engine is installed, and installs it | one command |
 
 ## What is in here
@@ -620,7 +631,7 @@ was down; `not known`.
 | [`protocol.md`](protocol.md) | The primitives, the gates and the states, in full |
 | [`agents/`](agents/) | The orchestrator and the thinker |
 | [`skills/`](skills/) | The skills above |
-| [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams and the timings of their runs, project types, the engine |
+| [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams and the timings of their runs, project types, the tests of a project, the engine |
 | [`hooks.json`](hooks.json) | For Copilot CLI only: tells an agent there where the `d9r` command is |
 | [`hooks/`](hooks/) | For Claude Code only: the versions under the prompt, of the Deliverator and of the engine |
 | [`tests/`](tests/) | The tests: none calls GitHub, asks a model or needs a team at work |

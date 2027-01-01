@@ -828,7 +828,7 @@ def last_of(listed, worked, begin):
         return None
     before = max((it["merged_at"] for it in listed if it["merged_at"] and it is not last and it["merged_at"] < until(last)), default=None)
     return {"issue": last["number"], "merged": bool(last["merged_at"]), "until": until(last),
-            "seconds": round(until(last) - (last["started_at"] or begin)),
+            "seconds": round(until(last) - (begin if last["started_before"] else last["started_at"] or begin)),
             "seconds_after_the_one_before": round(until(last) - before) if before else None}
 
 
@@ -904,7 +904,7 @@ def lines(doc):
     if last:
         it = next(it for it in doc["issues"] if it["number"] == last["issue"])
         out.append(f"The end waited for #{last['issue']}, " + ("begun before this run, " if it["started_before"] else "") + f"{long(last['seconds'])} "
-                   + ("from the start of this run" if it["started_before"] else "from its start") + (" to its merge" if last["merged"] else ", and it is not merged")
+                   + ("from the start of this run" if it["started_before"] or not it["started_at"] else "from its start") + (" to its merge" if last["merged"] else ", and it is not merged")
                    + (f", {long(last['seconds_after_the_one_before'])} after the merge before it" if last["seconds_after_the_one_before"] else "")
                    + f". It was worked on for {long(it['working_seconds'])}" + (f", and waited {parts(it['waiting_seconds'])}" if any(it["waiting_seconds"].values()) else "") + ".")
     going = [it for it in doc["issues"] if not it["merged_at"] and it["working_seconds"]] if doc["state"] == "running" else []

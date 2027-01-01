@@ -203,6 +203,22 @@ class Timings(unittest.TestCase):
         self.assertEqual(doc["ended_on"], {"issue": 7, "merged": True, "until": at(34), "seconds": 31 * 60, "seconds_after_the_one_before": None})
         self.assertIn("1 test that passed was of code that changed afterwards (#7)", "\n".join(timings.lines(doc)))
 
+    def test_what_a_result_was_of_is_not_guessed(self):
+        """The first commit was asked about, the second came before the result, and nobody named one."""
+        for name, tester in (("one-agent-gives-both", False), ("a-tester-at-work-meanwhile", True)):
+            with self.subTest(name):
+                record, hub = story().add(36, None, "run_done", outcome="quiescent"), GitHub()
+                hub.pull["events"] = [event for event in hub.pull["events"] if "**tester-1" not in event.get("body", "")]
+                if not tester:
+                    record.events = [event for event in record.events if event[1] != "tester-1"]
+                    next(event for event in hub.pull["events"] if event.get("label") == {"name": "test-passed"})["createdAt"] = at(30)
+                with mock.patch.object(board, "gh", hub):
+                    doc = self.count(record, name)
+                test, = (entry for entry in doc["issues"][0]["rounds"] if entry["kind"] == "test")
+                self.assertEqual((test["result"], test["began_at"]), ("passed", at(20) if tester else None))
+                self.assertEqual([test[key] for key in ("commit", "commit_from", "of_merged", "commits_after")], [None] * 4)
+                self.assertNotIn("changed afterwards", "\n".join(timings.lines(doc)))
+
     def test_working_and_waiting_and_sleeping_are_told_apart(self):
         doc = self.count(story().add(36, None, "run_done", stopped=False, outcome="quiescent"))
         agents = {agent["name"]: agent for agent in doc["agents"]}
@@ -260,6 +276,8 @@ class Timings(unittest.TestCase):
         self.assertEqual((one["started_before"], one["started_at"], one["merged_at"], one["working_seconds"]), (False, at(3), None, 18 * 60))
         self.assertEqual((two["started_before"], two["started_at"], two["merged_at"], two["working_seconds"]), (True, None, at(109), 8 * 60))
         self.assertEqual([entry["kind"] for entry in two["rounds"]], ["merge"])
+        self.assertEqual(second["ended_on"]["seconds"], 9 * 60)
+        self.assertIn("The end waited for #7, begun before this run, 9 min from the start of this run to its merge", timings.lines(second)[2])
 
     def test_a_wait_for_the_owner_and_one_that_is_not_known(self):
         record = Record()
@@ -373,6 +391,26 @@ class Timings(unittest.TestCase):
             self.assertRegex(out, r"(?s)TEAM FINISHED.*seen-finished took 36 min and finished")
             os.utime(folder / "timings.json", (T * 2, T * 2))
             self.assertNotIn("took", self.d9r("status")[0])      # said once: it has not moved since
+
+    def test_a_run_that_was_asked_about_and_then_died_is_counted_again(self):
+        self.alive = True
+        folder = self.run_of(story().until(32))
+        self.d9r("timings")
+        kept, now = folder / "timings.json", (folder / "events.db").stat().st_mtime + 60
+        self.assertEqual(json.loads(kept.read_text(encoding="utf-8"))["state"], "running")
+        os.utime(kept, (now, now))      # newer than events.db: the engine writes beside it first
+        self.alive = False
+        self.assertIn("run-a1 took 31 min and its main process died", self.d9r("status")[0])
+        self.assertEqual(json.loads(kept.read_text(encoding="utf-8"))["state"], "died")
+        os.utime(kept, (now, now))
+        self.assertFalse(running.uncounted(folder))
+        beside = folder / "events.db-wal"
+        beside.write_bytes(b"")
+        os.utime(beside, (now + 5, now + 5))
+        self.assertFalse(running.uncounted(folder))      # whoever only reads leaves an empty one
+        beside.write_bytes(b"something")
+        os.utime(beside, (now + 5, now + 5))
+        self.assertTrue(running.uncounted(folder))
 
     def test_timings_that_cannot_be_made_do_not_hide_the_end(self):
         self.run_of(story().until(32))
