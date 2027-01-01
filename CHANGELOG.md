@@ -13,13 +13,19 @@
   project's page has a place, under "Try a change", for the command that starts a test copy, the one that cleans up after it,
   what the copy is kept apart from, the stand-ins and the script that drives the page, and `/d9r:setup` asks for them. In
   the team `software-factory` developers and testers use them, and a helper that was missing goes into the repo with the
-  change. `d9r project` says that a page from before this is behind: "bring our page up to date", and what is not there
+  change. `d9r project` says that a page from before this is behind: "bring this project up to date", and what is not there
   yet is written "none yet". A project that has the team gets its part with `d9r team update`.
 - `d9r team revive <run>` and `d9r team stop <run>` get to their end when the run is named: they ended themselves, and the
   terminal they were typed in, without a word. They still end what the dead run left behind, now also a PowerShell of it, and
   say how many programs that were. When a run cannot be brought back, `revive` says why.
 - `d9r team status`, and its `--json`, show the tokens a team has really used, as the swarm engine's record has them. They showed
   far more, and the longer a run went on, the further off they were.
+- A team is not started in a project that is behind the installed version: `d9r team start` refuses, and says whether it is
+  the page, the team or both. You can have it started anyway, for that one run, when you say so. All else goes on working.
+- "Bring this project up to date" is one thing to say, and brings up both the page and the team. What was changed in the project
+  is kept, and you are asked only where your change and the new version meet. The orchestrator offers it when a session starts.
+  Under it, `d9r project update` and `d9r team update` now bring what is new also into files that were changed here, and name the
+  places where both changed; `--carried-over` records that those are settled, now for a team too.
 
 ## 0.7.0 - 2027-01-01
 

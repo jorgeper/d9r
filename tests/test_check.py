@@ -1,8 +1,8 @@
-"""What `d9r check` runs, times, writes and tells the owner, and when a page or a team is said to be behind.
+"""What `d9r check` runs, times, writes and tells the owner, and when a page or a team is said to be behind, and no team is started.
 
     python -m unittest discover tests
 
-No test calls GitHub: what would be written there is caught here. Each project is a folder made for the test.
+No test calls GitHub: what would be read or written there is caught here. Each project is a folder made for the test.
 """
 import contextlib
 import io
@@ -24,7 +24,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 import board      # noqa: E402
 import check      # noqa: E402
 import project    # noqa: E402
+import running    # noqa: E402
 import team       # noqa: E402
+import together   # noqa: E402
 from test_factory import load    # noqa: E402
 
 TYPES = [folder.name for folder in project.types()]
@@ -53,6 +55,17 @@ class Project(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())      # the last one added is the first one done: out of the folder, then it goes
         os.chdir(self.root)
         self.page(PAGE)
+        self.came_from(together.NotKnown("no GitHub here"))
+
+    def came_from(self, files):
+        """What GitHub has of the version both came from: {place: text}, or why it cannot be had."""
+        def before(place, version):
+            if isinstance(files, Exception):
+                raise files
+            return files[place].encode("utf-8") if place in files else None
+        patch = mock.patch.object(together, "before", before)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def page(self, text):
         (self.root / "d9r.md").write_bytes(text.encode("utf-8"))
@@ -228,7 +241,7 @@ class Behind(Project):
             (types / "plain" / "d9r.md").write_text("# The type, and more\n", encoding="utf-8")
             self.assertRegex(self.run_it(project)[0], r"BEHIND.* d9r\.md\. .*d9r project update\n")
             self.page("# Filled in\n")
-            self.assertRegex(self.run_it(project)[0], r"BEHIND.* d9r\.md, and so has this project's.*d9r:project skill")
+            self.assertRegex(self.run_it(project)[0], r"BEHIND.* d9r\.md, and so has this project's.*d9r:setup skill")
             self.assertIn("Left as they are", self.run_it(project, "update")[0])
             self.assertIn("BEHIND", self.run_it(project)[0])
             self.run_it(project, "update", "--carried-over")
@@ -246,7 +259,186 @@ class Behind(Project):
             page.write_text("two", encoding="utf-8")
             self.assertIn("BEHIND. To bring it up to date: d9r team update crew", self.run_it(team)[0])
             (self.root / "team" / "crew" / "HANDBOOK.md").write_text("ours", encoding="utf-8")
-            self.assertRegex(self.run_it(team)[0], "BEHIND. .*d9r:team-design skill")
+            self.assertRegex(self.run_it(team)[0], "BEHIND. .*d9r:setup skill")
+            self.assertEqual(self.run_it(team, "update", "crew")[1], 2)
+            self.assertEqual(self.run_it(team, "update", "crew", "--carried-over")[1], 0)
+            self.assertNotIn("BEHIND", self.run_it(team)[0])
+            self.assertEqual((self.root / "team" / "crew" / "HANDBOOK.md").read_text(encoding="utf-8"), "ours")
+
+
+class Together(Project):
+    OLD = "# Crew\none\ntwo\nthree\nfour\nfive\n"
+
+    def setUp(self):
+        super().setUp()
+        self.reference, self.copy = self.root / "references" / "crew", self.root / "team" / "crew"
+        self.reference.mkdir(parents=True)
+        patch = mock.patch.object(team, "REFERENCES", self.root / "references")
+        patch.start()
+        self.addCleanup(patch.stop)
+        for name in ("HANDBOOK.md", "gone.md", "ours.md"):
+            self.put(self.reference / name, self.OLD)
+        self.run_it(team, "add", "crew")
+        self.came_from({f"teams/crew/{name}": self.OLD for name in ("HANDBOOK.md", "gone.md", "ours.md")})
+
+    def put(self, path, text):
+        path.write_bytes(text.encode("utf-8"))
+
+    def text(self, name):
+        return (self.copy / name).read_bytes().decode("utf-8")
+
+    def test_what_one_side_changed_is_taken_and_recorded_without_a_question(self):
+        self.put(self.reference / "HANDBOOK.md", self.OLD.replace("five", "FIVE"))
+        self.put(self.reference / "new.md", "new\n")
+        (self.reference / "gone.md").unlink()
+        self.put(self.copy / "HANDBOOK.md", self.OLD.replace("one", "ours").replace("\n", "\r\n"))
+        self.put(self.copy / "ours.md", "ours\n")
+        self.put(self.copy / "added.md", "added\n")
+        said, code = self.run_it(team, "update", "crew")
+        self.assertEqual((code, "Both changed" in said), (0, False), said)
+        self.assertEqual(self.text("HANDBOOK.md"), "# Crew\r\nours\r\ntwo\r\nthree\r\nfour\r\nFIVE\r\n")
+        self.assertEqual([self.text(name) for name in ("new.md", "ours.md", "added.md")], ["new\n", "ours\n", "added\n"])
+        self.assertFalse((self.copy / "gone.md").exists())
+        self.assertNotIn("BEHIND", self.run_it(team)[0])
+
+    def test_where_both_changed_the_projects_words_stay_and_it_is_behind_until_that_is_settled(self):
+        self.put(self.reference / "HANDBOOK.md", self.OLD.replace("one", "theirs").replace("five", "FIVE"))
+        (self.reference / "gone.md").unlink()
+        self.put(self.copy / "HANDBOOK.md", self.OLD.replace("one", "ours"))
+        self.put(self.copy / "gone.md", "still needed here\n")
+        for _ in range(2):      # a second time changes nothing more
+            said, _ = self.run_it(team, "update", "crew")
+            self.assertIn("    | ours\nThe new version's:\n    | theirs\n", said)
+            self.assertIn("Both changed, in gone.md", said)
+            self.assertEqual(self.text("HANDBOOK.md"), "# Crew\nours\ntwo\nthree\nfour\nFIVE\n")
+            self.assertEqual(self.text("gone.md"), "still needed here\n")
+            self.assertIn("BEHIND", self.run_it(team)[0])
+        self.run_it(team, "update", "crew", "--carried-over")
+        self.assertNotIn("BEHIND", self.run_it(team)[0])
+        self.assertEqual(self.text("gone.md"), "still needed here\n")
+
+    def test_the_old_versions_words_never_get_in_whatever_style_of_conflict_the_owner_has_set(self):
+        self.put(self.reference / "HANDBOOK.md", self.OLD.replace("one", "theirs"))
+        self.put(self.copy / "HANDBOOK.md", self.OLD.replace("one", "ours"))
+        subprocess.run(["git", "config", "merge.conflictStyle", "diff3"], check=True)
+        self.run_it(team, "update", "crew")
+        self.assertEqual(self.text("HANDBOOK.md"), self.OLD.replace("one", "ours"))
+
+    def test_a_team_from_between_two_releases_is_not_merged_as_if_it_came_from_the_last_one(self):
+        self.came_from({f"teams/crew/{name}": self.OLD.replace("two\n", "") for name in ("HANDBOOK.md", "gone.md", "ours.md")})
+        taken_out = self.OLD.replace("two\n", "")      # the project did that: against the release it looks like nothing
+        self.put(self.copy / "HANDBOOK.md", taken_out)
+        self.put(self.reference / "HANDBOOK.md", self.OLD.replace("five", "FIVE"))
+        said, code = self.run_it(team, "update", "crew")
+        self.assertEqual(code, 2, said)
+        self.assertEqual(self.text("HANDBOOK.md"), taken_out)
+        self.assertIn("BEHIND", self.run_it(team)[0])
+
+    def test_a_page_from_between_two_releases_is_not_merged_as_if_it_came_from_the_last_one(self):
+        (self.root / "d9r.md").unlink()
+        kind = self.root / "types" / "plain"
+        kind.mkdir(parents=True)
+        self.put(kind / "d9r.md", self.OLD)
+        taken_out = self.OLD.replace("two\n", "")
+        self.came_from({"project-types/plain/d9r.md": taken_out})
+        with mock.patch.object(project, "TYPES", self.root / "types"):
+            self.run_it(project, "add", "plain")
+            self.page(taken_out)
+            self.put(kind / "d9r.md", self.OLD.replace("five", "FIVE"))
+            self.assertIn("Left as they are", self.run_it(project, "update")[0])
+            self.assertEqual((self.root / "d9r.md").read_bytes(), taken_out.encode())
+            self.assertIn("BEHIND", self.run_it(project)[0])
+
+    def test_a_page_is_brought_up_to_its_type_in_the_same_way(self):
+        (self.root / "d9r.md").unlink()
+        kind = self.root / "types" / "plain"
+        kind.mkdir(parents=True)
+        self.put(kind / "d9r.md", self.OLD)
+        self.came_from({"project-types/plain/d9r.md": self.OLD})
+        with mock.patch.object(project, "TYPES", self.root / "types"):
+            self.run_it(project, "add", "plain")
+            self.page(self.OLD.replace("one", "ours"))
+            self.put(kind / "d9r.md", self.OLD.replace("five", "FIVE"))
+            self.run_it(project, "update")
+            self.assertEqual((self.root / "d9r.md").read_bytes(), b"# Crew\nours\ntwo\nthree\nfour\nFIVE\n")
+            self.assertNotIn("BEHIND", self.run_it(project)[0])
+
+
+class Start(Project):
+    """`d9r team start` in a project with a page from a type and a team from a reference. The engine is never called."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "d9r.md").unlink()
+        self.kind, self.crew = self.root / "types" / "plain", self.root / "references" / "crew"
+        self.kind.mkdir(parents=True)
+        self.crew.mkdir(parents=True)
+        (self.kind / "d9r.md").write_text("# The type\n", encoding="utf-8")
+        (self.crew / "team.yaml").write_text("agents:\n  - id: lead\nswarm:\n  budget_tokens: 5000000\n", encoding="utf-8")
+        self.launched, real = [], running.run
+
+        def run(*cmd, **how):
+            if cmd[0] != running.ENGINE:
+                return real(*cmd, **how)
+            self.launched.append(cmd)
+            return 0, "crew-1"
+
+        for patch in (mock.patch.object(project, "TYPES", self.root / "types"), mock.patch.object(team, "REFERENCES", self.root / "references"),
+                      mock.patch.multiple(running, RUNS=self.root / "runs", engine=lambda: running.ENGINE, run=run)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.run_it(project, "add", "plain")
+        self.run_it(team, "add", "crew")
+
+    def start(self, *flags):
+        return self.run_it(running, "start", *flags)
+
+    def refused(self, *what):
+        for flags in (("--dry-run",), ("--owner-said-yes",)):
+            said, code = self.start(*flags)
+            self.assertEqual(code, 2, said)
+            for part in (*what, "bring this project up to date", "1 agents, 5 million tokens"):
+                self.assertIn(part, said)
+        self.assertEqual(self.launched, [])
+        return said
+
+    def change(self, path):
+        path.write_text(path.read_text(encoding="utf-8") + "# and more\n", encoding="utf-8")
+
+    def test_a_project_that_is_up_to_date_or_changed_only_by_itself_is_started(self):
+        self.assertEqual(self.start("--dry-run")[1], 0)
+        self.change(self.root / "d9r.md")
+        self.change(self.root / "team" / "crew" / "team.yaml")
+        self.assertEqual(self.start("--dry-run")[1], 0)
+        self.assertEqual(self.start("--owner-said-yes")[1], 0)
+        self.assertEqual(len(self.launched), 1)
+
+    def test_a_page_that_is_behind_its_type_is_refused_also_when_it_was_changed_here(self):
+        self.change(self.kind / "d9r.md")
+        self.assertNotIn("its team", self.refused("its page, d9r.md: the type has changed since, in d9r.md"))
+        self.page("# Ours\n")
+        self.refused("its page, d9r.md: the type has changed since, in d9r.md, and so has this project's")
+
+    def test_a_page_that_is_behind_the_protocol_is_refused(self):
+        self.page(PAGE)
+        self.refused("its page, d9r.md: behind the protocol, the time of the smoke test was not measured")
+
+    def test_only_the_team_that_would_be_started_counts(self):
+        self.run_it(team, "add", "crew", "--as", "other")
+        self.change(self.crew / "team.yaml")
+        self.run_it(team, "update", "other")
+        self.assertEqual(self.start("other", "--dry-run")[1], 0)
+        said, code = self.start("crew", "--dry-run")
+        self.assertEqual((code, "its team crew: the reference crew has changed since" in said, "its page" in said), (2, True, False))
+
+    def test_the_owner_can_have_it_started_anyway_and_that_is_not_the_yes_to_the_start(self):
+        self.change(self.crew / "team.yaml")
+        said, code = self.start("--owner-said-anyway")
+        self.assertEqual((code, "needs the owner's yes" in said, self.launched), (2, True, []))
+        self.assertEqual(self.start("--owner-said-yes", "--owner-said-anyway")[1], 0)
+        self.assertEqual(len(self.launched), 1)
+        self.launched.clear()
+        self.refused("its team crew")      # it held for that one run
 
 
 class Handbook(unittest.TestCase):

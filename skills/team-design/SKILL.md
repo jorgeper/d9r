@@ -1,6 +1,6 @@
 ---
 name: team-design
-description: Design a team of agents with the owner - a new team for a project, what a copied reference team leaves open, a project's team turned into a reference team that any project can use, or a team brought together with a reference that changed. Use when the owner says "I need a new team for this", "design a team", "fill in what the team leaves open", "make our team a reference", "bring this team up to its reference" when it was changed here.
+description: Design a team of agents with the owner - a new team for a project, what a copied reference team leaves open, or a project's team turned into a reference team that any project can use. Use when the owner says "I need a new team for this", "design a team", "fill in what the team leaves open", "make our team a reference".
 ---
 
 # Designing a team
@@ -52,9 +52,7 @@ owner decides each one. Write the general part into the Deliverator, as `teams/<
 the project filled in named in its `README.md` as left open. Nothing of the project may be left in a
 reference: no name, no path, no part of its cast.
 
-**"Bring this team up to its reference."** `d9r team` says when a reference has changed since a team
-was copied, and when the copy was changed here. Show the owner what differs, and carry over what
-they say. Never overwrite what was filled in for this project.
+**"Bring this team up to its reference"** is the `d9r:setup` skill, and not this one.
 
 ## Where a reference is written
 
