@@ -73,7 +73,10 @@ def gh(*args, mutate=False, check=True):
     if mutate and DRY:
         print("would run: " + " ".join(f'"{a}"' if " " in a else a for a in cmd))
         return ""
-    done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    try:      # what only reads may be given up
+        done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=None if mutate else 120)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("GitHub did not answer within two minutes.") from None
     if done.returncode != 0 and check:
         raise RuntimeError(done.stderr.strip() or done.stdout.strip())
     return done.stdout

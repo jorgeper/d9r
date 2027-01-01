@@ -1,0 +1,424 @@
+"""Where the time of a run went: what `d9r team timings` counts, and that it is kept however a run ends.
+
+No test calls GitHub or needs a team at work: a run is a made-up record of the swarm engine, in a folder made
+for the test, and GitHub is the history of one made-up issue and its pull request. The times are minutes.
+"""
+import contextlib
+import io
+import json
+import os
+import pathlib
+import sqlite3
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
+
+import board      # noqa: E402
+import running    # noqa: E402
+import team       # noqa: E402
+import timings    # noqa: E402
+
+T = 1_790_000_000      # when the made-up run began
+A, B = "a1" * 20, "b2" * 20
+PAGE = """# How this project works
+
+| Level | Command | It takes | Who |
+|---|---|---|---|
+| **Unit tests** | `python -m unittest discover tests` | 5 seconds | the developer |
+| **Smoke test**: does it still load | `python tests/smoke.py` | 5 seconds | the developer |
+| **Full test**: everything | the two above, one after the other | 10 seconds | the tester |
+"""
+
+
+def at(minutes):
+    return timings.stamp(T + minutes * 60)
+
+
+class Record:
+    """The engine's record of a run."""
+
+    def __init__(self, begin=0):
+        self.events, self.messages, self.calls = [(begin, None, "run_start", {})], [], 0
+        for name in ("lead", "dev-1", "reviewer-1", "tester-1"):
+            self.add(begin, name, "agent_start", model="model-x", effort="high", command=["C:\\somewhere\\private\\claude.EXE"])
+
+    def add(self, minutes, agent, event, **data):
+        self.events.append((minutes, agent, event, data))
+        return self
+
+    def say(self, minutes, who, to, text, asks=False):
+        self.messages.append((minutes, who, to, text, asks))
+        return len(self.messages)
+
+    def turn(self, agent, start, end=None, *messages):
+        self.add(start, agent, "turn_start", turn=1, messages=list(messages), notices=[])
+        return self.add(end, agent, "turn_end", turn=1, tokens=1000) if end is not None else self
+
+    def call(self, agent, start, end, title, given, output="", kind=None):
+        self.calls += 1
+        self.add(start, agent, "tool_call", call=f"c{self.calls}", title=title, kind=kind, input=given)
+        if end is not None:
+            self.add(end, agent, "tool_result", call=f"c{self.calls}", status="completed", output=output)
+        return self
+
+    def until(self, minutes):
+        """The record as it was at that moment: what was going on has no end."""
+        self.events = [event for event in self.events if event[0] < minutes]
+        return self
+
+    def shell(self, agent, start, end, command, output=""):
+        return self.call(agent, start, end, "Bash", {"command": command}, output)
+
+
+def story():
+    """Issue #7, by pull request #9: the review sends it back while the test of the first commit goes on."""
+    it = Record()
+    to_dev = it.say(2, "lead", "dev-1", "Yours: issue #7. A secret-looking word: hunter2.")
+    it.turn("lead", 0, 2)
+    it.turn("dev-1", 2, 20, to_dev).call("dev-1", 3, 3, "mcp__factory__start", {"issue": 7}, "#7 The cart forgets: in progress. It carries your label.")
+    it.shell("dev-1", 10, 11, "cd .work/dev-1 && python tests/smoke.py 2>&1 | tail -3")
+    it.shell("dev-1", 19, 19, "gh pr create --base main --head issue-7-cart --label needs-review --label needs-test",
+             "https://github.com/acme/shop/pull/9")
+    review, test = it.say(20, "dev-1", "reviewer-1", "Please review pull request #9."), it.say(20, "dev-1", "tester-1", "Please test pull request #9.")
+    it.turn("reviewer-1", 20, 24, review).shell("reviewer-1", 23, 23, "gh pr edit 9 --remove-label needs-review --add-label review-failed")
+    it.turn("tester-1", 20, 30, test).shell("tester-1", 29, 29, "gh pr edit 9 --remove-label needs-test --add-label test-passed")
+    it.turn("dev-1", 24, 28, it.say(24, "reviewer-1", "dev-1", "#9: must fix."))
+    it.shell("dev-1", 27, 27, "gh pr edit 9 --remove-label review-failed --add-label needs-review")
+    it.turn("reviewer-1", 28, 31, it.say(28, "dev-1", "reviewer-1", "#9 is fixed: please look again."))
+    it.shell("reviewer-1", 30, 30, "gh pr edit 9 --add-label review-passed")
+    it.turn("dev-1", 32, 35, it.say(31, "reviewer-1", "dev-1", "#9 passed."))
+    it.call("dev-1", 33, 34, "mcp__factory__merge", {"pull": 9, "see": "the cart"}, "Merged pull request #9 into main. #7 (#7 The cart forgets: merged and closed.)")
+    return it
+
+
+class GitHub:
+    """Stands in for board.gh: one issue and one pull request, with what happened to each."""
+
+    def __init__(self, away=False, edited=None):
+        def label(minutes, name, on=True):
+            return {"__typename": "LabeledEvent" if on else "UnlabeledEvent", "createdAt": at(minutes), "label": {"name": name}}
+
+        def comment(minutes, body):
+            return {"__typename": "IssueComment", "createdAt": at(minutes), "lastEditedAt": edited, "body": body}
+
+        def commit(minutes, sha):
+            return {"__typename": "PullRequestCommit", "commit": {"oid": sha, "committedDate": at(minutes), "parents": {"totalCount": 1}}}
+
+        self.away = away
+        self.issue = {"number": 7, "title": "The cart forgets", "events": [
+            label(-60, "queued"), label(3, "queued", False), label(3, "in-progress"), label(3, "dev-1"), label(34, "in-progress", False),
+            label(34, "ready"), {"__typename": "ClosedEvent", "createdAt": at(34)}]}
+        self.pull = {"number": 9, "title": "The cart remembers", "body": "Refs #7", "state": "MERGED", "additions": 12, "deletions": 3,
+                     "headRefName": "issue-7-cart", "headRefOid": B, "mergeCommit": {"oid": "c3" * 20}, "events": [
+            commit(18, A), label(19, "needs-review"), label(19, "needs-test"), label(23, "review-failed"),
+            comment(23, "**reviewer-1:** Review passed" if edited else "**reviewer-1:** Must fix\n\n1. a line"), commit(26, B),
+            label(27, "needs-review"), comment(29, f"**tester-1:** Test passed\n\nTested at {A[:7]}."), label(29, "test-passed"),
+            label(30, "review-passed"), {"__typename": "MergedEvent", "createdAt": at(34)}]}
+
+    def __call__(self, *args, mutate=False, check=True):
+        if self.away:
+            raise RuntimeError("error connecting to api.github.com")
+        if args[:2] == ("repo", "view"):
+            return "acme/shop\n"
+        kind, it = ("pullRequests", self.pull) if "pullRequests(" in args[-1] else ("issues", self.issue)
+        last = {"hasNextPage": False, "endCursor": None}
+        node = {**it, "createdAt": at(-100), "updatedAt": at(500), "labels": {"nodes": []}, "timelineItems": {"pageInfo": last, "nodes": it["events"]}}
+        return json.dumps({"data": {"repository": {"nameWithOwner": "acme/shop", kind: {"pageInfo": last, "nodes": [node]}}}})
+
+
+class Timings(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.folder.name).resolve() / "shop"
+        self.root.mkdir()
+        (self.root / "d9r.md").write_text(PAGE, encoding="utf-8")
+        self.alive = False
+        for patch in (mock.patch.object(running, "RUNS", self.root.parent / "runs"), mock.patch.object(running, "project", lambda: self.root),
+                      mock.patch.object(running, "alive", lambda pid: self.alive), mock.patch.object(board, "gh", GitHub())):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.addCleanup(self.folder.cleanup)
+
+    def run_of(self, record, name="run-a1"):
+        folder = running.RUNS / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "project.json").write_text(json.dumps({"path": str(self.root)}), encoding="utf-8")
+        (folder / "harness.pid").write_text("4242", encoding="utf-8")
+        (folder / "swarm.json").write_text(json.dumps({"name": "factory", "agents": []}), encoding="utf-8")
+        (folder / "state.json").write_text(json.dumps({"agents": {"dev-1": {"tokens": 3000}}}), encoding="utf-8")
+        with contextlib.closing(sqlite3.connect(folder / "events.db")) as db:
+            db.execute("create table events (id integer primary key, ts real, agent text, type text, data text)")
+            db.execute("create table messages (id integer primary key, ts real, sender text, recipient text, text text, expect_reply integer)")
+            db.executemany("insert into events (ts, agent, type, data) values (?, ?, ?, ?)",
+                           [(T + minutes * 60, agent, kind, json.dumps(data)) for minutes, agent, kind, data in sorted(record.events, key=lambda event: event[0])])
+            db.executemany("insert into messages (ts, sender, recipient, text, expect_reply) values (?, ?, ?, ?, ?)",
+                           [(T + minutes * 60, *rest) for minutes, *rest in record.messages])
+            db.commit()
+        return folder
+
+    def d9r(self, *args):
+        out, code = io.StringIO(), 0
+        with contextlib.redirect_stdout(out):
+            try:
+                team.main(list(args))
+            except SystemExit as leaving:
+                code = leaving.code
+        return out.getvalue(), code
+
+    def count(self, record, name="run-a1"):
+        folder = self.run_of(record, name)
+        out, code = self.d9r("timings", name, "--json")
+        self.assertEqual(code, 0, out)
+        doc = json.loads(out)
+        self.assertEqual(doc, json.loads((folder / "timings.json").read_text(encoding="utf-8")))
+        return doc
+
+    @staticmethod
+    def rounds(issue):
+        return [(entry["kind"], entry["who"], entry["asked_at"], entry["began_at"], entry["ended_at"], entry["result"]) for entry in issue["rounds"]]
+
+    @staticmethod
+    def waits(its):
+        return [(span["from"], span["to"], span["for"]) for span in its["spans"] if span["state"] == "waiting"]
+
+    def test_every_round_has_its_own_times_also_when_a_review_and_a_test_go_on_at_once(self):
+        doc = self.count(story().add(36, None, "run_done", stopped=False, outcome="quiescent"))
+        issue, = doc["issues"]
+        self.assertEqual(self.rounds(issue), [
+            ("build", "dev-1", None, at(3), at(19), "built"),
+            ("review", "reviewer-1", at(19), at(20), at(23), "failed"),
+            ("test", "tester-1", at(19), at(20), at(29), "passed"),
+            ("build", "dev-1", at(23), at(24), at(27), "built"),
+            ("review", "reviewer-1", at(27), at(28), at(30), "passed"),
+            ("merge", "dev-1", at(30), at(32), at(34), "merged")])
+        test = issue["rounds"][2]
+        self.assertEqual((test["commit"], test["commit_from"], test["of_merged"], test["commits_after"]), (A, "comment", False, 1))
+        self.assertEqual([entry["of_merged"] for entry in issue["rounds"]], [False, False, False, True, True, True])
+        self.assertEqual([issue[key] for key in ("queued_at", "started_at", "ready_for_review_at", "passed_at", "accepted_at", "merged_at")],
+                         [at(-60), at(3), at(19), at(30), None, at(34)])
+        self.assertEqual((issue["commit"], issue["had_tester"], issue["lines"]), (B, True, {"added": 12, "removed": 3}))
+        self.assertEqual(doc["ended_on"], {"issue": 7, "merged": True, "until": at(34), "seconds": 31 * 60, "seconds_after_the_one_before": None})
+        self.assertIn("1 test that passed was of code that changed afterwards (#7)", "\n".join(timings.lines(doc)))
+
+    def test_what_a_result_was_of_is_not_guessed(self):
+        """The first commit was asked about, the second came before the result, and nobody named one."""
+        for name, tester in (("one-agent-gives-both", False), ("a-tester-at-work-meanwhile", True)):
+            with self.subTest(name):
+                record, hub = story().add(36, None, "run_done", outcome="quiescent"), GitHub()
+                hub.pull["events"] = [event for event in hub.pull["events"] if "**tester-1" not in event.get("body", "")]
+                if not tester:
+                    record.events = [event for event in record.events if event[1] != "tester-1"]
+                    next(event for event in hub.pull["events"] if event.get("label") == {"name": "test-passed"})["createdAt"] = at(30)
+                with mock.patch.object(board, "gh", hub):
+                    doc = self.count(record, name)
+                test, = (entry for entry in doc["issues"][0]["rounds"] if entry["kind"] == "test")
+                self.assertEqual((test["result"], test["began_at"]), ("passed", at(20) if tester else None))
+                self.assertEqual([test[key] for key in ("commit", "commit_from", "of_merged", "commits_after")], [None] * 4)
+                self.assertNotIn("changed afterwards", "\n".join(timings.lines(doc)))
+
+    def test_working_and_waiting_and_sleeping_are_told_apart(self):
+        doc = self.count(story().add(36, None, "run_done", stopped=False, outcome="quiescent"))
+        agents = {agent["name"]: agent for agent in doc["agents"]}
+        dev = agents["dev-1"]
+        self.assertEqual((dev["working_seconds"], dev["asleep_seconds"]), (25 * 60, 3 * 60))      # before its message, and after the merge
+        self.assertEqual(self.waits(dev), [(at(20), at(23), "review and test"), (at(23), at(24), "test"), (at(28), at(29), "review and test"),
+                                           (at(29), at(30), "review"), (at(30), at(32), "merge")])
+        self.assertEqual((dev["tokens"], agents["lead"]["tokens"], dev["program"]), (3000, None, "claude"))
+        issue, = doc["issues"]
+        self.assertEqual(self.waits(issue), [(at(0), at(2), "agent"), (at(31), at(32), "merge")])
+        for its in agents.values():
+            self.assertEqual(its["working_seconds"] + sum(its["waiting_seconds"].values()) + its["asleep_seconds"], doc["seconds"])
+
+    def test_a_run_is_counted_however_it_ended(self):
+        by_the_engine = story().until(32).add(32, None, "run_done", stopped=True, outcome="stopped")
+        by_d9r = story().until(32).add(300, None, "run_done", stopped=True, outcome="stopped", ended="died", note="closed by d9r")
+        before_this = story().until(32).add(32.5, None, "run_done", stopped=True, outcome="stopped", note="closed by d9r")
+        for name, record, state, minutes in (
+                ("finished", story().add(36, None, "run_done", outcome="quiescent"), "finished", 36),
+                ("stopped", by_the_engine, "stopped", 32), ("closed-later", by_d9r, "died", 31), ("older-record", before_this, "stopped", 31),
+                ("no-end", story().until(32), "died", 31), ("no-tokens-left", story().until(32).add(32, None, "run_done", outcome="out of budget"), "out of budget", 32)):
+            with self.subTest(name):
+                doc = self.count(record, name)
+                self.assertEqual((doc["state"], doc["ended_at"], doc["seconds"], doc["schema"]), (state, at(minutes), minutes * 60, 1))
+                self.assertEqual(doc["issues"][0]["merged_at"], at(34) if state == "finished" else None)
+
+    def test_a_run_that_died_and_was_brought_back_was_down_in_between(self):
+        doc = self.count(story().until(32).add(50, None, "run_done", outcome="stopped", stopped=True, ended="died", note="closed by d9r")
+                         .add(51, None, "run_resumed").turn("dev-1", 52, 53).add(54, None, "run_done", outcome="quiescent"))
+        self.assertEqual([(one["from"], one["to"], one["ended"]) for one in doc["stretches"]], [(at(0), at(31), "died"), (at(51), at(54), "finished")])
+        self.assertEqual((doc["state"], doc["seconds"], doc["down_seconds"]), ("finished", 34 * 60, 20 * 60))
+        self.assertIn("without the 20 min that it was down", timings.lines(doc)[0])
+
+    def test_a_run_that_goes_on_can_be_asked(self):
+        self.alive = True
+        with mock.patch.object(timings.time, "time", lambda: T + 22 * 60):
+            doc = self.count(story().until(22))
+        self.assertEqual((doc["state"], doc["seconds"], doc["merged"]), ("running", 22 * 60, []))
+        self.assertEqual([(entry["kind"], entry["ended_at"], entry["result"]) for entry in doc["issues"][0]["rounds"]],
+                         [("build", at(19), "built"), ("review", None, None), ("test", None, None)])
+        self.assertIn("run-a1 took 22 min so far, and goes on. It merged nothing.", timings.lines(doc)[0])
+        self.assertEqual((doc["ended_on"], timings.lines(doc)[2]), (None, "Not merged yet: #7, worked on for 20 min."))
+
+    def test_an_issue_of_two_runs_has_its_own_times_in_each(self):
+        self.count(story().until(22), "the-first")
+        again = Record(begin=100)
+        again.turn("dev-1", 101, 110, again.say(101, "lead", "dev-1", "Yours: issue #7, pull request #9."))
+        again.call("dev-1", 108, 109, "mcp__factory__merge", {"pull": 9}, "Merged pull request #9 into main.").add(111, None, "run_done", outcome="quiescent")
+        late = GitHub()
+        for it in (late.issue, late.pull):
+            it["events"] = [{**event, "createdAt": at(109)} if event.get("createdAt") == at(34) else event for event in it["events"]]
+        with mock.patch.object(board, "gh", late):
+            second, first = self.count(again, "the-second"), json.loads(self.d9r("timings", "the-first", "--json")[0])
+        one, two = first["issues"][0], second["issues"][0]
+        self.assertEqual((one["started_before"], one["started_at"], one["merged_at"], one["working_seconds"]), (False, at(3), None, 18 * 60))
+        self.assertEqual((two["started_before"], two["started_at"], two["merged_at"], two["working_seconds"]), (True, None, at(109), 8 * 60))
+        self.assertEqual([entry["kind"] for entry in two["rounds"]], ["merge"])
+        self.assertEqual(second["ended_on"]["seconds"], 9 * 60)
+        self.assertIn("The end waited for #7, begun before this run, 9 min from the start of this run to its merge", timings.lines(second)[2])
+
+    def test_a_wait_for_the_owner_and_one_that_is_not_known(self):
+        record = Record()
+        record.turn("dev-1", 2, 5, record.say(2, "lead", "dev-1", "Yours: issue #7.")).call("dev-1", 3, 3, "mcp__factory__start", {"issue": 7})
+        hub = GitHub()
+        hub.pull["number"], hub.pull["body"], hub.pull["headRefName"], hub.pull["events"] = 90, "", "elsewhere", []
+        hub.issue["events"] = [{"__typename": kind, "createdAt": at(minutes), "label": {"name": name}} for minutes, kind, name in (
+            (3, "LabeledEvent", "in-progress"), (3, "LabeledEvent", "dev-1"), (6, "LabeledEvent", "needs-owner"), (9, "UnlabeledEvent", "needs-owner"))]
+        with mock.patch.object(board, "gh", hub):
+            doc = self.count(record.add(12, None, "run_done", outcome="quiescent"))
+        dev = next(agent for agent in doc["agents"] if agent["name"] == "dev-1")
+        self.assertEqual(self.waits(dev), [(at(5), at(6), "not known"), (at(6), at(9), "owner"), (at(9), at(12), "not known")])
+        self.assertEqual((doc["ended_on"]["issue"], doc["ended_on"]["merged"], doc["merged"]), (7, False, []))
+
+    def test_a_test_that_comes_after_the_review_and_a_change_after_both(self):
+        def stands(*labels):
+            hub = GitHub()
+            hub.pull["events"] = [{"__typename": "LabeledEvent" if on else "UnlabeledEvent", "createdAt": at(minutes), "label": {"name": name}}
+                                  for minutes, name, on in labels]
+            with mock.patch.object(board, "gh", hub):
+                issue, = self.count(Record().add(33, None, "run_done", outcome="quiescent"), f"run-{len(labels)}")["issues"]
+            return [(span["to"], span["for"]) for span in issue["spans"]][2:], [(entry["kind"], entry["result"]) for entry in issue["rounds"]]
+        once = [(5, "needs-review", True), (8, "needs-review", False), (8, "review-passed", True), (10, "needs-test", True),
+                (15, "needs-test", False), (15, "test-passed", True)]
+        self.assertEqual(stands(*once)[0], [(at(8), "review"), (at(15), "test"), (at(33), "merge")])
+        waits, rounds = stands(*once, (20, "needs-review", True), (20, "review-passed", False), (20, "test-passed", False), (24, "review-passed", True))
+        self.assertEqual(waits, [(at(8), "review"), (at(15), "test"), (at(20), "merge"), (at(24), "review"), (at(33), "test")])
+        self.assertEqual(rounds, [("build", "built"), ("review", "passed"), ("test", "passed"), ("review", "passed")])
+
+    def test_without_github_it_keeps_what_it_can_and_loses_nothing_later(self):
+        record = story().add(36, None, "run_done", outcome="quiescent")
+        with mock.patch.object(board, "gh", GitHub(away=True)):
+            less = self.count(record)
+            self.assertFalse(less["from_github"])
+            self.assertIn("error connecting", less["missing"][0]["why"])
+            issue = less["issues"][0]
+            self.assertEqual((issue["merged_at"], issue["queued_at"], issue["accepted_at"], issue["lines"], issue["commit"]), (at(34), None, None, None, None))
+            self.assertEqual([entry["result"] for entry in issue["rounds"]], ["built", "failed", "passed", "built", "passed", "merged"])
+            self.assertEqual({entry["of_merged"] for entry in issue["rounds"]}, {None})
+        more = json.loads(self.d9r("timings", "--json")[0])
+        self.assertEqual((more["from_github"], more["issues"][0]["commit"]), (True, B))
+        with mock.patch.object(board, "gh", GitHub(away=True)):
+            self.assertEqual(json.loads(self.d9r("timings", "--json")[0]), more)
+
+    def test_a_comment_that_was_edited_does_not_change_what_the_label_said(self):
+        with mock.patch.object(board, "gh", GitHub(edited=at(200))):
+            doc = self.count(story().add(36, None, "run_done", outcome="quiescent"))
+        self.assertEqual([entry["result"] for entry in doc["issues"][0]["rounds"]], ["built", "failed", "passed", "built", "passed", "merged"])
+
+    def test_the_projects_own_tests_are_counted_however_they_are_typed(self):
+        record = Record().turn("dev-1", 1, 60)
+        record.shell("dev-1", 2, 3, "cd Z:\\x; python .work\\dev-1\\tests\\smoke.py")                                    # a smoke test
+        record.shell("dev-1", 4, 6, "python -m unittest discover tests && python tests/smoke.py")                        # a full test, once
+        record.shell("dev-1", 7, 8, "python -m unittest discover tests")                                                 # neither
+        record.shell("dev-1", 9, 9, "grep -n 'python tests/smoke.py' d9r.md; cat tests/smoke.py")                         # only read
+        record.shell("dev-1", 10, 11, "python tests/smoke.py", "Command was moved to the background")                    # how long is not known
+        record.shell("dev-1", 12, 13, "cd .work/dev-1 && d9r check --as dev-1").shell("dev-1", 14, 16, "python scripts/d9r.py check full --write")
+        record.shell("dev-1", 17, 18, "d9r check unit tests/test_cart.py; d9r check --help")                              # neither
+        record.shell("dev-1", 19, 20, 'python "C:\\a folder\\scripts\\d9r.py" check smoke --as dev-1')
+        record.shell("dev-1", 21, 21, "d9r check full --dry-run").shell("dev-1", 22, 22, "d9r check full", "Refused: the page names no command")
+        record.add(61, None, "run_done", outcome="quiescent")
+
+        def counted(name):
+            found = self.count(record, name)["suites"]
+            return [(its["times"], its["seconds"], its["seconds_not_known_for"]) for its in (found["smoke"], found["full"])]
+        self.assertEqual(counted("two-levels"), [(4, 180, 1), (2, 240, 0)])
+        (self.root / "d9r.md").write_text(PAGE.replace("the two above, one after the other", "`python tests/smoke.py`"), encoding="utf-8")
+        self.assertEqual(counted("the-same-command"), [(5, 300, 1), (1, 120, 0)])
+        (self.root / "d9r.md").write_text(PAGE.replace("`python tests/smoke.py`", "`python tests/<the file>`"), encoding="utf-8")
+        self.assertEqual(counted("a-command-left-open"), [(4, 180, 1), (2, 240, 0)])
+
+    def test_an_old_record_says_what_it_does_not_hold(self):
+        (self.root / "d9r.md").write_text(PAGE.replace("`python tests/smoke.py`", "TODO"), encoding="utf-8")
+        record = story().add(36, None, "run_done", outcome="quiescent")
+        record.events = [(minutes, agent, kind, {**data, "effort": None} if kind == "agent_start" else data) for minutes, agent, kind, data in record.events]
+        doc = self.count(record)
+        self.assertEqual(doc["suites"]["smoke"], {"command": None, "runs": None, "times": None, "seconds": None, "seconds_not_known_for": None})
+        self.assertTrue(all(agent["effort"] is None for agent in doc["agents"]))
+        said = " ".join(one["what"] for one in doc["missing"])
+        for what in ("the effort of", "the version of the team", "how often the smoke test ran"):
+            self.assertIn(what, said)
+
+    def test_what_was_said_and_where_is_not_kept(self):
+        folder = self.run_of(story().add(36, None, "run_done", outcome="quiescent"))
+        self.d9r("timings")
+        kept = (folder / "timings.json").read_text(encoding="utf-8")
+        for private in ("hunter2", "somewhere", "Please review", str(self.root.parent), json.dumps(str(self.root))[1:-1]):
+            self.assertNotIn(private, kept)
+
+    def test_a_run_that_is_not_there(self):
+        self.assertEqual(self.d9r("timings"), ("Refused: This project's team has not been at work on this machine: there is no run to count.\n", 2))
+        out, code = self.d9r("timings", "nope", "--json")
+        self.assertEqual((json.loads(out), code), ({"schema": 1, "command": "team timings", "result": "refused", "message": "This project has no run nope."}, 2))
+
+    def test_whoever_sees_the_end_keeps_them_and_says_the_lines(self):
+        ended, dead = story().add(36, None, "run_done", outcome="quiescent"), story().until(32)
+        with mock.patch.object(running.time, "sleep"), mock.patch.object(running, "sweep", lambda name: "0"), \
+                mock.patch.object(running, "cleared", lambda root: ""), mock.patch.object(running, "in_engine", lambda *parts: told.append(parts)):
+            told = []
+            for name, record, args in (("seen-dead", dead, ["watch"]), ("closed", dead, ["stop"]), ("looked-at", ended, ["status"])):
+                with self.subTest(name):
+                    folder = self.run_of(record, name)
+                    out, _ = self.d9r(*args)
+                    self.assertIn(f"{name} took 3", out)
+                    self.assertTrue((folder / "timings.json").is_file())
+                    os.utime(folder / "events.db", (T, T))      # so that the next one is the newest
+            self.assertEqual(told, [("closed", "died")])
+            folder = self.run_of(ended, "seen-finished")
+            with mock.patch.object(running, "one", lambda *_: folder):
+                out, _ = self.d9r("watch")
+            self.assertRegex(out, r"(?s)TEAM FINISHED.*seen-finished took 36 min and finished")
+            os.utime(folder / "timings.json", (T * 2, T * 2))
+            self.assertNotIn("took", self.d9r("status")[0])      # said once: it has not moved since
+
+    def test_a_run_that_was_asked_about_and_then_died_is_counted_again(self):
+        self.alive = True
+        folder = self.run_of(story().until(32))
+        self.d9r("timings")
+        kept, now = folder / "timings.json", (folder / "events.db").stat().st_mtime + 60
+        self.assertEqual(json.loads(kept.read_text(encoding="utf-8"))["state"], "running")
+        os.utime(kept, (now, now))      # newer than events.db: the engine writes beside it first
+        self.alive = False
+        self.assertIn("run-a1 took 31 min and its main process died", self.d9r("status")[0])
+        self.assertEqual(json.loads(kept.read_text(encoding="utf-8"))["state"], "died")
+        os.utime(kept, (now, now))
+        self.assertFalse(running.uncounted(folder))
+        beside = folder / "events.db-wal"
+        beside.write_bytes(b"")
+        os.utime(beside, (now + 5, now + 5))
+        self.assertFalse(running.uncounted(folder))      # whoever only reads leaves an empty one
+        beside.write_bytes(b"something")
+        os.utime(beside, (now + 5, now + 5))
+        self.assertTrue(running.uncounted(folder))
+
+    def test_timings_that_cannot_be_made_do_not_hide_the_end(self):
+        self.run_of(story().until(32))
+        with mock.patch.object(running.time, "sleep"), mock.patch.object(timings, "whole", side_effect=KeyError("odd")):
+            out, code = self.d9r("watch")
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"(?s)TEAM STOPPED WITHOUT FINISHING.*could not be counted.*d9r team timings run-a1")
+
+
+if __name__ == "__main__":
+    unittest.main()

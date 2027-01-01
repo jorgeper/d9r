@@ -90,6 +90,7 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 | **design a team** | A new team is made for the project, or what a copied one leaves open is filled in | the owner's | skill `d9r:team-design` | the folder `team/<name>/` in the repo |
 | **make a reference** | A project's team becomes a reference team, with everything of the project taken out | the owner's | skill `d9r:team-design` | the folder `teams/<name>/` in the Deliverator's own repo |
 | **team status** | See whether the project's team is at work, and how each agent is doing | nobody's | command `d9r team status` | nothing: it only reads |
+| **timings** | See where the time of a run went, the newest one or one that is named | nobody's | command `d9r team timings` | `timings.json` in the run's folder, among the engine's records. However a run ends, it is kept by itself |
 | **stop the team** | The team is stopped before its queue is empty | the owner's | command `d9r team stop` | the swarm engine's record of the run |
 | **tell the team** | The owner's word is passed to the team's lead | the owner's | command `d9r team tell` | the swarm engine's record of the run |
 | **start the team** | The project's team is put to work on what is queued. It spends tokens, up to the limits in its `team.yaml` | the owner's, each time: a go on an issue is not it | agent: the orchestrator, which asks first and says the limit, with `d9r team start` | the engine's record of the run |
@@ -98,7 +99,7 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 
 A yes for one of these is not a yes for the next: "release it" installs nothing.
 
-**For another program.** `d9r board`, `d9r waiting`, `d9r team status`, and `d9r gates` of the board, answer
+**For another program.** `d9r board`, `d9r waiting`, `d9r team status`, `d9r team timings`, and `d9r gates` of the board, answer
 with `--json` as one JSON document: where each issue stands, and what it waits on the owner for, are fields
 of their own, so that no program keeps a copy of this page's labels. The fields are in `README.md`, "For
 another program".
