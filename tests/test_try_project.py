@@ -3,12 +3,14 @@
     python -m unittest discover tests
 """
 import json
+import os
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import try_project
 
@@ -17,6 +19,11 @@ D9R = [sys.executable, str(try_project.ROOT / "scripts" / "d9r.py")]
 
 class MadeUpProject(unittest.TestCase):
     def test_d9r_works_there_on_made_up_issues_and_reaches_nothing_else(self):
+        home = tempfile.TemporaryDirectory()      # d9r writes where it is into the home folder: not into the real one
+        self.addCleanup(home.cleanup)
+        own = mock.patch.dict(os.environ, HOME=home.name, USERPROFILE=home.name)
+        own.start()
+        self.addCleanup(own.stop)
         tool = [sys.executable, try_project.__file__]
         folder = pathlib.Path(subprocess.run([*tool, "start"], capture_output=True, text=True, check=True).stdout.strip())
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
