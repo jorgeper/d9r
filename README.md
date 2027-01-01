@@ -691,6 +691,6 @@ was down; `not known`.
 
 ## Where it stands
 
-Every piece has been tried by itself, and nothing end to end yet: no team has been at work under the
-Deliverator, and no issue has gone from filed to merged with it. In
-Copilot CLI it was tried on Windows only.
+Teams have been at work under the Deliverator, and have taken issues from filed to merged, in this project too. It has
+been tried on Windows; macOS and Linux have hardly been tried. What is new in the last version is in
+[`CHANGELOG.md`](CHANGELOG.md).
