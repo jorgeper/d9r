@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- "Go on 38 and 43, no testers this time" is kept as your word, so the team cannot turn it over. It was sometimes kept only as
+  the agent's suggestion. `d9r go` now takes what you said itself, with `--owner-said-no-tester` or `--owner-said-tester`. What
+  an agent suggests is now `--suggest-tester` and `--suggest-no-tester`, in place of `--tester` and `--no-tester`.
+
 ## 0.8.0 - 2027-01-01
 
 - "Bring this project up to date" and designing a team no longer say that the file of the team `software-factory` fails when

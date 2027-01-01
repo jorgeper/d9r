@@ -312,27 +312,37 @@ class Tester(Commands):
         return self.d9r(*argv, github=self.gh)
 
     def test_a_go_labels_every_issue_and_says_why(self):
-        out, _ = self.say("go", "7", "9", "--no-tester", "9: only a text changes.")
+        out, _ = self.say("go", "7", "9", "--suggest-no-tester", "9: only a text changes.")
         self.assertEqual(out, "#7 An issue: queued. Tester: nobody has judged how big or risky it is.\n"
                               "#9 An issue: queued. No tester: only a text changes.\n")
         self.assertEqual(self.labels, {7: {"P1", "queued", "tester"}, 9: {"P2", "queued", "no-tester"}})
-        self.say("go", "7", "9", "--no-tester", "#7: one line")      # judged now; of 9 nothing new was said
+        self.say("go", "7", "9", "--suggest-no-tester", "#7: one line")      # judged now; of 9 nothing new was said
         self.assertEqual(self.labels, {7: {"P1", "queued", "no-tester"}, 9: {"P2", "queued", "no-tester"}})
 
     def test_a_suggestion_that_cannot_be_read_queues_nothing(self):
-        for wrong in (["--tester", "8: not in this go"], ["--tester", "7"], ["--tester", "7: big", "--no-tester", "7: small"]):
+        for wrong in (["--suggest-tester", "8: not in this go"], ["--suggest-tester", "7"],
+                      ["--suggest-tester", "7: big", "--suggest-no-tester", "7: small"],
+                      ["--owner-said-no-tester", "8"], ["--owner-said-tester", "7", "--owner-said-no-tester", "7"]):
             with self.subTest(wrong):
                 self.assertEqual(self.say("go", "7", "9", *wrong)[1], 2)
                 self.assertEqual(self.labels, {7: {"P1"}, 9: {"P2"}})
 
     def test_the_owners_word_stands_over_every_suggestion_until_the_owner_changes_it(self):
         self.say("tester", "7", "9", "--off")
-        out, _ = self.say("go", "7", "--tester", "7: it changes how people sign in")
+        out, _ = self.say("go", "7", "--suggest-tester", "7: it changes how people sign in")
         self.assertEqual(out, "#7 An issue: queued. No tester: the owner's word.\n")
         self.assertEqual(self.say("tester", "7", "--suggested", "--as", "dev-1", "--body", "900 lines")[1], 2)
         self.assertEqual(self.labels[7], {"P1", "queued", "no-tester", "owner-chose"})
         self.say("tester", "7")
         self.assertEqual(self.labels[7], {"P1", "queued", "tester", "owner-chose"})
+
+    def test_what_the_owner_says_of_a_tester_with_a_go_is_their_word(self):
+        self.labels[7] |= {"tester", "owner-chose"}      # they change their mind, and it stands over what is suggested beside it
+        out, _ = self.say("go", "7", "9", "--owner-said-no-tester", "7", "--suggest-tester", "7: it is big", "--suggest-no-tester", "9: a text")
+        self.assertEqual(out, "#7 An issue: queued. No tester: the owner's word.\n#9 An issue: queued. No tester: a text.\n")
+        self.assertEqual(self.labels, {7: {"P1", "queued", "no-tester", "owner-chose"}, 9: {"P2", "queued", "no-tester"}})
+        self.say("go", "7", "9", "--owner-said-tester", "7", "9")
+        self.assertEqual(self.labels, {7: {"P1", "queued", "tester", "owner-chose"}, 9: {"P2", "queued", "tester", "owner-chose"}})
 
     def test_a_team_changes_a_suggestion_and_it_stays_one(self):
         self.labels[7] |= {"in-progress", "no-tester"}

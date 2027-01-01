@@ -175,7 +175,8 @@ from its review to the merge. That is a suggestion, and nothing waits for it:
 
 Your word stands until you change it, and you can until the merge. Where you said nothing and a change turns out big or risky,
 the team calls a tester, and you are told. Where you wanted none, it gets none, and the team's report says how big or what was
-risky. Command: `d9r tester 13`, or `d9r tester 13 --off` for none.
+risky. Command: `d9r tester 13`, or `d9r tester 13 --off` for none. Said with the go, it is your word just as much:
+`d9r go 13 --owner-said-no-tester 13`.
 
 ### See where things stand
 
@@ -650,7 +651,7 @@ was down; `not known`.
 |---|---|---|
 | `d9r:setup` | Sets a project up, or brings it up to date: its type and page, its team, its labels | with you |
 | `d9r:file` | Files an issue, with a priority, into the backlog | with you |
-| `d9r:go` | Says go on issues, and suggests for each whether its change gets a tester | one command |
+| `d9r:go` | Says go on issues, and for each whether its change gets a tester: what you said of it, or a suggestion | one command |
 | `d9r:grade` | Writes an issue's "Done when" with you, and records your yes | with you |
 | `d9r:answer` | Writes your answer, or your word on how to build it, on an issue | one command |
 | `d9r:hold` | Makes one issue wait for your yes before it is merged | one command |
