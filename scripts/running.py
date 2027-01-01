@@ -31,6 +31,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -439,23 +440,87 @@ def start(args):
         where_it_went(root, folder)
 
 
-def sweep(run_id):
-    """Stop what a run's main process left behind: every program whose command line names the run."""
+def programs():
+    """Every program at work on this machine, by its number: the number of its parent, when it began (0 where its
+    parent is sure to be alive), its file (None where nobody asks for it) and its command line."""
     if os.name == "nt":
-        script = ("$p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine -match "
-                  f"[regex]::Escape('{run_id}') -and $_.Name -notmatch 'powershell|pwsh' -and $_.CommandLine -notmatch "
-                  "' wait ' -and $_.CommandLine -notmatch 'swarm up' }; foreach ($x in $p) { taskkill /T /F /PID "
-                  "$x.ProcessId 2>&1 | Out-Null }; @($p).Count")
+        script = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress @(Get-CimInstance Win32_Process "
+                  "| ForEach-Object { ,@($_.ProcessId, $_.ParentProcessId, $(if ($_.CreationDate) { $_.CreationDate.Ticks } "
+                  "else { 0 }), $_.ExecutablePath, $_.CommandLine) })")
         code, out = run("powershell", "-NoProfile", "-Command", script)
-        return out.strip() if code == 0 else "?"
-    code, out = run("pkill", "-f", run_id)
-    return "some" if code == 0 else "0"
+        if code != 0:
+            raise OSError(out or f"PowerShell ended with {code}")
+        return {number: (parent, began, file, line or "") for number, parent, began, file, line in json.loads(out)}
+    code, out = run("ps", "-axww", "-o", "pid=,ppid=,command=")
+    if code != 0:
+        raise OSError(out or f"ps ended with {code}")
+    rows = [line.split(None, 2) for line in out.splitlines()]
+    return {int(row[0]): (int(row[1]), 0, None, row[2]) for row in rows if len(row) == 3 and row[0].isdigit() and row[1].isdigit()}
+
+
+def started_by(everything, number):
+    """This program and the ones that started it, up to the first one that is still there."""
+    chain = []
+    while number is not None and number not in chain:
+        chain.append(number)
+        above, began, file, _ = everything[number]
+        # Windows gives a number out again, so a parent that began later is somebody else
+        number = above if above in everything and everything[above][1] <= began else in_git_bash(everything, chain, file)
+    return chain
+
+
+def in_git_bash(everything, chain, file):
+    """Git Bash starts a program in the place of another one, and Windows is left with a parent that is gone. Its own
+    list knows who started it, under the number of the program that took the place: one further down the chain."""
+    ps = pathlib.Path(file).with_name("ps.exe") if file else None
+    if not ps or not ps.with_name("msys-2.0.dll").is_file() or not ps.is_file():
+        return None
+    # its own number, its parent's, its group's, and the number Windows has for it
+    rows = [tuple(map(int, row)) for row in re.findall(r"^\s*[A-Z]?\s*(\d+)\s+(\d+)\s+\d+\s+(\d+)\s", run(ps, "-a")[1], re.M)]
+    windows = {its: real for its, _, real in rows}
+    above = {real: windows.get(its_parent) for _, its_parent, real in rows}
+    return next((above[number] for number in reversed(chain) if above.get(number) in everything and above[number] not in chain), None)
+
+
+def left_behind(everything, run_id, me):
+    """What a run whose main process is gone left behind: every program whose command line names the run, and what
+    those started. Not this command and the programs that started it, which name the run as well when it was typed."""
+    chain = started_by(everything, me)
+    spared = set(chain)
+    for number, (above, _, _, line) in everything.items():
+        # a shell makes a copy of itself for the other side of a pipe; and the engine's supervisor is every run's, and
+        # whoever waits for the run sees its end
+        if above in chain and line == everything[above][3] or re.search(r"swarm(\.exe)?[\"']? (up|wait)\b", line):
+            spared.add(number)
+    found = [number for number, it in everything.items() if run_id in it[3] and number not in spared]
+    for number in found:      # it grows while it is read: the children of the children
+        found += [child for child, it in everything.items() if it[0] == number and it[1] >= everything[number][1]
+                  and child not in spared and child not in found]
+    return found
+
+
+def sweep(run_id):
+    """End what a run left behind, and say how much that was."""
+    try:
+        found = left_behind(programs(), run_id, os.getpid())
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return f"What {run_id} left behind could not be looked for, and may still be at work: {error}"
+    ended, kept = 0, []
+    for number in found:
+        try:
+            os.kill(number, signal.SIGTERM)      # on Windows this ends it at once
+            ended += 1
+        except OSError:
+            if alive(number):
+                kept.append(str(number))
+    return f"Stopped {ended} program(s) that {run_id} left behind." + (
+        f" Could not stop {len(kept)}, by number: {', '.join(kept)}." if kept else "")
 
 
 def in_engine(*parts):
     code, out = run(engine_python(), HERE / "in_engine.py", *parts)
     if code != 0:
-        raise Refused(out)
+        raise Refused(out or f"The swarm engine ended with {code} and did not say why.")
     return out
 
 
@@ -475,9 +540,8 @@ def stop(args):
                 break
             time.sleep(1)
     if state(now) != "ended":          # on Windows the stop kills the main process, and records no end
-        left = sweep(now.name)
+        print(sweep(now.name), flush=True)
         in_engine(now.name, ended)
-        print(f"Stopped {left} program(s) that {now.name} left behind.")
     print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root))
     print(where_it_went(root, now))
 
@@ -497,11 +561,14 @@ def revive(args):
     root = project()
     was = one(root, args.run, ("dead",))
     if not was:
-        raise Refused("No run of this project stopped without finishing: there is nothing to bring back.")
+        last = runs(root)[:1]
+        raise Refused(f"This project has no run {args.run}." if args.run else
+                      "No run of this project stopped without finishing: there is nothing to bring back."
+                      + (f" Its last run, {last[0].name}, has ended. To bring it back all the same: d9r team revive {last[0].name}" if last else ""))
     how = state(was)
     if how == "running":
         raise Refused(f"{was.name} is running.")
-    print(f"Stopped {sweep(was.name)} program(s) that {was.name} left behind.")
+    print(sweep(was.name), flush=True)
     print(in_engine(was.name, "died", BACK))
     print(f"{was.name} is back. Look with `d9r team status` in a minute who really came back, and tell the lead who did not.")
 
