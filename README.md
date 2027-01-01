@@ -562,7 +562,7 @@ GitHub did not answer. It holds no text of a message.
 | `state` | `finished`, `stopped`, `died`, `running`, or the engine's own word, as `out of budget` |
 | `began_at`, `ended_at`, `seconds`, `down_seconds`, `stretches` | a run that was brought back has several stretches, each with `from`, `to` and how it `ended`. `seconds` is without the time in between, `down_seconds`. A run that died ended at its last sign of life |
 | `merged` | the numbers of the issues it merged, in that order |
-| `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, and `seconds_after_the_one_before`, which was merged before it |
+| `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
 | `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times` and `seconds`; the totals `times` and `seconds`; and `seconds_not_known_for`: how many of the runs went on in the background |
 | `issues`, `agents`, `missing` | below. Each of `missing` has `what` and `why` |
 

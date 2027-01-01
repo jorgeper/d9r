@@ -244,6 +244,7 @@ class Timings(unittest.TestCase):
         self.assertEqual([(entry["kind"], entry["ended_at"], entry["result"]) for entry in doc["issues"][0]["rounds"]],
                          [("build", at(19), "built"), ("review", None, None), ("test", None, None)])
         self.assertIn("run-a1 took 22 min so far, and goes on. It merged nothing.", timings.lines(doc)[0])
+        self.assertEqual((doc["ended_on"], timings.lines(doc)[2]), (None, "Not merged yet: #7, worked on for 20 min."))
 
     def test_an_issue_of_two_runs_has_its_own_times_in_each(self):
         self.count(story().until(22), "the-first")

@@ -773,7 +773,7 @@ def whole(folder, db, how, root):
             "working_seconds": totals(its, "working"), "waiting_seconds": waited(its),
             "rounds": [{key: value for key, value in entry.items() if key != "issue"} for entry in rounds[number]], "spans": its})
 
-    last = last_of(listed, worked, begin)
+    last = last_of(listed, worked, begin) if how != "running" else None
     tests = suites(record, root, begin, worked)
     team = team_of(swarm, root, begin)
     agents = []
@@ -897,6 +897,9 @@ def lines(doc):
         out.append(f"The end waited for #{last['issue']}, {long(last['seconds'])} " + ("from its start to its merge" if last["merged"] else "and it is not merged")
                    + (f", {long(last['seconds_after_the_one_before'])} after the merge before it" if last["seconds_after_the_one_before"] else "")
                    + f". It was worked on for {long(it['working_seconds'])}" + (f", and waited {parts(it['waiting_seconds'])}" if any(it["waiting_seconds"].values()) else "") + ".")
+    going = [it for it in doc["issues"] if not it["merged_at"] and it["working_seconds"]] if doc["state"] == "running" else []
+    if going:
+        out.append("Not merged yet: " + "; ".join(f"#{it['number']}, worked on for {long(it['working_seconds'])}" for it in going) + ".")
     odd = stands_out(doc)
     if odd:
         out.append("What stands out: " + "; ".join(odd) + ".")
