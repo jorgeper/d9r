@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0 - 2027-01-01
+
 - "Bring this project up to date" and designing a team no longer say that the file of the team `software-factory` fails when
   nothing is wrong with it. They held it against the swarm engine's own limits, and now against those the team is started
   with. A file that is broken is still reported. Under it is `d9r team check`, which checks a team's file and starts nothing.
