@@ -161,10 +161,14 @@ the lead does, `P0` before `P1` before `P2`. Command: `d9r go 13`.
 
 ### See where things stand
 
-> Where are we? &nbsp;·&nbsp; What waits on me? &nbsp;·&nbsp; Is the team working?
+> Where are we? &nbsp;·&nbsp; What waits on me? &nbsp;·&nbsp; Is the team working? &nbsp;·&nbsp; Where did the time go?
 
-Commands: `d9r board`, `d9r waiting` (`--everywhere` for all your repos), `d9r team status`. With `--json`
-each of them answers for another program instead: "For another program", below.
+Commands: `d9r board`, `d9r waiting` (`--everywhere` for all your repos), `d9r team status`, `d9r team timings`.
+With `--json` each of them answers for another program instead: "For another program", below.
+
+Where the time of a run went comes by itself when the team is done: how long it took and what it merged, where the
+agents' time went, which issue the end waited for, and what stands out. Ask for it during a run, or for an earlier
+one by its name.
 
 ### Answer the team
 
@@ -310,7 +314,7 @@ nothing and reviews nothing. It does two things.
 - **It looks after the team.** It asks before it puts the team to work, every time, then keeps a
   watcher running that costs nothing, and is woken when the team needs something: a question for
   you, the team finished, an agent failed, the program that runs the team died. It brings a dead
-  team back once, with its memory, and tells you.
+  team back once, with its memory, and tells you. When the team is done you also hear where the time went.
 
 A team is never started without your yes. One that has nothing queued stops by itself, and costs
 nothing until you start it again.
@@ -427,6 +431,7 @@ flowchart LR
 | A team that does not exist yet | the `d9r:team-design` skill, a conversation |
 | This project's team to be reusable | the same skill: it goes through the team with you and takes out what is the project's |
 | To know whether the team is at work | `d9r team status`. With `--json`, for another program: the teams, their agents and limits, and the run |
+| To know where the time of a run went | `d9r team timings`, or `d9r team timings <run>` for an earlier one. "The timings of a run", below |
 
 A project may have several teams, a folder each. There are two references:
 
@@ -489,23 +494,24 @@ reads, and keeps no copy of the protocol's labels and rules. It asks for JSON:
     d9r waiting --json [--everywhere]    the issues that wait on the owner, in one repo or in all of theirs
     d9r gates 7 --json                   one issue, with the steps of the protocol it goes through
     d9r team status --json               this project's teams, and the run of the one at work
+    d9r team timings [run] --json        where the time of a run went
 
 `--repo owner/name`, before or after the command, makes the first three work from any folder, also for a
-repo that is not on this computer. `d9r team status` is about the project of the folder it is run in.
+repo that is not on this computer. The two of `d9r team` are about the project of the folder they are run in.
 
 **Stdout holds one JSON document and nothing else.** Every document has these three:
 
 | Field | What it holds |
 |---|---|
 | `schema` | `1`. A field may be added within schema 1, so a reader ignores what it does not know. A field that is removed, or whose meaning changes, makes it schema 2 |
-| `command` | `board`, `waiting`, `gates` or `team status` |
+| `command` | `board`, `waiting`, `gates`, `team status` or `team timings` |
 | `result` | `ok`; `refused`: the protocol does not allow it; `failed`: it could not be done, GitHub did not answer or the command line could not be read. The last two have a `message`, and nothing else |
 
 The exit code is what it is without `--json`: 0, 2 for a refusal and 1 for a failure. A command line that
 cannot be read exits with 2 as well, so `result` says which it is, not the exit code. Times are UTC, as
 `2026-03-02T09:14:00Z`. What is not known is `null`.
 
-**An issue** is the same object in all three commands:
+**An issue** is the same object in the first three commands:
 
 | Field | What it holds |
 |---|---|
@@ -539,6 +545,51 @@ A run has `name`, the engine's own id of it; `started_at`; `last_sign_at`; `minu
 `tokens`, in finished turns; `agents`, each with `name`, `state` (the engine's own word), `turns`, `tokens`
 and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 
+### The timings of a run
+
+`d9r team timings` counts where the time of a run went, and keeps it as `timings.json` in the run's folder, among the
+swarm engine's records. That file and `--json` are the same document. It is made without a model, from what the engine
+wrote down and what GitHub holds, and by itself however a run ended: finished, stopped, or dead. Each time it is counted
+anew, so the command also works for a run from before there were timings, and fills in later what was missing because
+GitHub did not answer. It holds no text of a message.
+
+**What is not known is `null`, never 0**, and `missing` says in words what could not be found and why.
+
+| Field | What it holds |
+|---|---|
+| `run`, `repo`, `made_at`, `from_github` | which run, and when this was counted. `from_github`: whether GitHub answered |
+| `team` | its `name`, the `reference` it was copied from, and `d9r`, the version of that |
+| `state` | `finished`, `stopped`, `died`, `running`, or the engine's own word, as `out of budget` |
+| `began_at`, `ended_at`, `seconds`, `down_seconds`, `stretches` | a run that was brought back has several stretches, each with `from`, `to` and how it `ended`. `seconds` is without the time in between, `down_seconds`. A run that died ended at its last sign of life |
+| `merged` | the numbers of the issues it merged, in that order |
+| `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, and `seconds_after_the_one_before`, which was merged before it |
+| `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times` and `seconds`; the totals `times` and `seconds`; and `seconds_not_known_for`: how many of the runs went on in the background |
+| `issues`, `agents`, `missing` | below. Each of `missing` has `what` and `why` |
+
+An issue has `number`, `title`, `pull`, `developer`, and `started_before`: it was begun in an earlier run. An issue of
+two runs has in each the times of that run. Then its moments, `queued_at`, `started_at`, `ready_for_review_at`,
+`passed_at`, `accepted_at` and `merged_at`; `commit`, the one that was merged, and `merged_as`; `had_tester`;
+`lines`, `added` and `removed`; and its time, as below.
+
+**Its `rounds`** are each time it was built, reviewed, tested or merged, in order, also where two went on at once:
+
+| Field | What it holds |
+|---|---|
+| `kind`, `who` | `build`, `review`, `test` or `merge`, and the agent |
+| `asked_at`, `began_at`, `ended_at` | asked for, begun, and done. `began_before`: it was begun in an earlier run |
+| `result` | `built`, `passed`, `failed` or `merged`; `null` when the run ended first |
+| `commit`, `commit_from` | what it was done on, and how that is known: `comment`, the agent named it; `time`, the newest one then; `merge` |
+| `of_merged`, `commits_after` | whether that is the commit that was merged, and how many came after it, without merges |
+
+An agent has `name`, `program`, `model`, `effort`, `tokens`, `turns` and its time.
+
+**The time of an issue and of an agent** is told in the same way: `working_seconds`; `waiting_seconds`, a number for each
+thing waited for; and `spans`, the whole of it in order, each with `from`, `to`, `state` and what it waits `for`. An
+agent's says which `issue` it was about, an issue's who worked on it, `by`. An agent is also `asleep`, with nothing in
+hand, or `gone`: `asleep_seconds`, `gone_seconds`. What is waited for is one of: `agent`, one that is free; `issue`,
+another one; `owner`; `review`; `test`; `review and test`; `merge`, its turn; `answer`, another agent's; `run`, the team
+was down; `not known`.
+
 ## The skills
 
 | Skill | What it does | Runs |
@@ -557,7 +608,7 @@ and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 | `d9r:board` | Says where every issue stands | one command |
 | `d9r:release` | Cuts a version: a number, a tag, a GitHub release | in a helper; in Copilot CLI in your session |
 | `d9r:install` | Puts a version where it is used, with the project's own command | in a helper; in Copilot CLI in your session |
-| `d9r:team` | Lists, adds, updates and removes teams; says how the team at work is doing; stops it | one command |
+| `d9r:team` | Lists, adds, updates and removes teams; says how the team at work is doing, and where the time of a run went; stops it | one command |
 | `d9r:team-design` | Designs a team with you, or makes a project's team a reference | with you |
 | `d9r:project` | Lists the project types, gives a project its page, makes a new type | one command, or with you |
 | `d9r:engine` | Says which swarm engine is installed, and installs it | one command |
@@ -569,7 +620,7 @@ and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 | [`protocol.md`](protocol.md) | The primitives, the gates and the states, in full |
 | [`agents/`](agents/) | The orchestrator and the thinker |
 | [`skills/`](skills/) | The skills above |
-| [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams, project types, the engine |
+| [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams and the timings of their runs, project types, the engine |
 | [`hooks.json`](hooks.json) | For Copilot CLI only: tells an agent there where the `d9r` command is |
 | [`hooks/`](hooks/) | For Claude Code only: the versions under the prompt, of the Deliverator and of the engine |
 | [`tests/`](tests/) | The tests: none calls GitHub, asks a model or needs a team at work |

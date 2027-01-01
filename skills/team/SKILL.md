@@ -1,7 +1,7 @@
 ---
 name: team
-description: Show the reference teams and the teams this project has, copy a reference team into the project, update or remove one, say whether the team is at work and how it is doing, stop it, or pass a message to it. Use when the owner asks "what teams are there", "give this project the software factory", "is our team up to date", "is the team working", "how is the team doing", "stop the team", "tell the lead that...".
-argument-hint: '[add <reference> | update <name> | remove <name> | status | stop | tell "<text>"]'
+description: Show the reference teams and the teams this project has, copy a reference team into the project, update or remove one, say whether the team is at work and how it is doing, say where the time of a run went, stop it, or pass a message to it. Use when the owner asks "what teams are there", "give this project the software factory", "is our team up to date", "is the team working", "how is the team doing", "where did the time go", "why did the last run take so long", "stop the team", "tell the lead that...".
+argument-hint: '[add <reference> | update <name> | remove <name> | status | timings [<run>] | stop | tell "<text>"]'
 ---
 
 # Teams
@@ -11,10 +11,11 @@ argument-hint: '[add <reference> | update <name> | remove <name> | status | stop
     d9r team update <name>      # bring this project's copy up to its reference
     d9r team remove <name>      # take a team out of this project
     d9r team status             # is the team at work, and how each agent is doing
+    d9r team timings            # where the time of the newest run went; an earlier one by its name
     d9r team stop               # stop it
     d9r team tell "<text>"      # a message to the team's lead, from the operator
 
-The first and `status` answer a question. Run any other only when the owner asks for it.
+The first, `status` and `timings` answer a question. Run any other only when the owner asks for it.
 
 - An update is refused when the copy was changed here and the reference changed too: that is the
   `d9r:team-design` skill.
@@ -23,6 +24,7 @@ The first and `status` answer a question. Run any other only when the owner asks
 - Nobody asks for the team to start: it is put to work by the owner's go on an issue, and stops by
   itself when nothing is queued any more.
 
-What a model adds: say the result in two or three plain lines. After a copy, read the new team's
+What a model adds: say the result in two or three plain lines. The lines of `timings` are short
+already: pass them on with their numbers, and never fill in what they say is not known. After a copy, read the new team's
 `README.md` and say what it needs from this project's `d9r.md`, and what it leaves open. Commit
 nothing: a new or changed folder is the owner's to commit.

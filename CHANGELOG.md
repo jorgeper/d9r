@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Every run of a team keeps its timings, however it ended: each time an issue was built, reviewed, tested and merged, and for
+  each issue and each agent when it was worked on and what it waited for. You get where the time went in a few lines when the
+  team is done, and `d9r team timings` says it again, during a run, or for a run from before this. `README.md`, "The timings of a
+  run", has what is in the file.
 - In the team `software-factory`, when a tester drops out in the middle of a test, `lead` asks the other one and tells the
   developer, so that no pull request waits for nothing. A project that has the team gets this with `d9r team update`.
 

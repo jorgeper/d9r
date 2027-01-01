@@ -646,26 +646,40 @@ def commands(page):
 
 
 def pattern(command):
-    """A command where a command can stand in a shell's line: whole, and its file under any folder."""
+    """A command where a command can stand in a shell's line: whole, and its file under any folder. What the page
+    leaves open, as in `bun test <the files>`, is anything."""
+    command, *open_ = command.split("<", 1)
     words = []
     for word in command.split():
         words.append((r"(?:[^\s;|&]*/)?" if "/" in word or words and "." in word else "") + re.escape(word.replace("\\", "/")))
-    return re.compile(r"(?:^|[\n;&|({=])\s*(?:time\s+)?(?:\w+=\S+\s+)*" + r"\s+".join(words) + r"(?=\s*(?:$|[\n;&|)}>]|\d>))")
+    return re.compile(r"(?:^|[\n;&|({=])\s*(?:time\s+)?(?:\w+=\S+\s+)*" + r"\s+".join(words) + (r"(?=\s*[^\s;&|)}>])" if open_ else r"(?=\s*(?:$|[\n;&|)}>]|\d>))"))
+
+
+# `d9r check [level]` runs a level of the project's tests: the smoke test when none is named
+CHECK = re.compile(r"(?:^|[\n;&|({=])\s*(?:\w+=\S+\s+)*(?:python3?\s+)?(?:[^\s;|&]*/)?d9r(?:\.py|\.cmd)?\s+check\b([^\n;&|)}]*)")
 
 
 def suites(record, root, begin, worked):
-    """How often the smoke test and the full test ran, and how long. One call counts at the highest level it holds."""
+    """How often the smoke test and the full test ran, and how long. One call counts at the highest level it holds;
+    where both levels have the same command, as the smoke test."""
     have = commands(as_it_was(root, "d9r.md", begin))
     look = {level: [pattern(command) for command in its] for level, its in have.items()}
+    if have["full"] == have["smoke"]:
+        look["full"] = []
     found = {level: {"command": its or None, "runs": [] if its else None} for level, its in have.items()}
     for call in record["calls"]:
         line = call["shell"].replace("\\", "/")
         if not line:
             continue
         times = {level: min((len(each.findall(line)) for each in its), default=0) for level, its in look.items()}
+        for rest in CHECK.findall(line):
+            named = next((word for word in rest.split() if word in ("unit", "smoke", "full")), "smoke")
+            if named in times and "--help" not in rest:
+                times[named] += 1
         level = "full" if times["full"] else "smoke" if times["smoke"] else None
         if level:
             issue = next((span["issue"] for span in worked.get(call["agent"], []) if span["from"] <= call["at"] < span["to"]), None)
+            found[level]["runs"] = found[level]["runs"] or []
             found[level]["runs"].append({"at": call["at"], "agent": call["agent"], "issue": issue, "times": times[level],
                                          "seconds": round(call["to"] - call["at"], 1) if call["to"] else None})
     for its in found.values():
@@ -782,6 +796,8 @@ def whole(folder, db, how, root):
     for level, its in tests.items():
         if its["command"] is None:
             lacks(f"how often the {level} test ran", 'd9r.md names no command for it under "Check it"')
+    if tests["full"]["command"] and tests["full"]["command"] == tests["smoke"]["command"]:
+        lacks("which runs of the whole suite were a full test", "it is the command of the smoke test too, and only `d9r check full` tells them apart")
     unseen = sum(entry["kind"] in KINDS and not entry["began_at"] for its in rounds.values() for entry in its)
     if unseen:
         lacks(f"when {unseen} of the reviews and tests began", "no turn of an agent could be told to be about them")
