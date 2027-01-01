@@ -149,16 +149,17 @@ running what was built and looking at it, as "Try a change" in `d9r.md` says. Pl
 "Check it", and whatever a person would do first with the changed part. **Each line is tried once**: it
 is repeated only for a fault that comes and goes, and `main` is run beside the change only when
 something fails. **At 15 minutes the test stops**, wherever it is. One comment on the pull request:
-`**tester-1:** Test passed` or `Test failed`, with each line, yes, no or **not tried**, and what it saw.
+`**tester-1:** Test passed` or `Test failed`, with each line, yes, no or **not tried**, and what it saw,
+and, when the time ended before the full test was run, that it was not run.
 The test passes when nothing that was tried failed: a line that was not tried does not hold up the merge,
 and nobody takes it for passed. A line only the owner can check is said to be the owner's, and is not a
 fail. Labels: `test-passed` or `test-failed`; `needs-test` off. Then tell the developer.
 
 **6. Fixed, once.** The developer fixes the must-fix points and what failed in the test, in one go,
 pushes, and tells both what to look at again. The reviewer then looks **only at those fixes**, and the
-same tester repeats **only the lines that failed**, within the limits of step 5. There is no second
-review: new findings wait for another day, unless the fix itself broke something a person meets. If it is
-still not right after this, call `lead`.
+same tester repeats **only the lines that failed**, within the limits of step 5, but a line that failed
+stays failed until it is tried again and holds. There is no second review: new findings wait for another
+day, unless the fix itself broke something a person meets. If it is still not right after this, call `lead`.
 
 **7. Merged.** When the pull request has both `review-passed` and `test-passed`, the developer brings
 its branch up to `origin/main`, runs the **full test** once more, since `main` has moved on since the
@@ -203,7 +204,9 @@ nothing anywhere else.
 - **When somebody is out** (an agent can fail, and may not come back after the program that runs the
   team was restarted): its work is handed on. A reviewer that does not answer in five minutes: ask the
   other. Both out: `lead` names a developer who did not write the change to review it, by the same
-  rules.
+  rules. A tester that is out is replaced by the other one, also when its name is already on the pull
+  request: it counts as out when its 15 minutes are over and it has written no result. The new one tries
+  only the lines that have no result yet and, in step 6, those that failed.
 
 ## Limits
 

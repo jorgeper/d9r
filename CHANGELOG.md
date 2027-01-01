@@ -5,6 +5,9 @@
 - In the team `software-factory` a test stops at 15 minutes. Each line of "Done when" is tried once, by one tester, and a
   new "Done when" has about five. A line that was not tried does not hold up the merge: it is named on the pull request,
   and in what you are asked to accept. A project that has the team gets this with `d9r team update`.
+- In the same team, a line that failed stays failed until it is tried again and holds, a full test that was not run is
+  named, and a tester that drops out is replaced. In a project that had the team before, the team's own labels get
+  today's descriptions when a shift starts, and keep the colours they have there.
 
 ## 0.5.3 - 2026-12-31
 

@@ -217,7 +217,9 @@ def prepare():
                 raise RuntimeError(f"the project's repo on GitHub could not be found: {err[:200]}")
             a.repo = out
         for name, about in {**OWN, **{agent: "Whose it is" for agent in a.agents}}.items():
-            run("gh", "label", "create", name, "--description", about, "--color", "D4C5F9", "-R", a.repo)  # exists: fine
+            code, _, _ = run("gh", "label", "create", name, "--description", about, "--color", "D4C5F9", "-R", a.repo)
+            if code and name in OWN:   # exists: it gets today's description, and keeps the colour it has there
+                run("gh", "label", "edit", name, "--description", about, "-R", a.repo)
         if not gh("issue", "list", "--state", "open", "--label", LOG, "--json", "number"):
             gh("issue", "create", "--title", "The team's log", "--label", LOG, "--body",
                "**factory:** each shift's plan and report are comments here. It is nobody's work and is never closed.",
