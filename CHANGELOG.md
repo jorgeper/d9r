@@ -11,6 +11,11 @@
 - `d9r project` and `d9r team` say when a project's page or team is behind, and what brings it up to date, and the orchestrator
   passes it on. A page that was filled in is brought up to its type with the `d9r:project` skill, and
   `d9r project update --carried-over` records it.
+- In the team `software-factory` the review comes first, and a tester is called only when it has passed. The developer
+  shows on the pull request what was seen for each line of "Done when", the reviewer checks that it is there and waits for
+  nobody, and the tester, in ten minutes at most, tries to break the change instead of going through the list again. Code
+  that changes after its test is reviewed and tried again before the merge, and a bug that a tester found gets an
+  automated test. A project that has the team gets this with `d9r team update`.
 - In the team `software-factory`, when a tester drops out in the middle of a test, `lead` asks the other one and tells the
   developer, so that no pull request waits for nothing. A project that has the team gets this with `d9r team update`.
 
