@@ -8,7 +8,7 @@ argument-hint: '[add <reference> | update <name> | remove <name> | status | timi
 
     d9r team                    # the reference teams, and this project's teams
     d9r team add <reference>    # copy a reference team into this project, in team/<name>/
-    d9r team update <name>      # bring this project's copy up to its reference
+    d9r team update <name>      # bring this project's copy up to its reference, and keep what was changed here
     d9r team remove <name>      # take a team out of this project
     d9r team status             # is the team at work, and how each agent is doing
     d9r team timings            # where the time of the newest run went; an earlier one by its name
@@ -17,8 +17,8 @@ argument-hint: '[add <reference> | update <name> | remove <name> | status | timi
 
 The first, `status` and `timings` answer a question. Run any other only when the owner asks for it.
 
-- An update is refused when the copy was changed here and the reference changed too: that is the
-  `d9r:team-design` skill.
+- An update that names places where the copy and the reference both changed is finished with the `d9r:setup` skill ("bring this
+  project up to date").
 - A removal of a team that exists nowhere else is refused without `--yes`: add it only on the owner's
   word for that.
 - Nobody asks for the team to start: it is put to work by the owner's go on an issue, and stops by

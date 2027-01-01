@@ -14,7 +14,8 @@
 The orchestrator's own tools:
 
     d9r team start [team]         put the team to work on what is queued. It follows from the owner's
-                                  go: the owner does not ask for it
+                                  go: the owner does not ask for it. Refused in a project whose page or
+                                  team is behind, but on the owner's word
     d9r team watch [--minutes 240] [--known 4,9]
                                   waits, and ends with one line when something needs attention: the
                                   team finished, stopped without finishing, went silent, an agent
@@ -38,6 +39,8 @@ import sys
 import time
 
 import board as rules
+import project as pages
+import team as copies
 import timings
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -423,6 +426,15 @@ def start(args):
     dead, before = one(root, None, ("dead",)), runs(root)[:1]
     limits = (f"{agents} agents" + (f", {minutes} minutes" if minutes else "")
               + (f", {budget / 1e6:.0f} million tokens" if budget else ""))
+    late = [f"its page, d9r.md: {what}" for what in pages.all_behind(root)]
+    late += [f"its team {team.name}: {what}" for what, _ in filter(None, [copies.behind(team)])]
+    if late and not args.owner_said_anyway:
+        raise Refused(f"Nothing was started. This project is behind the Deliverator, d9r {copies.plugin_version()}, and the team "
+                      f"{team.name} would work by old rules, at the owner's cost:\n" + "".join(f"  - {what}.\n" for what in late)
+                      + "To bring it up to date, the owner says \"bring this project up to date\": the d9r:setup skill.\n"
+                      "To start the team anyway, for this one run, is the owner's word only, said in this conversation after hearing "
+                      f"what is behind and the limit, at most: {limits}. Ask the owner; never add the flag by yourself: "
+                      "d9r team start --owner-said-yes --owner-said-anyway")
     if args.dry_run:
         print(f"Would put the team {team.name} to work. At most: {limits}.")
         print("Would run: " + " ".join(str(part) for part in cmd))
@@ -665,6 +677,9 @@ def main(argv=None):
     sub.add_argument("--dry-run", action="store_true", help="show what would be started, and start nothing")
     sub.add_argument("--owner-said-yes", action="store_true",
                      help="the owner said yes to starting the team, in this conversation, after hearing its limits")
+    sub.add_argument("--owner-said-anyway", action="store_true",
+                     help="the owner heard, in this conversation, what this project is behind in, and said to start the team anyway, "
+                     "for this one run")
     commands.add_parser("stop", help="stop the team").add_argument("run", nargs="?")
     sub = commands.add_parser("tell", help="a message to the team, from the operator")
     sub.add_argument("text")

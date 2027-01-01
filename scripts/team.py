@@ -7,7 +7,9 @@ project's team is a copy of one, or a team made for that project alone, in the r
     d9r team                        the reference teams, and the teams this project has
     d9r team add factory            copy the reference team "factory" into this project
     d9r team add factory --as dev   the same, under another name here
-    d9r team update factory         bring this project's copy up to its reference
+    d9r team update factory         bring this project's copy up to its reference, and keep what was changed here. Where
+                                    both changed the same place, the project's words stay and the place is said
+    d9r team update factory --carried-over   those places were settled by hand
     d9r team remove factory         take a team out of this project
     d9r team status                 is the team at work, and how is it doing
     d9r team stop                   stop it
@@ -26,6 +28,9 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
+
+import together
 
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent
 REFERENCES = PLUGIN / "teams"
@@ -75,6 +80,18 @@ def folders(parent):
     return sorted(path for path in parent.iterdir() if path.is_dir()) if parent.is_dir() else []
 
 
+def behind(folder):
+    """Has the reference of this copy changed since? (what, how it is brought up to date), or None."""
+    origin = origin_of(folder)
+    reference = REFERENCES / origin["reference"] if origin else None
+    if not origin or not reference.is_dir() or digest(reference) == origin["digest"]:
+        return None
+    here = digest(folder) != origin["digest"]
+    return (f"the reference {reference.name} has changed since" + (", and so has this project's copy" if here else ""),
+            "Both were changed, so the two are brought together: say \"bring this project up to date\", the d9r:setup skill" if here
+            else f"To bring it up to date: d9r team update {folder.name}")
+
+
 def show(args):
     references = folders(REFERENCES)
     print("Reference teams, in the Deliverator:")
@@ -89,24 +106,22 @@ def show(args):
         return
     print("\nThis project's teams:")
     for folder in teams:
-        try:
-            origin = json.loads((folder / ORIGIN).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        origin = origin_of(folder)
+        if not origin:
             print(f"  {folder.name}: made for this project, from no reference")
             continue
-        notes = []
+        notes, late = [], behind(folder)
         reference = REFERENCES / origin["reference"]
         if not reference.is_dir():
             notes.append("that reference is no longer in the Deliverator")
-        elif digest(reference) != origin["digest"]:
+        elif late:
             notes.append("the reference has changed since")
         if digest(folder) != origin["digest"]:
             notes.append("changed here")
         print(f"  {folder.name}: from the reference {origin['reference']} of d9r {origin['d9r']}"
               + (" (" + ", ".join(notes) + ")" if notes else " (the same as the reference)"))
-        if reference.is_dir() and digest(reference) != origin["digest"]:
-            print("    It is BEHIND. " + (f"To bring it up to date: d9r team update {folder.name}" if digest(folder) == origin["digest"] else
-                                          "Both were changed, so the two are brought together in a conversation: the d9r:team-design skill"))
+        if late:
+            print(f"    It is BEHIND. {late[1]}")
     if not teams:
         print("  (none: nothing can be built here until it has one. d9r team add <reference>)")
     else:
@@ -150,6 +165,38 @@ def write_origin(target, reference):
         encoding="utf-8")
 
 
+def files_in(folder):
+    return {path.relative_to(folder).as_posix() for path in folder.rglob("*")
+            if path.is_file() and path.name != ORIGIN and "__pycache__" not in path.parts}
+
+
+def came_from(names, reference, origin):
+    """These files of the reference as this project got them, None for one that it did not have then."""
+    files = {name: together.before(f"teams/{reference.name}/{name}", origin["d9r"]) for name in names}
+    with tempfile.TemporaryDirectory() as home:
+        for name, text in files.items():
+            if text is not None:
+                together.write(pathlib.Path(home) / name, text)
+        # a copy that was not made from a release has the number of the release before it
+        if digest(pathlib.Path(home)) != origin["digest"]:
+            raise together.NotKnown("the team of that version is not what this project got")
+    return files
+
+
+def bring_together(target, reference, origin):
+    """Bring what the reference has new into a copy that was changed here. Each file where both changed one place."""
+    try:
+        files = came_from(sorted(files_in(target) | files_in(reference)), reference, origin)
+        found = {name: together.bring(target / name, reference / name, base) for name, base in files.items()}
+    except together.NotKnown as why:
+        raise Refused(f"The team \"{target.name}\" was changed in this project, and its reference has changed too. The version both "
+                      f"came from, d9r {origin['d9r']}, is not on GitHub, or GitHub could not be asked, so nothing was changed: {why}\n"
+                      f"Compare it by hand with {reference.as_posix()}, and then: d9r team update {target.name} --carried-over") from None
+    for name, (text, _) in found.items():
+        together.write(target / name, text)
+    return {name: places for name, (_, places) in found.items() if places}
+
+
 def update(args):
     target = mine(args.name)
     origin = origin_of(target)
@@ -163,9 +210,17 @@ def update(args):
               + (" It was changed here." if digest(target) != origin["digest"] else ""))
         return
     if digest(target) != origin["digest"]:
-        raise Refused(f"The team \"{args.name}\" was changed in this project, and its reference has changed too. A copy "
-                      "over it would lose what was changed here: bringing the two together is a conversation: "
-                      "the d9r:team-design skill.")
+        meet = {} if args.carried_over else bring_together(target, reference, origin)
+        for name, places in meet.items():
+            together.say(name, places)
+        if meet:
+            print(f"All else that is new is in the team \"{args.name}\", and what was changed here is kept. It is not committed. "
+                  f"When each of these places is settled: d9r team update {args.name} --carried-over")
+            return
+        write_origin(target, reference)
+        print(f"The team \"{args.name}\" has what is new in the reference {reference.name} of d9r {plugin_version()}, and what was "
+              "changed here is kept. It is not committed. A team that is at work keeps the files it started with.")
+        return
     shutil.rmtree(target)
     shutil.copytree(reference, target, ignore=shutil.ignore_patterns("__pycache__"))
     write_origin(target, reference)
@@ -199,7 +254,9 @@ def main(argv=None):
     sub = commands.add_parser("add", help="copy a reference team into this project")
     sub.add_argument("reference")
     sub.add_argument("--as", dest="name", help="the team's name in this project, when not the reference's")
-    commands.add_parser("update", help="bring a team of this project up to its reference").add_argument("name")
+    sub = commands.add_parser("update", help="bring a team of this project up to its reference, and keep what was changed here")
+    sub.add_argument("name")
+    sub.add_argument("--carried-over", action="store_true", help="each place where both were changed was settled by hand")
     sub = commands.add_parser("remove", help="take a team out of this project")
     sub.add_argument("name")
     sub.add_argument("--yes", action="store_true", help="also when what is in it is nowhere else")

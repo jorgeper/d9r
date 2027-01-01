@@ -106,6 +106,15 @@ The repo is on GitHub and cloned on this machine.
 
 Setup that was half done can be run again: it does only what is missing.
 
+**After a new version of the Deliverator**, a project's page and its team can be behind it. The orchestrator says so when a
+session starts, and a team is not started there until it is put right:
+
+> Bring this project up to date.
+
+It brings up the page, then the team, keeps what was changed in the project, and asks you only where your change and the new
+version meet. It commits nothing, and an install never does it by itself. Everything else goes on working in the meantime. To
+have the team started as it is, for one run, say "start it anyway". Skill: `/d9r:setup`.
+
 ### 3. Every day
 
 Keep one session open in the repo, and ask it for everything:
@@ -459,7 +468,7 @@ flowchart LR
 |---|---|
 | To see the references, and this project's teams | `d9r team` |
 | A reference team in this project | `d9r team add software-factory` |
-| The copy brought up to its reference, when `d9r team` says that it is behind | `d9r team update software-factory` |
+| The copy brought up to its reference, when `d9r team` says that it is behind | "Bring this project up to date", the `d9r:setup` skill. `d9r team update software-factory` does it alone: it keeps what was changed here, and names the places where both changed, which are yours to settle |
 | A team that does not exist yet | the `d9r:team-design` skill, a conversation |
 | This project's team to be reusable | the same skill: it goes through the team with you and takes out what is the project's |
 | To know whether the team is at work | `d9r team status`. With `--json`, for another program: the teams, their agents and limits, and the run |
@@ -501,7 +510,7 @@ that type. What is true for one project only is left open, and filled in there.
 | `plain` | The empty page, for anything else | nothing |
 
 `/d9r:setup` asks which type a project is and fills in the rest with you. When a type changes later, or the protocol does, `d9r project`
-says that a project's page is behind, and "bring our page up to date" carries over what is new. A new type is taken from a
+says that a project's page is behind, and "bring this project up to date" carries over what is new. A new type is taken from a
 project that already works, never written before the first one.
 
 ## Commands, skills and agents
@@ -635,7 +644,7 @@ was down; `not known`.
 
 | Skill | What it does | Runs |
 |---|---|---|
-| `d9r:setup` | Sets a project up: its type and page, its team, its labels | with you |
+| `d9r:setup` | Sets a project up, or brings it up to date: its type and page, its team, its labels | with you |
 | `d9r:file` | Files an issue, with a priority, into the backlog | with you |
 | `d9r:go` | Says go on issues, and suggests for each whether its change gets a tester | one command |
 | `d9r:grade` | Writes an issue's "Done when" with you, and records your yes | with you |
