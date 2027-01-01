@@ -8,6 +8,7 @@ Three steps. What happened to an issue, from both records, is made into one list
 agents are laid over it, and each part of a turn belongs to the issue it was about. What is left between is a wait,
 and what the issue stood for at that moment says what for. What is not known is None or "not known", never 0.
 """
+import contextlib
 import json
 import os
 import pathlib
@@ -18,6 +19,11 @@ from datetime import datetime, timezone
 
 import board as rules
 import shell
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 FILE = "timings.json"
 UNKNOWN = "not known"
@@ -33,6 +39,8 @@ BLOCKED = "blocked"
 SAID = re.compile(r"(review passed|must fix|test passed|test failed)\b", re.I)
 MEANS = {"review passed": ("review", "passed"), "must fix": ("review", "failed"),
          "test passed": ("test", "passed"), "test failed": ("test", "failed")}
+# How a path begins in what gh or git says, and not an address as https://api.github.com/graphql
+PATH = re.compile(r"""['"]?(?:[^\s'"]*\\|\b[A-Za-z]:/(?!/)|(?<![\w/])[.~][\w.-]*/|file:/|(?<![\w./~])/(?!/))(?:.*(?=:\s)|.*)""")
 MENTION = re.compile(r"(?:pull/|issues/|#|\bissue-|\b(?:pr|issue) (?:view|edit|comment|diff|checks|review|checkout) )(\d+)")
 
 
@@ -52,8 +60,8 @@ def ending(fields, at, last):
 
 def read(folder, db, how):
     """What the engine wrote down, as far as it is about time. how: running, ended or dead, as running.state says."""
-    it = {"stretches": [], "turns": [], "calls": [], "steers": [], "gone": [], "settled": {}, "agents": {}}
-    rows = db.execute("select ts, agent, type, data from events order by id")
+    it = {"stretches": [], "turns": [], "calls": [], "steers": [], "gone": [], "settled": {}, "agents": {}, "events": 0}
+    rows = db.execute("select id, ts, agent, type, data from events order by id")
     last, still, opened = None, {}, {}
     skip = ("text", "usage", "permission", "environment_state")
 
@@ -64,7 +72,7 @@ def read(folder, db, how):
         still.clear()
         opened.clear()
 
-    for ts, agent, kind, data in rows:
+    for it["events"], ts, agent, kind, data in rows:
         fields = json.loads(data) if data and kind not in skip else {}
         going = it["stretches"] and "to" not in it["stretches"][-1]
         if kind in ("run_start", "run_resumed"):
@@ -515,6 +523,14 @@ def between(record, issues, worked, rounds):
 
 # The issues' time
 
+def had_tester(rounds, on_github):
+    """Whether a tester tried an issue, in this run or an earlier one: rounds are all it ever had. None when that is not known."""
+    tests = [entry for entry in rounds if entry["kind"] == "test"]
+    if any(role(entry["who"] or "") == "tester" for entry in tests):
+        return True
+    return None if not on_github or any(entry["result"] and not entry["who"] for entry in tests) else False
+
+
 def rounds_of(number, it, issues, worked):
     """Each time an issue was built, reviewed, tested and merged: who, when, how it went, and of which commit."""
     found, open_, build, passed = [], {}, None, None
@@ -768,7 +784,7 @@ def whole(folder, db, how, root):
     except Exception as error:  # noqa: BLE001 - whatever is wrong with GitHub, the engine's own record is kept
         missing.append({"what": "from GitHub: when an issue was queued, waited for the owner or was accepted, the commits, the "
                                 "lines changed, and what an agent's own commands do not show",
-                        "why": (str(error).strip().splitlines() or [type(error).__name__])[0][:200]})
+                        "why": PATH.sub("(a file)", (str(error).strip().splitlines() or [type(error).__name__])[0])[:200]})
     on_github = not missing
     issues = Issues(record, from_hub["issues"], from_hub["pullRequests"])
     for it in issues.all.values():
@@ -778,6 +794,7 @@ def whole(folder, db, how, root):
     issues.all = {number: it for number, it in sorted(issues.all.items()) if number in live}
     worked = work(record, issues)
     rounds = {number: rounds_of(number, it, issues, worked) for number, it in issues.all.items()}
+    tried = {number: had_tester(its, on_github) for number, its in rounds.items()}
     for number, its in rounds.items():      # what came before this run is that other run's
         rounds[number] = [entry for entry in its if entry["ended_at"] is None or entry["ended_at"] >= begin]
         for entry in rounds[number]:
@@ -805,7 +822,7 @@ def whole(folder, db, how, root):
             "passed_at": max(passed.values()) if all(passed.values()) else None,
             "accepted_at": first(happened, begin, end, "accepted"), "merged_at": merged,
             "commit": it.get("head") if merged else None, "merged_as": it.get("merged_as") if merged else None,
-            "had_tester": any(role(entry["who"] or "") == "tester" for entry in tests) if on_github or tests else None,
+            "had_tester": tried[number],
             "lines": dict(zip(("added", "removed"), it["lines"])) if it.get("lines") else None,
             "working_seconds": totals(its, "working"), "waiting_seconds": waited(its),
             "rounds": [{key: value for key, value in entry.items() if key != "issue"} for entry in rounds[number]], "spans": its})
@@ -845,7 +862,7 @@ def whole(folder, db, how, root):
     ran = [stretch["to"] - stretch["from"] for stretch in record["stretches"]]
     return dated(rules.document(
         "team timings", run=folder.name, repo=repo, team=team, state=record["stretches"][-1]["ended"], made_at=time.time(),
-        from_github=on_github, began_at=begin, ended_at=end, seconds=round(sum(ran)), down_seconds=round(end - begin - sum(ran)),
+        record_events=record["events"], from_github=on_github, began_at=begin, ended_at=end, seconds=round(sum(ran)), down_seconds=round(end - begin - sum(ran)),
         stretches=[{"from": one["from"], "to": one["to"], "ended": one["ended"]} for one in record["stretches"]],
         merged=merged,
         ended_on=last, suites=tests, issues=listed, agents=agents, missing=missing))
@@ -872,14 +889,38 @@ def dated(what):
     return [dated(one) for one in what] if isinstance(what, list) else what
 
 
+@contextlib.contextmanager
+def alone(path):
+    """No other program that asks for the same file goes on until this is done, or this program has ended."""
+    with open(path, "a+b") as file:
+        file.seek(0)
+        if os.name == "nt":
+            msvcrt.locking(file.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            fcntl.flock(file, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                file.seek(0)
+                msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def keep(folder, doc):
-    """Write the document into the run's folder. What was made with GitHub is not replaced by less, for a run that
-    has not moved since. Returns the document that is there now."""
-    path = folder / FILE
-    had = loaded(path)
-    if had.get("schema") == doc["schema"] and had.get("from_github") and not doc["from_github"] \
-            and (had.get("ended_at"), had.get("state")) == (doc["ended_at"], doc["state"]):
-        return had
+    """Write the document into the run's folder, and return the one that is there now. What was counted from more of the
+    run's record stays, as when a watcher and a stop count at once. So does what was made with GitHub, for a run that has
+    not moved since."""
+    with alone(folder / "timings.lock"):
+        had = loaded(folder / FILE)
+        if had.get("schema") == doc["schema"] and (
+                had.get("record_events", 0) > doc["record_events"]
+                or had.get("from_github") and not doc["from_github"]
+                and (had.get("ended_at"), had.get("state")) == (doc["ended_at"], doc["state"])):
+            return had
+        return written(folder / FILE, doc)
+
+
+def written(path, doc):
     new = path.with_name(f"{FILE}.{os.getpid()}")
     new.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for again in range(5):
@@ -947,6 +988,8 @@ def lines(doc):
         out.append("What stands out: " + "; ".join(odd) + ".")
     if doc["missing"]:
         out.append("Not found: " + "; ".join(f"{one['what']} ({one['why']})" for one in doc["missing"]) + ".")
+    if not doc["from_github"]:
+        out.append(f"What GitHub did not say is filled in by asking again once it answers: d9r team timings {doc['run']}")
     return out
 
 
