@@ -11,6 +11,7 @@ import pathlib
 import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -276,8 +277,16 @@ class Timings(unittest.TestCase):
         self.assertEqual((one["started_before"], one["started_at"], one["merged_at"], one["working_seconds"]), (False, at(3), None, 18 * 60))
         self.assertEqual((two["started_before"], two["started_at"], two["merged_at"], two["working_seconds"]), (True, None, at(109), 8 * 60))
         self.assertEqual([entry["kind"] for entry in two["rounds"]], ["merge"])
+        self.assertIs(two["had_tester"], True)      # in the first
         self.assertEqual(second["ended_on"]["seconds"], 9 * 60)
         self.assertIn("The end waited for #7, begun before this run, 9 min from the start of this run to its merge", timings.lines(second)[2])
+
+    def test_a_test_of_an_earlier_run_by_nobody_knows_whom_is_not_said_to_be_no_tester(self):
+        record, hub = Record(begin=32).add(36, None, "run_done", outcome="quiescent"), GitHub()
+        hub.pull["events"] = [event for event in hub.pull["events"] if "**tester-1" not in event.get("body", "")]
+        with mock.patch.object(board, "gh", hub):
+            issue, = self.count(record)["issues"]
+        self.assertEqual(([entry["kind"] for entry in issue["rounds"]], issue["had_tester"]), (["merge"], None))
 
     def test_a_wait_for_the_owner_and_one_that_is_not_known(self):
         record = Record()
@@ -332,6 +341,45 @@ class Timings(unittest.TestCase):
         self.assertEqual((more["from_github"], more["issues"][0]["commit"]), (True, B))
         with mock.patch.object(board, "gh", GitHub(away=True)):
             self.assertEqual(json.loads(self.d9r("timings", "--json")[0]), more)
+
+    def test_what_went_wrong_with_github_is_kept_without_a_path_and_says_how_to_mend_it(self):
+        for at_, (said, kept) in enumerate((
+                ("open /home/jane/.config/gh/hosts.yml: permission denied", "open (a file): permission denied"),
+                ("open C:\\Users\\Jane Doe\\AppData\\GitHub CLI\\hosts.yml: Access is denied.", "open (a file): Access is denied."),
+                ("fatal: not a git repository: 'C:/Users/jane/shop/.git'", "fatal: not a git repository: (a file)"),
+                ("rename ~/a b/x.yml: /home/o'hara/y.yml: no space left", "rename (a file): no space left"),
+                ("no such file: file:///home/jane/x, ../jane/y and \\\\server\\jane", "no such file: (a file)"),
+                ('Post "https://api.github.com/graphql": dial tcp: lookup api.github.com: no such host',) * 2,
+                ("Could not resolve to a Repository with the name 'acme/shop'.",) * 2)):
+            with self.subTest(said), mock.patch.object(board, "gh", side_effect=RuntimeError(said + "\nmore at /home/jane")):
+                doc = self.count(story().add(36, None, "run_done", outcome="quiescent"), f"run-{at_}")
+                self.assertEqual(doc["missing"][0]["why"], kept)
+                self.assertIn(f"filled in by asking again once it answers: d9r team timings run-{at_}", timings.lines(doc)[-1])
+        self.assertNotIn("asking again", self.d9r("timings", "run-0")[0])
+
+    def test_a_count_from_an_older_record_never_replaces_one_from_a_newer(self):
+        """A watcher that sees the run as dead counts it, and is done only after the stop that ended it."""
+        folder = self.run_of(story().until(32))
+        with contextlib.closing(running.events(folder)) as db:
+            watchers = timings.whole(folder, db, "dead", self.root)
+        (folder / "events.db").unlink()
+        stopped = self.count(story().until(32).add(31, None, "run_done", outcome="stopped", stopped=True, ended="stopped", note="closed by d9r"))
+        self.assertEqual((watchers["state"], stopped["state"]), ("died", "stopped"))
+        self.assertEqual(timings.keep(folder, watchers), stopped)
+        self.assertEqual(json.loads((folder / "timings.json").read_text(encoding="utf-8")), stopped)
+        del stopped["record_events"]      # one that was kept before there was such a number
+        (folder / "timings.json").write_text(json.dumps(stopped), encoding="utf-8")
+        self.assertEqual(timings.keep(folder, watchers), watchers)
+
+    def test_two_that_keep_at_once_do_it_one_after_the_other(self):
+        folder = self.run_of(Record())
+        other = threading.Thread(target=timings.keep, args=(folder, {"schema": 1, "record_events": 1, "from_github": True}))
+        with timings.alone(folder / "timings.lock"):
+            other.start()
+            other.join(0.3)
+            self.assertFalse((folder / "timings.json").exists())
+        other.join(30)
+        self.assertTrue((folder / "timings.json").exists())
 
     def test_a_comment_that_was_edited_does_not_change_what_the_label_said(self):
         with mock.patch.object(board, "gh", GitHub(edited=at(200))):

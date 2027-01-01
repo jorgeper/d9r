@@ -612,7 +612,7 @@ GitHub did not answer. It holds no text of a message.
 
 | Field | What it holds |
 |---|---|
-| `run`, `repo`, `made_at`, `from_github` | which run, and when this was counted. `from_github`: whether GitHub answered |
+| `run`, `repo`, `made_at`, `from_github`, `record_events` | which run, and when this was counted. `from_github`: whether GitHub answered. `record_events`: the last event of the engine's record that was counted. What was counted from fewer never replaces it |
 | `team` | its `name`, the `reference` it was copied from, and `d9r`, the version of that |
 | `state` | `finished`, `stopped`, `died`, `running`, or the engine's own word, as `out of budget` |
 | `began_at`, `ended_at`, `seconds`, `down_seconds`, `stretches` | a run that was brought back has several stretches, each with `from`, `to` and how it `ended`. `seconds` is without the time in between, `down_seconds`. A run that died ended at its last sign of life |
@@ -623,8 +623,8 @@ GitHub did not answer. It holds no text of a message.
 
 An issue has `number`, `title`, `pull`, `developer`, and `started_before`: it was begun in an earlier run. An issue of
 two runs has in each the times of that run. Then its moments, `queued_at`, `started_at`, `ready_for_review_at`,
-`passed_at`, `accepted_at` and `merged_at`; `commit`, the one that was merged, and `merged_as`; `had_tester`;
-`lines`, `added` and `removed`; and its time, as below.
+`passed_at`, `accepted_at` and `merged_at`; `commit`, the one that was merged, and `merged_as`; `had_tester`,
+in this run or an earlier one; `lines`, `added` and `removed`; and its time, as below.
 
 **Its `rounds`** are each time it was built, reviewed, tested or merged, in order, also where two went on at once:
 

@@ -9,6 +9,9 @@
   `d9r` in a variable, as happens all the time on Windows. They no longer count one that only stands in a text. For an issue
   that was merged and whose full test could not be recognised, they and the retrospective say that it is not known, and no
   longer look as if it was not run. `d9r team timings <run>` counts an earlier run again.
+- The timings of a run no longer say that an issue had no tester when it was tested in an earlier run. When GitHub did not
+  answer, they say how to fill in what is missing, and a path in what went wrong is not kept. A run that you stop while
+  something else watches it is no longer written down as one that died.
 
 ## 0.8.0 - 2027-01-01
 
