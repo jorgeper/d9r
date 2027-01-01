@@ -228,13 +228,13 @@ Commands: `d9r team stop`, `d9r team tell "<text>"`. A team with nothing queued 
 
 ### Look back at a run
 
-> What should we do differently next time? &nbsp;?&nbsp; Look back at the last three runs.
+> What should we do differently next time? &nbsp;·&nbsp; Look back at the last three runs.
 
 A helper reads the numbers of a run that is over, and comes back with four recommendations at most, or none: what was
 inefficient, what to change, about how much that saves, what would be lost, and how sure it is. It takes ten minutes and
 400,000 tokens at most, and never starts by itself. A run that was stopped or that died can be looked back at too.
 
-> Yes to 1. &nbsp;?&nbsp; No to 2, the tests are worth it.
+> Yes to 1. &nbsp;·&nbsp; No to 2, the tests are worth it.
 
 Nothing is changed or filed before you say so, for each one. Your word is kept with it: what you said no to does not come
 again without something new, and the next one says whether what was changed has helped. Skill: `/d9r:retro`, or
