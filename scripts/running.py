@@ -345,11 +345,13 @@ def where_it_went(root, folder):
 
 
 def uncounted(folder):
-    """Has this run ended, or moved, since its timings were kept?"""
+    """Has this run, which goes on no more, ended or moved since its timings were kept?"""
     try:
-        return (folder / timings.FILE).stat().st_mtime < (folder / "events.db").stat().st_mtime
+        kept = (folder / timings.FILE).stat().st_mtime
+        moved = [file.stat() for file in folder.glob("events.db*") if file.name in ("events.db", "events.db-wal")]
     except OSError:
         return True
+    return any(file.st_size and file.st_mtime > kept for file in moved) or timings.loaded(folder / timings.FILE).get("state") == "running"
 
 
 def show_timings(args):

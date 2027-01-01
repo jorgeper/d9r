@@ -562,7 +562,7 @@ GitHub did not answer. It holds no text of a message.
 | `state` | `finished`, `stopped`, `died`, `running`, or the engine's own word, as `out of budget` |
 | `began_at`, `ended_at`, `seconds`, `down_seconds`, `stretches` | a run that was brought back has several stretches, each with `from`, `to` and how it `ended`. `seconds` is without the time in between, `down_seconds`. A run that died ended at its last sign of life |
 | `merged` | the numbers of the issues it merged, in that order |
-| `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
+| `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, or since this run began when it was `started_before`, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
 | `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times` and `seconds`; the totals `times` and `seconds`; and `seconds_not_known_for`: how many of the runs went on in the background |
 | `issues`, `agents`, `missing` | below. Each of `missing` has `what` and `why` |
 
@@ -578,7 +578,7 @@ two runs has in each the times of that run. Then its moments, `queued_at`, `star
 | `kind`, `who` | `build`, `review`, `test` or `merge`, and the agent |
 | `asked_at`, `began_at`, `ended_at` | asked for, begun, and done. `began_before`: it was begun in an earlier run |
 | `result` | `built`, `passed`, `failed` or `merged`; `null` when the run ended first |
-| `commit`, `commit_from` | what it was done on, and how that is known: `comment`, the agent named it; `time`, the newest one then; `merge` |
+| `commit`, `commit_from` | what it was done on, and how that is known: `comment`, the agent named it; `time`, the newest one, and no other came while it went on; `merge`. `null` when that cannot be told |
 | `of_merged`, `commits_after` | whether that is the commit that was merged, and how many came after it, without merges |
 
 An agent has `name`, `program`, `model`, `effort`, `tokens`, `turns` and its time.

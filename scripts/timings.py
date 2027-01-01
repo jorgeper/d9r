@@ -570,10 +570,12 @@ def rounds_of(number, it, issues, worked):
                     its.pop(0)      # the rest of the turn that gave the result before this one
                 entry["began_at"] = its[0] if its else None
         if entry["commit"] is None:
-            by = entry["ended_at"] if entry["kind"] == "build" else entry["began_at"] or entry["asked_at"] or entry["ended_at"]
-            had = [commit["sha"] for commit in it["commits"] if by and commit["at"] <= by]
-            if had and entry["result"]:
-                entry["commit"], entry["commit_from"] = had[-1], "time"
+            # known by the time alone only when no commit came while it went on, or while it may have
+            since = entry["ended_at"] if entry["kind"] == "build" else entry["began_at"] or entry["asked_at"]
+            newest = [next((commit["sha"] for commit in reversed(it["commits"]) if commit["at"] <= at), None)
+                      for at in (since, entry["ended_at"]) if at]
+            if entry["result"] and len(newest) == 2 and newest[0] == newest[1] is not None:
+                entry["commit"], entry["commit_from"] = newest[0], "time"
         shas = [commit["sha"] for commit in it["commits"]]
         merged = any(what["what"] == "merged" for what in it["happenings"])
         entry["of_merged"] = entry["commit"] == it["head"] if merged and it.get("head") and entry["commit"] else None
@@ -901,7 +903,8 @@ def lines(doc):
     last = doc["ended_on"]
     if last:
         it = next(it for it in doc["issues"] if it["number"] == last["issue"])
-        out.append(f"The end waited for #{last['issue']}, {long(last['seconds'])} " + ("from its start to its merge" if last["merged"] else "and it is not merged")
+        out.append(f"The end waited for #{last['issue']}, " + ("begun before this run, " if it["started_before"] else "") + f"{long(last['seconds'])} "
+                   + ("from the start of this run" if it["started_before"] else "from its start") + (" to its merge" if last["merged"] else ", and it is not merged")
                    + (f", {long(last['seconds_after_the_one_before'])} after the merge before it" if last["seconds_after_the_one_before"] else "")
                    + f". It was worked on for {long(it['working_seconds'])}" + (f", and waited {parts(it['waiting_seconds'])}" if any(it["waiting_seconds"].values()) else "") + ".")
     going = [it for it in doc["issues"] if not it["merged_at"] and it["working_seconds"]] if doc["state"] == "running" else []
