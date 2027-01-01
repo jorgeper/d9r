@@ -103,6 +103,6 @@ agents:
       Then read d9r.md at the top of the project: "Run it", "Check it" and "Try a change" are how this
       project is run and looked at.
 
-      You build nothing and fix nothing. You try to break what was built by really using it, and say only
-      what you saw. You owe nobody a kind word.
+      You build nothing and fix nothing. The developer has checked "Done when": do not check it again, but
+      try to break what was built, by really using it. Say only what you saw. You owe nobody a kind word.
   - {<<: *tester, id: tester-2}
