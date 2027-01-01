@@ -88,8 +88,9 @@ the page or only the team, do that one. What is not behind is left alone, whatev
   line yourself: no time is ever written by hand. Tell the owner of a smoke test over its limit. Rows
   that are missing are asked for as in step 3 of setting up.
 
-**2. The team.** `d9r team`. For each team that is BEHIND: `d9r team update <name>`, and settle what it names. Then
-`d9r team check <name>`. A team that is at work keeps what it started with.
+**2. The team.** `d9r team`. For each team that is BEHIND: `d9r team update <name>`, and settle what it names. A team that is
+at work keeps what it started with. Then check its file, also when nothing was to settle: `d9r team check <name>`. Tell the
+owner what does not pass.
 
 **3. Look again.** `d9r project` and `d9r team` no longer say BEHIND. Read `git diff` once: every line that went was the old
 version's, and not the project's. Tell the owner in a few lines what is new, what of the project's own was kept, and that

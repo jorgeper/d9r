@@ -714,7 +714,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     as_json = getattr(args, "json", False)
     try:
-        {"start": start, "check": check_file, "stop": stop, "tell": tell, "watch": watch, "revive": revive, "timings": show_timings}.get(args.command, show)(args)
+        {"start": start, "check": check_file, "stop": stop, "tell": tell, "watch": watch, "revive": revive,
+         "timings": show_timings}.get(args.command, show)(args)
     except Refused as refusal:
         rules.emit(rules.document(rules.Parser.command, "refused", message=str(refusal))) if as_json else print(f"Refused: {refusal}")
         sys.exit(2)
