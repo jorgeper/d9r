@@ -9,18 +9,20 @@ argument-hint: <issue numbers> [no tester for ..., or use your judgement]
 The issues: $ARGUMENTS. When they are named in words, find their numbers first (`d9r board`), and say
 which ones you took them to be.
 
-**Suggest for each issue whether its change gets a tester.** Be quick: read its title, text and labels
+**What the owner said about a tester, for one issue or for all, goes into the go as their word**: `--owner-said-no-tester`
+or `--owner-said-tester`, with the numbers of the issues it was said of. Only what they said themselves, never your own view.
+
+**For every other issue, suggest whether its change gets a tester.** Be quick: read its title, text and labels
 (`gh issue view <number> --json title,body,labels`), no code, and start no agent. What is big and what is risky
 is in the handbook of the project's team, `team/<name>/HANDBOOK.md`, "Which changes get a tester". A change that
 sounds big or risky gets one, and so does one you cannot tell. When there is no such part, suggest nothing.
 
-What the owner said about a tester, for one issue or for all, comes first, with the `d9r:tester` skill: the go
-keeps it. Then, in one call:
+All of it in one call. Here the owner said "no tester for 12", and nothing of the other two:
 
-    d9r go 7 9 --tester "7: it changes how people sign in" --no-tester "9: only the text of one page"
+    d9r go 7 9 12 --owner-said-no-tester 12 --suggest-tester "7: it changes how people sign in" --suggest-no-tester "9: only the text of one page"
 
-Say what it said, with each issue by its title and number, "tester" or "no tester", and the reason in a few words. It is a
-suggestion: say that a few words change it ("no tester for 7"), and **ask nothing and wait for nothing**. When the
+Say what it said, with each issue by its title and number, "tester" or "no tester", and the reason in a few words. Of a
+suggestion, say that a few words change it ("no tester for 7"), and **ask nothing and wait for nothing**. When the
 owner left it to you ("use your judgement"), the whole answer is one line.
 
 What a model also adds: for a `P0`, that it now waits for its grades, which is the `d9r:grade` skill; and that

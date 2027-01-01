@@ -6,7 +6,8 @@ name: it runs one of these commands, in the repo the issue belongs to. Needs the
 
     d9r setup                                   make the labels in this repo
     d9r file "<title>" --priority P1 --body-file <file>
-    d9r go 7 9 --no-tester "9: only a text"     the owner said go. What was suggested about a tester, and why
+    d9r go 7 9 --suggest-no-tester "9: a text"  the owner said go. What an agent suggests about a tester, and why
+    d9r go 7 9 --owner-said-no-tester 9         the same, and what the owner said about one
     d9r start 7                                 an agent begins to build it
     d9r grades 7 --body-file <file> --approved  write "Done when" into the issue
     d9r ready 7 --as dev-1 --body-file <file>   built and checked
@@ -339,31 +340,45 @@ def file(args):
 def suggested(args):
     """What was suggested with a go: {the issue's number: (whether it gets a tester, why)}."""
     found = {}
-    for needed, given in ((True, args.tester), (False, args.no_tester)):
+    for needed, given in ((True, args.suggest_tester), (False, args.suggest_no_tester)):
         for text in given:
             number, _, why = text.partition(":")
             number, why = number.strip().lstrip("#"), why.strip().rstrip(".")
             if not number.isdecimal() or not why:
-                raise Refused(f"\"{text}\" does not say which issue, and why: --no-tester \"9: only a text changes\"")
+                raise Refused(f"\"{text}\" does not say which issue, and why: --suggest-no-tester \"9: only a text changes\"")
             if int(number) not in args.numbers or int(number) in found:
                 raise Refused(f"#{number} is " + ("given twice." if int(number) in found else "not one of the issues of this go."))
             found[int(number)] = needed, why
     return found
 
 
+def owner_said(args):
+    """What the owner said of a tester with a go: {the issue's number: whether it gets one}."""
+    found = {}
+    for needed, numbers in ((True, args.owner_said_tester), (False, args.owner_said_no_tester)):
+        for number in numbers:
+            if number not in args.numbers or found.get(number, needed) != needed:
+                raise Refused(f"#{number} is " + ("given both ways." if number in found else "not one of the issues of this go."))
+            found[number] = needed
+    return found
+
+
 def go(args):
-    asked = suggested(args)
+    asked, word = suggested(args), owner_said(args)
     for number in args.numbers:
         it = open_issue(number)
         if not priority(it["labels"]):
             raise Refused(f"#{number} has no priority. Ask the owner for one: P0, P1 or P2.")
         ungraded = gates(it["labels"])["grades"] and GRADES_APPROVED not in it["labels"]
         was = testing(it["labels"])
-        if was and (was["owner_chose"] or number not in asked):      # the owner's word stands, also against a suggestion
+        if number in word:
+            needed, why = word[number], "the owner's word"
+        elif was and (was["owner_chose"] or number not in asked):      # the owner's word stands, also against a suggestion
             needed, why = was["needed"], "the owner's word" if was["owner_chose"] else "suggested before"
         else:
             needed, why = asked.get(number, (True, "nobody has judged how big or risky it is"))
-        relabel(number, add=[QUEUED, TESTER if needed else NO_TESTER] + ([NEEDS_OWNER] if ungraded else []),
+        relabel(number, add=[QUEUED, TESTER if needed else NO_TESTER] + ([OWNER_CHOSE] if number in word else [])
+                + ([NEEDS_OWNER] if ungraded else []),
                 remove=[NO_TESTER if needed else TESTER], have=it["labels"])
         if ungraded and NEEDS_OWNER not in it["labels"]:      # so that it is on the list of what waits on the owner
             comment(number, f"**d9r:** {opening('grades')} this is a P0, and it is not built before the owner has said yes to its Done when.")
@@ -636,9 +651,13 @@ def main():
     sub.add_argument("--priority", choices=PRIORITIES, required=True)
     sub = command("go", go)
     sub.add_argument("numbers", type=int, nargs="+")
-    sub.add_argument("--tester", action="append", default=[], metavar='"7: WHY"', help="suggested: this one gets a tester. "
-                     "So does one that nothing is said of. What the owner chose stands")
-    sub.add_argument("--no-tester", action="append", default=[], metavar='"9: WHY"', help="suggested: this one gets none")
+    sub.add_argument("--owner-said-tester", type=int, nargs="+", action="extend", default=[], metavar="NUMBER",
+                     help="the owner's word: these get a tester")
+    sub.add_argument("--owner-said-no-tester", type=int, nargs="+", action="extend", default=[], metavar="NUMBER",
+                     help="the owner's word: these get none")
+    sub.add_argument("--suggest-tester", action="append", default=[], metavar='"7: WHY"', help="an agent's suggestion: this one "
+                     "gets a tester. So does one that nothing is said of. What the owner chose stands")
+    sub.add_argument("--suggest-no-tester", action="append", default=[], metavar='"9: WHY"', help="an agent's suggestion: this one gets none")
     command("start", start, number=True)
     command("grades", grades, number=True, text=True).add_argument("--approved", action="store_true")
     command("ready", ready, number=True, text=True, name_needed=True)
