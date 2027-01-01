@@ -374,13 +374,24 @@ class Timings(unittest.TestCase):
             'cmd /c "python -m unittest discover tests && python tests\\smoke.py"': (0, 1),
             f"bash -lc '{both}'": (0, 1),
             "@'\nit's \"odd\n'@ | Set-Content x.txt\ncmd /c \"d9r check full\"": (0, 1),      # after a text with a quote that is never closed
+            # the output of one test, kept in a variable and looked at
+            'out="$(python scripts/d9r.py check full 2>&1)"; echo "$out" | tail -5; echo "$out"': (0, 1),
+            'd=/opt/d9r.py; out="$(python "$d" check full 2>&1)"; echo "$out"': (0, 1),
+            'out="$(python "$d" check full 2>&1)"; echo "$out"': (0, 1),
+            '$out = "$(python "$d" check full 2>&1)"; cmd /c "echo $out"; bash -c "$out"': (0, 1),
+            'bash -lc "out=\\$(d9r check full)"': (0, 1),
+            '$p = "$(Split-Path `"$p`")"; echo "$p"; d9r check full': (0, 1),      # it names itself
+            "$p = 'cmd /c \"$p\"'; cmd /c \"$p\"; d9r check full": (0, 1),
+            'echo "it is \\$(d9r check full)"; echo "and `$(d9r check full)"': (0, 1),      # only one of the two is escaped, in either shell
+            'echo "a $(never closed"; d9r check full': (0, 1),
             f"@'\n{both}\n'@ | Set-Content x.txt": (0, 0),
             f"cat > x.txt <<'EOF'\n{both}\nEOF": (0, 0),
             f'git commit -m "Say how:\n{both}\nd9r check full"': (0, 0),
             'rg "cmd /c \'d9r check full\'" .; Select-String -Pattern "x; d9r check smoke" README.md': (0, 0),
             f"# {both}\necho 'd9r check full'": (0, 0),
             "$d check-full; python $d check unit": (0, 0),
-            'echo "' + "\\" * 5000: (0, 0),      # and it comes to an end
+            'echo "' + "\\" * 5000: (0, 0),      # and these come to an end
+            '"$(' * 2000: (0, 0),
         }
         for at, (line, tests) in enumerate(lines.items()):
             with self.subTest(line[:80]):

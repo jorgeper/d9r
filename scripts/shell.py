@@ -26,6 +26,8 @@ def pieces(escape, twice):
 BASH, PWSH = pieces(r"\\", ""), pieces("`", '|""')      # a path in PowerShell may end with \ before the quote
 SET = re.compile(r"\$(?:\w+:)?\w+\s*=")
 VARIABLE = re.compile(r"\$(?:\w+:)?(\w+)|\$\{(?:\w+:)?(\w+)\}")
+SIGNS = re.compile(r"[\"'$()\\`]")
+GAVE = "${_}"      # stands for what a command in $(...) gave, which is not known
 SHELLS = ("bash", "sh", "zsh", "powershell", "pwsh", "cmd", "comspec")
 GIVEN = re.compile(r"/c|-\w?c|-command", re.I)      # what comes after it is for that shell to run
 BEFORE = ("time", "env", "exec", "nohup", "if", "then", "else", "do", "while", "until", "!", "export")
@@ -37,19 +39,69 @@ def name(word):
     return re.sub(r"^(?:python[\d.]*|py)$", "python", last)
 
 
+def quoted(line, at, escape):
+    """The text in the double quotes that open here, as [(whether it is a command in $(...), text)], and where it ends.
+    Such a command has quotes of its own. None when something in it is never closed."""
+    parts, inside, begin, at = [], ['"'], at + 1, at + 1
+    while True:
+        sign = SIGNS.search(line, at)
+        if not sign:
+            return None
+        at, sign = sign.end(), sign.group()
+        if sign in "\\`":
+            at += sign == escape
+        elif inside[-1] == '"':
+            if sign == '"' and escape == "`" and line[at:at + 1] == '"':
+                at += 1
+            elif sign == '"':
+                inside.pop()
+                if not inside:
+                    return [*parts, (False, line[begin:at - 1])], at
+            elif sign == "$" and line[at:at + 1] == "(":
+                if len(inside) == 1:
+                    parts.append((False, line[begin:at - 1]))
+                    begin = at + 1
+                inside.append(")")
+                at += 1
+        elif sign == "'":
+            at = line.find("'", at) + 1
+            if not at:
+                return None
+        elif sign in "\"(":
+            inside.append('"' if sign == '"' else ")")
+        elif sign == ")":
+            inside.pop()
+            if len(inside) == 1:
+                parts.append((True, line[begin:at - 1]))
+                begin = at
+
+
 def runs(line, known=None):
     """Every command that a line runs: [[word]]."""
     known = {} if known is None else known
     piece_of, escape = (PWSH, "`") if POWERSHELL.search(line) else (BASH, "\\")
     line = TEXTS.sub(lambda text: "''" if text.group(1) else text.group(4), line) + "\n"
-    found, words, word, skip, at = [], [], None, False, 0
+    found, words, word, skip, at, tries = [], [], None, False, 0, 10      # each try may read to the end of the line
 
     def filled(text):
         return VARIABLE.sub(lambda its: known.get((its.group(1) or its.group(2)).lower(), its.group()), text)
 
+    def plain(text):
+        """What stands in double quotes: a sign after the escape is itself."""
+        its = re.split(re.escape(escape) + r'(["$])', text if escape == "\\" else text.replace('""', '`"'))
+        return "".join(one if odd % 2 else filled(one) for odd, one in enumerate(its))
+
     while at < len(line):
         if word is None and line[at] == "#":      # a comment, to the end of its line
             at = line.index("\n", at)
+        both = quoted(line, at, escape) if line[at] == '"' and tries else None
+        if both:
+            for is_command, text in both[0]:
+                found += runs(text, known) if is_command else []
+                word = (word or "") + (GAVE if is_command else plain(text))
+            at = both[1]
+            continue
+        tries -= line[at] == '"' and tries > 0
         piece = piece_of.match(line, at)
         at, kind, text = piece.end(), piece.lastgroup, piece.group(piece.lastgroup)
         if kind in ("gap", "end", "to"):
@@ -65,9 +117,7 @@ def runs(line, known=None):
         if kind == "as_is":
             text = text.replace("''", "'")
         elif kind == "filled":
-            text = filled(text.replace(escape + '"', '"').replace('""', '"'))
-            inside = re.search(r"\$\((.*)\)", text, re.S)
-            found += runs(inside.group(1), known) if inside else []
+            text = plain(text)
         elif len(text) == 2 and text[0] == escape:
             text = text[1]
         elif words or word or not SET.match(line, piece.start()):      # the variable that is set is not the one it was
@@ -103,5 +153,5 @@ def told(words, known):
     given = next((at for at, word in enumerate(words) if at and GIVEN.fullmatch(word)), None)
     if name(words[0]) in SHELLS and given and words[given + 1:]:
         inner = words[given + 1:]
-        return runs(inner[0], known) if len(inner) == 1 or re.search(r"\s", inner[0]) else told(inner, known)
+        return runs(inner[0]) if len(inner) == 1 or re.search(r"\s", inner[0]) else told(inner, known)
     return [words]
