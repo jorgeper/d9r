@@ -21,9 +21,9 @@ one, and with `--write` it writes the time here.
 
 | Level | Command | It takes |
 |---|---|---|
-| **Unit tests** | `python -m unittest discover tests` | 18 seconds, measured 2027-01-01 |
+| **Unit tests** | `python -m unittest discover tests` | 63 seconds, measured 2027-01-01 |
 | **Smoke test**: does it still load | `python tests/smoke.py` | 1 second, measured 2027-01-01 |
-| **Full test**: everything | `python -m unittest discover tests`, then `python tests/smoke.py` | 20 seconds, measured 2027-01-01 |
+| **Full test**: everything | `python -m unittest discover tests`, then `python tests/smoke.py` | 62 seconds, measured 2027-01-01 |
 
 Every change brings its own unit tests, and a fix brings a test that fails without it. No test calls GitHub, asks a model,
 or reads or changes what is installed on this machine. What a page tells an agent cannot be tested this way: it is tried,
@@ -31,6 +31,14 @@ as below, and the pull request says what was tried and what the agent did. Nobod
 change pass.
 
 ## Try a change
+| To try a change | Here |
+|---|---|
+| **Start a test copy** | none yet: nothing makes a made-up project to try a change in. A changed page or skill is tried as below |
+| **Clean up after it** | none yet. A session started as below leaves nothing installed |
+| **Kept apart from** | What is installed: `--plugin-dir` loads the folder with the change for that one session. **Not kept apart:** GitHub, since `gh` is signed in as the owner, so a command that writes gets `--dry-run` or a stand-in for `gh`; and the folder of the swarm engine's runs |
+| **Stand-ins** | none yet that can be shared: the tests in `tests/` each bring their own, for `gh` and for the engine |
+| **Page driver** | not needed: this project has no page in a browser |
+
 In one session, without installing anything, in a repo where nothing can go wrong:
 
 ```sh

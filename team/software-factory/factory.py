@@ -10,6 +10,7 @@ The agents get these tools:
   start         a developer's: take a queued issue
   grades        a tester's: write an issue's "Done when"
   ask           anyone's: an issue waits on the owner
+  tester        a developer's or a reviewer's: does this pull request get a tester
   merge         a developer's: the only way into main
   close_shift   the lead's: the queue is empty, the shift is over
 
@@ -69,6 +70,8 @@ def options(parser):
 
 
 a = args(options)
+# From how many changed lines a change is big: the handbook says it, and nowhere else. Not found, every change is big.
+BIG = int((re.search(r"from (\d+) changed lines", (HERE / "HANDBOOK.md").read_text(encoding="utf-8")) or [0, 0])[1])
 NOTES = a.dir / "factory.json"   # which merges came through the gate, and which others the lead was told about
 
 
@@ -113,9 +116,16 @@ TOOLS = [
      "options, and what you do without an answer and from when. The issue then waits on the owner; take other work.",
      "inputSchema": {"type": "object", "properties": {"issue": {"type": "integer"}, "question": {"type": "string"}},
                      "required": ["issue", "question"]}},
+    {"name": "tester", "description": "Only a developer or a reviewer: does this pull request get a tester? By the "
+     "issue's label, the size of the change, and what you say is risky. When none was suggested and the change turned out "
+     "big or risky, it gets one, and the issue and the lead are told. The owner's word is never changed.",
+     "inputSchema": {"type": "object", "properties": {
+         "pull": {"type": "integer", "description": "the pull request's number"},
+         "risk": {"type": "string", "description": "what makes it risky, by the handbook's list. Left out when nothing does"}},
+                     "required": ["pull"]}},
     {"name": "merge", "description": "Only the developer whose pull request it is: merge it into main. It must carry "
-     "your label, `review-passed` and `test-passed`, wait for no other review or test, name its issue with Refs, and not "
-     "conflict with main. `see` says what changed for a person who uses the project, how to see it in one minute and, on "
+     "your label and `review-passed`, and `test-passed` when it gets a tester, wait for no other review or test, name its "
+     "issue with Refs, and not conflict with main. `see` says what changed for a person who uses the project, how to see it in one minute and, on "
      "a P0 or with ask-before-merge, what was not tried. When the issue waits for the owner's yes, nothing is merged: the "
      "owner is asked, and you call merge again once it is accepted. This is the only way into main.",
      "inputSchema": {"type": "object", "properties": {"pull": {"type": "integer", "description": "the pull request's number"},
@@ -315,21 +325,84 @@ def ask(caller, number, question):
     return step("ask", number, "--as", caller, text=question)
 
 
+def the_pull(number):
+    """A pull request, and the issues it is for."""
+    pull = gh("pr", "view", str(number), "--json",
+              "number,title,state,labels,baseRefName,headRefName,mergeable,body,additions,deletions")
+    return pull, sorted({int(n) for n in re.findall(r"Refs #(\d+)", pull["body"] or "")})
+
+
+def gets_tester(caller, pull, issues, risk=""):
+    """Whether a pull request gets a tester, and why. What was suggested gives way to the size and the risk, and that is
+    written down. The owner's word does not: then the size or the risk is for the report."""
+    lines, number = pull["additions"] + pull["deletions"], pull["number"]
+    found = {"big": f"it changes {lines} lines, and {BIG} is big"} if lines >= BIG else {}
+    if risk.strip():
+        found["risky"] = f"it is risky: {risk.strip().rstrip('.')}"
+    needed, whys, because = False, [], " and ".join(found.values())
+    for issue in issues:
+        choice = rules.testing(names(gh("issue", "view", str(issue), "--json", "labels")))
+        if not choice or choice["needed"]:
+            needed = True
+            whys.append("nobody said that it needs none" if not choice else
+                        "the owner wants one" if choice["owner_chose"] else "one was suggested")
+        elif not found:
+            whys.append(f"{'the owner wants none' if choice['owner_chose'] else 'none was suggested'}, and it changes {lines} lines")
+        elif choice["owner_chose"]:
+            whys.append("the owner wants none, though " + because)
+            data = notes()
+            told = data.setdefault("for_report", {}).setdefault(str(number), [])
+            if set(found) - set(told):      # once for the size and once for the risk, however often it is asked
+                text = f"merged without a tester, by the owner's word, though {because}"
+                said, failed = step("note", issue, "--as", caller, text=f"pull request #{number} is to be {text}.")
+                if failed:
+                    raise RuntimeError(said)
+                told += set(found) - set(told)
+                keep(data)
+                tell_lead(f"For your report: #{issue}, pull request #{number}, is to be {text}. Change nothing about it.")
+        else:
+            needed = True
+            whys.append("none was suggested, but " + because)
+            said, failed = step("tester", issue, "--suggested", "--as", caller,
+                                text=f"pull request #{number} gets one after all: {because}.")
+            if failed:
+                raise RuntimeError(said)
+            tell_lead(f"For your report, so that the owner hears it: #{issue}, pull request #{number}, gets a tester though "
+                      f"none was suggested: {because}. {caller} sees to it.")
+    return needed, "; ".join(whys)
+
+
+def tell_lead(text):
+    if a.lead in a.agents:
+        send(a.lead, text)
+
+
+def tester(caller, number, risk):
+    if not caller.startswith(("dev-", "reviewer-")):
+        return "Only a developer or a reviewer asks whether a pull request gets a tester.", True
+    pull, issues = the_pull(number)
+    if pull["state"] != "OPEN" or not issues:
+        return (f"Pull request #{number} " + ("is not open." if pull["state"] != "OPEN" else
+                                              "names no issue: its body needs a line `Refs #<the issue's number>`.")), True
+    needed, why = gets_tester(caller, pull, issues, risk)
+    return (f"Pull request #{number} gets a tester: {why}. Once its review has passed: `needs-test` on, and one tester asked."
+            if needed else
+            f"Pull request #{number} gets no tester: {why}. Once its review has passed: the full test, and `merge`."), False
+
+
 def merge(caller, number, see):
     if not caller.startswith("dev-"):
         return "Only the developer whose pull request it is merges it.", True
-    pull = gh("pr", "view", str(number), "--json", "number,title,state,labels,baseRefName,headRefName,mergeable,body")
+    pull, issues = the_pull(number)
     has, wrong = set(names(pull)), []
-    issues = sorted({int(n) for n in re.findall(r"Refs #(\d+)", pull["body"] or "")})
     if pull["state"] != "OPEN":
         wrong.append(f"it is {pull['state'].lower()}, not open")
     if pull["baseRefName"] != a.branch:
         wrong.append(f"it goes into {pull['baseRefName']}, not {a.branch}")
     if caller not in has:
         wrong.append(f"it does not carry your label, {caller}")
-    for needed in (REVIEW[1], TEST[1]):
-        if needed not in has:
-            wrong.append(f"it has no label `{needed}`")
+    if REVIEW[1] not in has:
+        wrong.append(f"it has no label `{REVIEW[1]}`")
     for against in (REVIEW[0], REVIEW[2], TEST[0], TEST[2]):
         if against in has:
             wrong.append(f"it has the label `{against}`")
@@ -337,10 +410,14 @@ def merge(caller, number, see):
         wrong.append("its body names no issue: it needs a line `Refs #<the issue's number>`")
     if pull["mergeable"] == "CONFLICTING":
         wrong.append(f"it conflicts with {a.branch}: merge origin/{a.branch} into your branch, check it, push, and try again")
+    if not wrong and TEST[1] not in has:
+        needed, why = gets_tester(caller, pull, issues)
+        if needed:
+            wrong.append(f"it gets a tester ({why}), and has no label `{TEST[1]}`")
     if wrong:
         return f"Pull request #{number} is not merged: " + "; ".join(wrong) + ".", True
     waits = []
-    for issue in issues:   # ready is the protocol's word for: built, reviewed, tested. The owner's gate comes after it
+    for issue in issues:   # ready is the protocol's word for: built and checked. The owner's gate comes after it
         mine = names(gh("issue", "view", str(issue), "--json", "labels"))
         if rules.READY not in mine:
             said, failed = step("ready", issue, "--as", caller, text=f"pull request #{number}. {see}")
@@ -390,7 +467,7 @@ def handbook(caller):
     first = f"You are `{caller}`. The project's page is d9r.md, at the top of the project."
     if PLUGIN:
         command = (PLUGIN / "scripts" / "d9r.py").as_posix()
-        first += f" `d9r` is not on your PATH: where a page says `d9r check`, run `python \"{command}\" check`, in your own folder."
+        first += f" `d9r` is not on your PATH: where a page says `d9r check`, run `python \"{command}\" check`, in your own folder, and so for every `d9r` command."
         protocol = (PLUGIN / "protocol.md").read_text(encoding="utf-8")
         part = re.search(r"^## The levels of test\n.*?(?=^## |\Z)", protocol, re.S | re.M)
         page += "\n# From the protocol\n\n" + part.group(0) if part else ""
@@ -414,6 +491,8 @@ def call(caller, tool, arguments):
         return grades(caller, int(arguments["issue"]), arguments["checks"])
     if tool == "ask":
         return ask(caller, int(arguments["issue"]), arguments["question"])
+    if tool == "tester":
+        return tester(caller, int(arguments["pull"]), arguments.get("risk") or "")
     if tool == "merge":
         return merge(caller, int(arguments["pull"]), arguments["see"])
     return close(caller, arguments.get("reason"))
