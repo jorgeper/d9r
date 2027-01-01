@@ -662,7 +662,8 @@ def pattern(command):
 
 
 # `d9r check [level]` runs a level of the project's tests: the smoke test when none is named
-CHECK = re.compile(r"(?:^|[\n;&|({=])\s*(?:\w+=\S+\s+)*(?:python3?\s+)?(?:[^\s;|&]*/)?d9r(?:\.py|\.cmd)?\s+check\b([^\n;&|)}]*)")
+CHECK = re.compile(r"(?:^|[\n;&|({=])\s*(?:\w+=\S+\s+)*(?:[^\s;|&]*python[\d.]*(?:\.exe)?[\"']?\s+)?"
+                   r"(?:([\"'])(?:[^\"'\n]*/)?d9r(?:\.py|\.cmd)?\1|(?:[^\s;|&\"']*/)?d9r(?:\.py|\.cmd)?)\s+check\b([^\n;&|)}]*)")
 
 
 def suites(record, root, begin, worked):
@@ -678,9 +679,9 @@ def suites(record, root, begin, worked):
         if not line:
             continue
         times = {level: min((len(each.findall(line)) for each in its), default=0) for level, its in look.items()}
-        for rest in CHECK.findall(line):
+        for _, rest in CHECK.findall(line):
             named = next((word for word in rest.split() if word in ("unit", "smoke", "full")), "smoke")
-            if named in times and "--help" not in rest:
+            if named in times and not re.search(r"--help|--dry-run", rest) and "Refused:" not in call["output"]:
                 times[named] += 1
         level = "full" if times["full"] else "smoke" if times["smoke"] else None
         if level:

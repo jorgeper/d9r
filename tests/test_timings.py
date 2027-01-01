@@ -318,16 +318,18 @@ class Timings(unittest.TestCase):
         record.shell("dev-1", 10, 11, "python tests/smoke.py", "Command was moved to the background")                    # how long is not known
         record.shell("dev-1", 12, 13, "cd .work/dev-1 && d9r check --as dev-1").shell("dev-1", 14, 16, "python scripts/d9r.py check full --write")
         record.shell("dev-1", 17, 18, "d9r check unit tests/test_cart.py; d9r check --help")                              # neither
+        record.shell("dev-1", 19, 20, 'python "C:\\a folder\\scripts\\d9r.py" check smoke --as dev-1')
+        record.shell("dev-1", 21, 21, "d9r check full --dry-run").shell("dev-1", 22, 22, "d9r check full", "Refused: the page names no command")
         record.add(61, None, "run_done", outcome="quiescent")
 
         def counted(name):
             found = self.count(record, name)["suites"]
             return [(its["times"], its["seconds"], its["seconds_not_known_for"]) for its in (found["smoke"], found["full"])]
-        self.assertEqual(counted("two-levels"), [(3, 120, 1), (2, 240, 0)])
+        self.assertEqual(counted("two-levels"), [(4, 180, 1), (2, 240, 0)])
         (self.root / "d9r.md").write_text(PAGE.replace("the two above, one after the other", "`python tests/smoke.py`"), encoding="utf-8")
-        self.assertEqual(counted("the-same-command"), [(4, 240, 1), (1, 120, 0)])
+        self.assertEqual(counted("the-same-command"), [(5, 300, 1), (1, 120, 0)])
         (self.root / "d9r.md").write_text(PAGE.replace("`python tests/smoke.py`", "`python tests/<the file>`"), encoding="utf-8")
-        self.assertEqual(counted("a-command-left-open"), [(3, 120, 1), (2, 240, 0)])
+        self.assertEqual(counted("a-command-left-open"), [(4, 180, 1), (2, 240, 0)])
 
     def test_an_old_record_says_what_it_does_not_hold(self):
         (self.root / "d9r.md").write_text(PAGE.replace("`python tests/smoke.py`", "TODO"), encoding="utf-8")
