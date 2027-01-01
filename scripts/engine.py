@@ -111,13 +111,15 @@ def install(args):
     if code != 0:
         print(f"uv refused:\n{out}")
         sys.exit(1)
+    now = installed()
     RECORD.parent.mkdir(parents=True, exist_ok=True)
     RECORD.write_text(json.dumps({
         "source": source,
+        "version": now.lstrip("v") if now else None,
         "state": describe(state) if state else None,
         "when": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
     }, indent=2), encoding="utf-8")
-    print(f"Before: {before or 'not installed'}\nNow:    {installed() or 'uv does not list it'}")
+    print(f"Before: {before or 'not installed'}\nNow:    {now or 'uv does not list it'}")
     if state and state["uncommitted"]:
         print("The clone held changes that are not committed: what is installed is in no commit.")
     if not shutil.which(COMMAND):

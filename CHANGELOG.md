@@ -8,6 +8,8 @@
 - `python tools/install.py` puts a version of a clone in use in both programs, says what is installed, and goes back.
 - Both programs show under the prompt which Deliverator they run: Claude Code by itself, at the right end of the bottom
   line, and Copilot CLI in its status line, which `tools/install.py` sets, after the person's own.
+- Both programs also show under the prompt which swarm engine is installed: its version, and the commit it came from. The
+  version is there after the next `d9r engine install`; until then the commit alone.
 - Running `d9r` from a clone no longer changes which Deliverator the teams at work use.
 
 What came before is in the messages of the commits, up to the tag `v0.4.1`.
