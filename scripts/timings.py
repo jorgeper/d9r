@@ -4,9 +4,10 @@ Everything is counted from two records, and by no model: what the swarm engine w
 (events.db in the run's folder), and what GitHub holds of its issues and pull requests. The result is one
 document, timings.json. README.md, "The timings of a run", has its fields.
 
-Three steps. What happened to an issue, from both records, is made into one list of happenings. The turns of the
+Four steps. What happened to an issue, from both records, is made into one list of happenings. The turns of the
 agents are laid over it, and each part of a turn belongs to the issue it was about. What is left between is a wait,
-and what the issue stood for at that moment says what for. What is not known is None or "not known", never 0.
+and what the issue stood for at that moment says what for. What an agent did in each part, and how long, is worked out
+in activities.py. What is not known is None or "not known", never 0.
 """
 import contextlib
 import json
@@ -17,6 +18,7 @@ import subprocess
 import time
 from datetime import datetime, timezone
 
+import activities
 import board as rules
 import shell
 
@@ -101,8 +103,8 @@ def read(folder, db, how):
             it["settled"][fields.get("request")] = ts
         elif kind == "tool_call":
             given = fields.get("input")
-            call = {"agent": agent, "at": ts, "to": None, "title": str(fields.get("title") or ""), "input": given,
-                    "output": "", "shell": ""}
+            call = {"agent": agent, "at": ts, "to": None, "back": None, "title": str(fields.get("title") or ""), "input": given,
+                    "kind": fields.get("kind"), "output": "", "shell": ""}
             if isinstance(given, dict) and isinstance(given.get("command"), str):
                 call["shell"] = given["command"]
             elif fields.get("kind") == "command_execution":
@@ -112,7 +114,7 @@ def read(folder, db, how):
         elif kind == "tool_result":
             call = opened.pop((agent, fields.get("call")), None)
             if call:
-                call["output"] = str(fields.get("output") or "")
+                call["output"], call["back"] = str(fields.get("output") or ""), ts      # back: the agent goes on, perhaps before it is done
                 behind = isinstance(call["input"], dict) and (call["input"].get("run_in_background")
                                                               or call["input"].get("mode") == "async")
                 if not behind and not re.search(r"moved to the background|still running", call["output"]):
@@ -122,6 +124,8 @@ def read(folder, db, how):
         last = ts
     if it["stretches"] and "to" not in it["stretches"][-1]:
         close(*(("running", time.time()) if how == "running" else ("died", last)))
+    for call in it["calls"]:
+        call["ran"] = shell.runs(call["shell"]) if call["shell"] else []
     it["messages"] = {row[0]: dict(zip(("id", "at", "from", "to", "text", "asks"), row)) for row in db.execute(
         "select id, ts, sender, recipient, text, expect_reply from messages order by id")}
     return it
@@ -657,69 +661,33 @@ def as_it_was(root, path, at):
 
 
 def commands(page):
-    """The smoke test and the full test of a project, from the table "Check it" in its d9r.md: {level: [command]}."""
-    rows, found = [], {"smoke": [], "full": []}
+    """The tests of a project, from the table "Check it" in its d9r.md: {level: [command]}."""
+    rows, found = [], {"unit": [], "smoke": [], "full": []}
     for name, cell in re.findall(r"^\|\s*\*\*([^*|]+)\*\*[^|]*\|([^|]*)\|", page or "", re.M):
         its = re.findall(r"`([^`]+)`", cell)
         if not its and "above" in cell:
             its = [command for row in rows for command in row]
         rows.append(its)
-        level = {"smoke test": "smoke", "full test": "full"}.get(name.strip().lower())
+        level = {"unit tests": "unit", "smoke test": "smoke", "full test": "full"}.get(name.strip().lower())
         if level:
             found[level] = its
     return found
 
 
-def wanted(command):
-    """What a command of the page runs, to find it among what a line runs: [(words, whether the last one is only how a word begins)].
-    What the page leaves open, as in `bun test <the files>`, is anything."""
-    command, *is_open = command.split("<", 1)
-    its = [(words, False) for words in shell.runs(command)]
-    if is_open and its:
-        its[-1] = its[-1][0] + [""] * command.endswith(" "), True
-    return its
-
-
-def same(words, want, is_open):
-    """Whether these words are that command: whole, its file under any folder."""
-    words, want = ([re.sub(r"^\./", "", word.replace("\\", "/")) for word in of] for of in (words, want))
-    if len(words) < len(want) or len(words) > len(want) and not is_open or shell.name(words[0]) != shell.name(want[0]):
-        return False
-    last = len(want) - 1
-    return all(f"/{word}".find(f"/{its}") >= 0 if is_open and at == last else word == its or re.search(r"[/.]", its) and word.endswith(f"/{its}")
-               for at, (word, its) in enumerate(zip(words, want)) if at)
-
-
-def checked(words, output):
-    """The level of the project's tests that `d9r check [level]` ran: the smoke test when none is named. None for any other
-    command. A file or a level in a variable that its line does not set is told by what stands around it, or by the output."""
-    while words and (shell.name(words[0]) == "python" or words[0][:1] == "-"):
-        words = words[1:]
-    if words[1:2] != ["check"] or not re.fullmatch(r"d9r(?:\.py)?|\$.+", words[0] if words[0][:1] == "$" else shell.name(words[0])):
-        return None
-    ran = [level for level in ("full", "smoke", "unit") if re.search(rf"{level} test(?:s)? (?:passed in|FAILED after) ", output, re.I)]
-    named = next((word for word in words[2:] if word in ("unit", "smoke", "full") or word[:1] == "$"), "smoke")
-    if named[0] == "$":
-        named = next(iter(ran), None)
-    if {"--help", "-h", "--dry-run"} & set(words) or "Refused:" in output and named not in ran:
-        return None      # of several commands in one line, it may be another that was refused
-    return named
-
-
-def suites(record, root, begin, worked, merged=()):
+def suites(record, have, worked, merged=()):
     """How often the smoke test and the full test ran, and how long. One call counts at the highest level it holds;
     where both levels have the same command, as the smoke test. An issue that was merged without a full test that could be
     recognised is named: it is not known that there was none."""
-    have = commands(as_it_was(root, "d9r.md", begin))
-    look = {level: [each for command in its for each in wanted(command)] for level, its in have.items()}
+    have = {level: have[level] for level in ("smoke", "full")}
+    look = {level: [each for command in its for each in activities.wanted(command)] for level, its in have.items()}
     if have["full"] == have["smoke"]:
         look["full"] = []
     found = {level: {"command": its or None, "runs": [] if its else None} for level, its in have.items()}
     for call in record["calls"]:
-        ran = shell.runs(call["shell"]) if call["shell"] else []
-        times = {level: min((sum(same(words, *each) for words in ran) for each in its), default=0) for level, its in look.items()}
+        ran = call["ran"]
+        times = {level: min((sum(activities.same(words, *each) for words in ran) for each in its), default=0) for level, its in look.items()}
         for words in ran:
-            level = checked(words, call["output"])
+            level = activities.checked(words, call["output"])
             if level in times:
                 times[level] += 1
         level = "full" if times["full"] else "smoke" if times["smoke"] else None
@@ -804,14 +772,26 @@ def whole(folder, db, how, root):
             if entry.get("began_before") and entry["began_at"] is None:
                 entry["began_at"] = next((span["from"] for span in worked.get(entry["who"], []) if span["issue"] == number), None)
     spans = between(record, issues, worked, [entry for its in rounds.values() for entry in its])
+    page = as_it_was(root, "d9r.md", begin)
+    tests = commands(page)
+    steps = activities.steps_of(record["calls"], activities.Page(page, [command for its in tests.values() for command in its], root))
+    done = {agent: [(span, activities.laid(span, steps.get(agent, []))) for span in its if span["state"] == "working"] for agent, its in spans.items()}
+
+    def doing(number, agent=None, begin=begin, end=end):
+        """What was done on an issue, by one agent or by all of them."""
+        return activities.between([piece for name, its in done.items() if agent in (None, name)
+                                   for span, pieces in its if span["issue"] == number for piece in pieces], begin, end)
+    for number, its in rounds.items():
+        for entry in its:
+            took = activities.seconds(doing(number, entry["who"], entry["began_at"], entry["ended_at"] or end)) if entry["who"] and entry["began_at"] else None
+            entry.update(working_seconds=None if took is None else sum(took.values()), activity_seconds=took)
 
     listed = []
     for number, it in issues.all.items():
         happened, its = it["happenings"], time_of_issue(it, number, record, worked)
         passed = {kind: max((entry["ended_at"] for entry in rounds[number] if entry["kind"] == kind and entry["result"] == "passed"), default=None) for kind in KINDS}
         merged = first(happened, begin, end, "merged")
-        tests = [entry for entry in rounds[number] if entry["kind"] == "test"]
-        if standing(happened, end)["untested"] and not tests:
+        if standing(happened, end)["untested"] and all(entry["kind"] != "test" for entry in rounds[number]):
             del passed["test"]
         queued = max((what["at"] for what in happened if what["what"] == "queued" and what["on"]), default=None)
         listed.append({
@@ -824,21 +804,29 @@ def whole(folder, db, how, root):
             "commit": it.get("head") if merged else None, "merged_as": it.get("merged_as") if merged else None,
             "had_tester": tried[number],
             "lines": dict(zip(("added", "removed"), it["lines"])) if it.get("lines") else None,
-            "working_seconds": totals(its, "working"), "waiting_seconds": waited(its),
+            "working_seconds": totals(its, "working"), "waiting_seconds": waited(its), "activity_seconds": activities.seconds(doing(number)),
             "rounds": [{key: value for key, value in entry.items() if key != "issue"} for entry in rounds[number]], "spans": its})
 
     merged = [it["number"] for it in sorted(listed, key=lambda it: it["merged_at"] or 0) if it["merged_at"]]
     last = last_of(listed, worked, begin) if how != "running" else None
-    tests = suites(record, root, begin, worked, merged)
+    tests = suites(record, tests, worked, merged)
     team = team_of(swarm, root, begin)
     agents = []
     for name, facts in record["agents"].items():
-        mine = spans.get(name, [])
+        mine, skills = spans.get(name, []), {}
+        for span, pieces in done.get(name, []):
+            within = [step for step in steps.get(name, []) if span["from"] <= step["at"] < span["to"]]
+            span.update(activity_seconds=activities.seconds(pieces), steps=[
+                {"at": step["at"], "seconds": round(step["seconds"], 1), "activity": step["activity"], "description": step["description"]} for step in within])
+        for step in steps.get(name, []):
+            for skill in step["skills"]:
+                skills.setdefault(skill, step["at"])
         agents.append({
             "name": name, "program": program(facts.get("command")), "model": facts.get("model"), "effort": facts.get("effort"),
             "tokens": (state.get(name) or {}).get("tokens"), "turns": sum(turn["agent"] == name for turn in record["turns"]),
             "working_seconds": totals(mine, "working"), "waiting_seconds": waited(mine), "asleep_seconds": totals(mine, "asleep"),
-            "gone_seconds": totals(mine, "gone"), "spans": mine})
+            "gone_seconds": totals(mine, "gone"), "activity_seconds": activities.seconds([piece for _, pieces in done.get(name, []) for piece in pieces]),
+            "skills": [{"name": skill, "at": at} for skill, at in skills.items()], "spans": mine})
 
     def lacks(what, why):
         missing.append({"what": what, "why": why})
@@ -864,7 +852,8 @@ def whole(folder, db, how, root):
         "team timings", run=folder.name, repo=repo, team=team, state=record["stretches"][-1]["ended"], made_at=time.time(),
         record_events=record["events"], from_github=on_github, began_at=begin, ended_at=end, seconds=round(sum(ran)), down_seconds=round(end - begin - sum(ran)),
         stretches=[{"from": one["from"], "to": one["to"], "ended": one["ended"]} for one in record["stretches"]],
-        merged=merged,
+        merged=merged, activities_are=activities.HOW,
+        activity_seconds=activities.seconds([piece for its in done.values() for _, pieces in its for piece in pieces]),
         ended_on=last, suites=tests, issues=listed, agents=agents, missing=missing))
 
 
@@ -953,6 +942,11 @@ def parts(took):
     return ", ".join(f"{long(time_)} {WAITS.get(why, why)}" for why, time_ in sorted(took.items(), key=lambda pair: -pair[1]) if time_)
 
 
+def did(took, most=None):
+    """The activities, the longest first."""
+    return ", ".join(f"{what} {long(time_)}" for what, time_ in sorted(took.items(), key=lambda pair: -pair[1])[:most])
+
+
 def added(maps):
     found = {}
     for one in maps:
@@ -983,6 +977,8 @@ def lines(doc):
     going = [it for it in doc["issues"] if not it["merged_at"] and it["working_seconds"]] if doc["state"] == "running" else []
     if going:
         out.append("Not merged yet: " + "; ".join(f"#{it['number']}, worked on for {long(it['working_seconds'])}" for it in going) + ".")
+    if doc.get("activity_seconds"):
+        out.append(f"What the agents did, {doc['activities_are']}: {did(doc['activity_seconds'])}.")
     odd = stands_out(doc)
     if odd:
         out.append("What stands out: " + "; ".join(odd) + ".")

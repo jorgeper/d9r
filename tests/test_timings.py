@@ -17,6 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
 
+import activities # noqa: E402
 import board      # noqa: E402
 import running    # noqa: E402
 import team       # noqa: E402
@@ -478,6 +479,87 @@ class Timings(unittest.TestCase):
         said = " ".join(one["what"] for one in doc["missing"])
         for what in ("the effort of", "the version of the team", "how often the smoke test ran"):
             self.assertIn(what, said)
+
+    def test_what_an_agent_did_adds_up_to_the_time_it_worked(self):
+        """Steps that were asked for at once are done one after the other: the image waits for the command, and has none of its time.
+        One whose result was lost goes on to the end of the turn, and hides no other."""
+        record = story().add(36, None, "run_done", outcome="quiescent")
+        record.shell("dev-1", 4, 9, "python scripts/start_copy.py && python shots.py").call("dev-1", 4, 9, "Read", {"file_path": "shot.png"})
+        record.call("dev-1", 5, 6, "mcp__swarm__send_message", {"to": "lead", "text": "hunter2"}).call("dev-1", 12, 13, "Edit", {"file_path": "src/cart.js"})
+        record.call("dev-1", 14, 14.5, "Write", {"file_path": str(self.root / "tests" / "cart.test.js")}).shell("dev-1", 15, None, "sleep 9")
+        record.call("dev-1", 16, 17, "Read", {"file_path": "src/cart.js"}).call("dev-1", 17, 18, "Grep", {"pattern": "x"})
+        doc = self.count(record)
+        dev = next(agent for agent in doc["agents"] if agent["name"] == "dev-1")
+        building = dev["spans"][1]
+        self.assertEqual(building["activity_seconds"], {"thinking": 330, "writing code": 60, "writing tests": 30, "running tests": 60, "trying the app": 300, "reading": 120, "other": 180})
+        self.assertEqual([(step["at"], step["seconds"], step["activity"]) for step in building["steps"]][1:4],
+                         [(at(4), 300, "trying the app"), (at(4), 0, "trying the app"), (at(5), 0, "GitHub and messages")])
+        issue, = doc["issues"]
+        for its in (*doc["agents"], *issue["rounds"]):
+            self.assertEqual(sum(its["activity_seconds"].values()), its["working_seconds"])
+        self.assertEqual([sum(span["activity_seconds"].values()) for span in dev["spans"] if span["state"] == "working"], [18 * 60, 4 * 60, 3 * 60])
+        for its in (*dev["spans"], *issue["spans"]):
+            self.assertTrue(its["state"] == "working" or "activity_seconds" not in its and "steps" not in its)
+        self.assertEqual(doc["activity_seconds"], timings.added(agent["activity_seconds"] for agent in doc["agents"]))
+        self.assertEqual((issue["rounds"][0]["working_seconds"], sum(issue["activity_seconds"].values())), (16 * 60, 42 * 60))      # three agents' time
+        self.assertIn(f"What the agents did, {activities.HOW}: thinking", "\n".join(timings.lines(doc)))
+
+    def test_what_a_step_was_is_worked_out_from_its_tool_and_its_command(self):
+        page = PAGE + "\n## Run it\n\n```\nnpm run desk\n```\n\n## Try a change\n\n`python tools/copy.py start <name>`\n"
+        its = activities.Page(page, [command for some in timings.commands(page).values() for command in some], self.root)
+        away = str(self.root.parent / "scratch")
+        for what, typed in {
+                "running tests": ("python tests/smoke.py 2>&1 | tail -3", "sleep 5; npm test", "npx vitest run cart", "python d9r.py check full", "cargo test -q"),
+                "trying the app": ("npm run desk", "npx playwright screenshot x y.png", "curl -s http://localhost:3000/cart", "python tools/copy.py start one",
+                                   "npm run dev", "node -e \"require('playwright').chromium.launch()\""),
+                "writing code": ("echo 'x = 1' > src/cart.py", "python - <<'E'\nopen('src/cart.py', 'w').write(t)\nE", "sed -i s/a/b/ src/cart.js", "git apply fix.patch"),
+                "writing tests": ("cat > tests/cart.test.js <<'E'\nx\nE", "Set-Content tests/test_cart.py $text"),
+                "reading": ("grep -rn 'npm test' src | head -5", "git log --oneline -5", "cat tests/smoke.py 2>/dev/null"),
+                "GitHub and messages": ("gh pr view 9 --json body | jq .body", "git push -q origin HEAD", "d9r board"),
+                "other": ("sleep 30", "npm run build", "git commit -qm x", "sleep 20; cat out.log", f"cd {away.replace(chr(92), '/')} && echo x > notes.md")}.items():
+            for line in typed:
+                with self.subTest(line):
+                    record = Record().turn("dev-1", 1, 3).shell("dev-1", 1, 2, line)
+                    with contextlib.closing(sqlite3.connect(self.run_of(record, "typed") / "events.db")) as db:
+                        call, = timings.read(running.RUNS / "typed", db, "ended")["calls"]
+                    self.assertEqual(activities.of_call(call, its, {}), what)
+                    (running.RUNS / "typed" / "events.db").unlink()
+        for what, title, given in (("trying the app", "Read", {"file_path": "shots/cart.png"}), ("trying the app", "mcp__chrome-devtools__click", {}),
+                                   ("other", "Write", {"file_path": f"{away}/pr.md"}), ("writing tests", "Editing tests/cart.test.js", {"path": "tests/cart.test.js"}),
+                                   ("writing code", "apply_patch", "*** Begin Patch\n*** Update File: src/cart.js\n"), ("other", "none.exec", {}),
+                                   ("GitHub and messages", "factory-merge", {"pull": 9}), ("reading", "Viewing src/cart.js", {"path": "src/cart.js"})):
+            with self.subTest(title):
+                self.assertEqual(activities.of_call({"title": title, "input": given, "kind": None, "shell": "", "ran": [], "output": ""}, its, {}), what)
+
+    def test_waiting_for_what_goes_on_in_the_background_is_what_goes_on_there(self):
+        record = Record().turn("dev-1", 1, 10)
+        record.call("dev-1", 1, 2, "Run the tests", {"command": "npm test", "shellId": "t1"}, "<command with shellId: t1 is still running after 60 seconds>")
+        record.call("dev-1", 3, 8, "Reading shell output", {"shellId": "t1", "delay": 300})
+        doc = self.count(record.add(11, None, "run_done", outcome="quiescent"))
+        self.assertEqual(doc["activity_seconds"], {"thinking": 180, "running tests": 360})
+
+    def test_a_step_that_goes_on_in_a_run_at_work_has_its_time_so_far(self):
+        self.alive = True
+        with mock.patch.object(timings.time, "time", lambda: T + 22 * 60):
+            doc = self.count(story().shell("tester-1", 21, 25, "npm run dev").until(22))
+        span = next(agent for agent in doc["agents"] if agent["name"] == "tester-1")["spans"][-1]
+        self.assertEqual((span["activity_seconds"], span["steps"][0]["seconds"]), ({"thinking": 60, "trying the app": 60}, 60))
+
+    def test_of_a_step_only_its_activity_and_words_that_hold_nothing_are_kept(self):
+        """And the skills that were read, without how long they were used."""
+        record, kept = Record().turn("dev-1", 1, 30), ("Try the cart twice", "Don't stop at the first failure")
+        left = ("Read C:\\Users\\ann\\notes", "Look in src/cart.js", "Run npm test", "Use hunter2hunter2", "The password is swordfish", "Log in as ann@example.com",
+                "Set $TOKEN", "Call it with --force", "Fetch https://example.com", "x" * 130)
+        for nr, words in enumerate(kept + left):
+            record.call("dev-1", 2 + nr, 2.5 + nr, "Bash", {"command": "curl -H 'Key: zanzibar' https://example.com/private", "description": words})
+        record.call("dev-1", 20, 20, "Skill", {"skill": "d9r:go"}).call("dev-1", 21, 21, "Read", {"file_path": "/home/ann/.agents/skills/shots/SKILL.md"})
+        record.shell("dev-1", 22, 22, "cat ~/skills/shots/SKILL.md").shell("dev-1", 23, 23, "git add skills/board/SKILL.md")
+        doc = self.count(record.add(31, None, "run_done", outcome="quiescent"))
+        dev = next(agent for agent in doc["agents"] if agent["name"] == "dev-1")
+        self.assertEqual([step["description"] for span in dev["spans"] for step in span.get("steps", []) if step["description"]], list(kept))
+        self.assertEqual(dev["skills"], [{"name": "d9r:go", "at": at(20)}, {"name": "shots", "at": at(21)}])
+        for private in ("zanzibar", "curl", "example.com", "ann", "hunter2", "swordfish", "cart.js"):
+            self.assertNotIn(private, json.dumps(doc))
 
     def test_what_was_said_and_where_is_not_kept(self):
         folder = self.run_of(story().add(36, None, "run_done", outcome="quiescent"))

@@ -77,11 +77,11 @@ def quoted(line, at, escape):
 
 
 def runs(line, known=None):
-    """Every command that a line runs: [[word]]."""
+    """Every command that a line runs: [[word]]. A file that output is written to is one too: [">", file]."""
     known = {} if known is None else known
     piece_of, escape = (PWSH, "`") if POWERSHELL.search(line) else (BASH, "\\")
     line = TEXTS.sub(lambda text: "''" if text.group(1) else text.group(4), line) + "\n"
-    found, words, word, skip, at, tries = [], [], None, False, 0, 10      # each try may read to the end of the line
+    found, words, word, skip, at, tries = [], [], None, "", 0, 10      # each try may read to the end of the line
 
     def filled(text):
         return VARIABLE.sub(lambda its: known.get((its.group(1) or its.group(2)).lower(), its.group()), text)
@@ -107,12 +107,13 @@ def runs(line, known=None):
         if kind in ("gap", "end", "to"):
             if word is not None:
                 words += [] if skip else [word]
-                word, skip = None, False
+                found += [[">", word]] if skip == ">" and not re.match(r"/dev/|\$null$|nul$", word, re.I) else []
+                word, skip = None, ""
             if kind == "end":
                 found += told(words, known)
                 words = []
             elif kind == "to":      # where the output goes is no word of the command
-                skip = not text[-1].isdigit()
+                skip = "" if text[-1].isdigit() else "<" if text == "<" or text[0] == "2" else ">"
             continue
         if kind == "as_is":
             text = text.replace("''", "'")

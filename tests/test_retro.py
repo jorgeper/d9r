@@ -78,6 +78,22 @@ class Retro(unittest.TestCase):
         doc = {"seconds": 60, "merged": [7, 8], "agents": [], "issues": [], "suites": {"full": {**its, "not_seen_for": [8]}, "smoke": its}}
         self.assertEqual([retro.key_numbers(doc)[f"{level} test ran"] for level in ("full", "smoke")], ["at least 3", 3])
 
+    def test_what_the_agents_did_is_given_also_for_a_run_that_was_counted_before_there_were_activities(self):
+        record = test_timings.story().add(36, None, "run_done", outcome="quiescent")
+        record.call("dev-1", 4, 9, "Bash", {"command": "npm run dev", "description": "Open the cart"})
+        folder = self.ended(record=record)
+        self.d9r("numbers")
+        doc = json.loads((folder / "timings.json").read_text(encoding="utf-8"))
+        del doc["activity_seconds"]
+        (folder / "timings.json").write_text(json.dumps(doc), encoding="utf-8")
+        with mock.patch.object(board, "gh", test_timings.GitHub()):
+            out, code = self.d9r("numbers")
+        self.assertEqual(code, 0, out)
+        self.assertIn("reviewer: thinking 7 min", out)
+        self.assertIn("In the build rounds: thinking 13 min, trying the app 5 min, running tests 1 min.", out)
+        self.assertIn('The longest steps: 5 min trying the app, dev-1 for #7 ("Open the cart")', out)
+        self.assertIn("Most of its agents' time: thinking", out)
+
     def test_the_limit_that_is_said_before_it_starts_is_the_one_that_is_kept(self):
         page = (pathlib.Path(retro.__file__).resolve().parent.parent / "skills" / "retro" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn(f"at most {retro.MINUTES} minutes and {retro.TOKENS:,} tokens", next(line for line in page.splitlines() if line.startswith("description:")))
