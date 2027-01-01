@@ -360,6 +360,66 @@ class Timings(unittest.TestCase):
         (self.root / "d9r.md").write_text(PAGE.replace("`python tests/smoke.py`", "`python tests/<the file>`"), encoding="utf-8")
         self.assertEqual(counted("a-command-left-open"), [(4, 180, 1), (2, 240, 0)])
 
+    def test_a_test_is_counted_inside_another_shell_and_with_its_path_in_a_variable(self):
+        both = "python -m unittest discover tests; python tests/smoke.py"
+        lines = {      # what an agent typed: the smoke tests and the full tests in it
+            'cmd /c "python scripts\\d9r.py check full 2>&1" | Select-Object -Last 6': (0, 1),
+            '& $env:ComSpec /c "d9r check smoke --as dev-1 2>&1"': (1, 0),
+            '$d="C:/a folder/d9r.py"; python $d check smoke --as dev-1; "exit $LASTEXITCODE"; python $d check full 2>&1 | select -last 9': (0, 1),
+            'd=/opt/d9r.py\npython "$d" check full': (0, 1),
+            "python $d check full": (0, 1),      # set by a line before this one
+            '$T="C:\\tools\\"; cmd /c "python $T\\d9r.py check smoke"': (1, 0),      # the path ends with the sign that is an escape in bash
+            'if (-not (git ls-files -u)) { cmd /c "python tests\\smoke.py 2>&1" | Select-Object -Last 3 }': (1, 0),
+            'cmd /c "python -m unittest discover tests 2>&1"; cmd /c "python tests/smoke.py"': (0, 1),
+            'cmd /c "python -m unittest discover tests && python tests\\smoke.py"': (0, 1),
+            f"bash -lc '{both}'": (0, 1),
+            "@'\nit's \"odd\n'@ | Set-Content x.txt\ncmd /c \"d9r check full\"": (0, 1),      # after a text with a quote that is never closed
+            # the output of one test, kept in a variable and looked at
+            'out="$(python scripts/d9r.py check full 2>&1)"; echo "$out" | tail -5; echo "$out"': (0, 1),
+            'd=/opt/d9r.py; out="$(python "$d" check full 2>&1)"; echo "$out"': (0, 1),
+            'out="$(python "$d" check full 2>&1)"; echo "$out"': (0, 1),
+            '$out = "$(python "$d" check full 2>&1)"; cmd /c "echo $out"; bash -c "$out"': (0, 1),
+            'bash -lc "out=\\$(d9r check full)"': (0, 1),
+            '$p = "$(Split-Path `"$p`")"; echo "$p"; d9r check full': (0, 1),      # it names itself
+            "$p = 'cmd /c \"$p\"'; cmd /c \"$p\"; d9r check full": (0, 1),
+            'echo "it is \\$(d9r check full)"; echo "and `$(d9r check full)"': (0, 1),      # only one of the two is escaped, in either shell
+            'echo "a $(never closed"; d9r check full': (0, 1),
+            f"@'\n{both}\n'@ | Set-Content x.txt": (0, 0),
+            f"cat > x.txt <<'EOF'\n{both}\nEOF": (0, 0),
+            f'git commit -m "Say how:\n{both}\nd9r check full"': (0, 0),
+            'rg "cmd /c \'d9r check full\'" .; Select-String -Pattern "x; d9r check smoke" README.md': (0, 0),
+            f"# {both}\necho 'd9r check full'": (0, 0),
+            "$d check-full; python $d check unit": (0, 0),
+            'echo "' + "\\" * 5000: (0, 0),      # and these come to an end
+            '"$(' * 2000: (0, 0),
+        }
+        for at, (line, tests) in enumerate(lines.items()):
+            with self.subTest(line[:80]):
+                record = Record().turn("dev-1", 1, 5).shell("dev-1", 2, 3, line).add(6, None, "run_done", outcome="quiescent")
+                found = self.count(record, f"run-{at}")["suites"]
+                self.assertEqual((found["smoke"]["times"], found["full"]["times"]), tests)
+
+    def test_a_refusal_is_of_the_test_that_did_not_run(self):
+        record = Record().turn("dev-1", 1, 9).shell("dev-1", 2, 3, "d9r ready 7; d9r check full", "Refused: #7 is not open\nFull test passed in 20.1 seconds.")
+        record.shell("dev-1", 4, 5, "python $d check $level", "Smoke test passed in 1.0 seconds.").shell("dev-1", 6, 7, "python $d check $level", "no such file")
+        found = self.count(record.add(10, None, "run_done", outcome="quiescent"))["suites"]
+        self.assertEqual((found["smoke"]["times"], found["full"]["times"]), (1, 1))
+
+    def test_a_full_test_that_was_not_recognised_is_not_one_that_was_not_run(self):
+        def counted(name, *typed):
+            record = story().add(36, None, "run_done", outcome="quiescent")
+            for line in typed:
+                record.shell("dev-1", 33, 33.5, line)
+            doc = self.count(record, name)
+            full = doc["suites"]["full"]
+            return full["times"], full["not_seen_for"], [one["what"] for one in doc["missing"] if "full test" in one["what"]], self.d9r("timings", name)[0]
+        times, unseen, missing, said = counted("hidden", "./everything.sh")
+        self.assertEqual((times, unseen, missing), (None, [7], ["whether the full test was run for #7"]))
+        self.assertIn("whether the full test was run for #7 (no command that was seen could be told to be it, which does not mean that it was not run)", said)
+        self.assertEqual(counted("seen", "d9r check full")[:3], (1, [], []))
+        (self.root / "d9r.md").write_text(PAGE.replace("the two above, one after the other", "TODO"), encoding="utf-8")
+        self.assertEqual(counted("no-command")[:3], (None, None, ["how often the full test ran"]))
+
     def test_an_old_record_says_what_it_does_not_hold(self):
         (self.root / "d9r.md").write_text(PAGE.replace("`python tests/smoke.py`", "TODO"), encoding="utf-8")
         record = story().add(36, None, "run_done", outcome="quiescent")

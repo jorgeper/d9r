@@ -118,7 +118,7 @@ def key_numbers(doc):
            "tests during a review": len(at_once(doc)),
            "sent back": sum(entry["result"] == "failed" for it in doc["issues"] for entry in it["rounds"])}
     for level, suite in doc["suites"].items():
-        its[f"{level} test ran"] = suite["times"]
+        its[f"{level} test ran"] = f"at least {suite['times']}" if suite["times"] and suite.get("not_seen_for") else suite["times"]
     return its
 
 
@@ -170,7 +170,7 @@ def numbers_of(doc):
             continue
         per, by = added({run["issue"]: run["times"]} for run in suite["runs"]), added({role(run["agent"]): run["times"]} for run in suite["runs"])
         most = sorted(((number, times) for number, times in per.items() if number), key=lambda pair: -pair[1])
-        out.append(f"The {level} test ran {suite['times']} times" + (f", {long(suite['seconds'])} in all" if suite["seconds"] else "")
+        out.append(f"The {level} test ran {'at least ' * bool(suite.get('not_seen_for'))}{suite['times']} times" + (f", {long(suite['seconds'])} in all" if suite["seconds"] else "")
                    + f", for {len(most)} issues and {len(doc['merged'])} merges. By " + ", ".join(f"{name} {times}" for name, times in sorted(by.items(), key=lambda pair: -pair[1]))
                    + ". Most for " + ", ".join(f"#{number} {times}" for number, times in most[:8]) + f". Its command: {'; '.join(suite['command'] or ['not known'])}.")
 
