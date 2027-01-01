@@ -4,6 +4,11 @@
 
 - The team `software-factory` has four developers in place of three, so a longer queue waits less. Its limits for a whole run
   stay as they are. A project that has the team gets this with `d9r team update`.
+- A team is not started in a project that is behind the installed version: `d9r team start` refuses, and says whether it is
+  the page, the team or both. You can have it started anyway, for that one run, when you say so. All else goes on working.
+- "Bring this project up to date" is one thing to say, and brings up both the page and the team. What was changed in the project
+  is kept, and you are asked only where your change and the new version meet. The orchestrator offers it when a session starts.
+  `d9r team update <name> --carried-over` records that a team which was changed here has what is new.
 
 ## 0.7.0 - 2027-01-01
 

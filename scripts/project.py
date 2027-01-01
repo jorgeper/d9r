@@ -112,6 +112,33 @@ def behind(text):
     return said
 
 
+def changed_here(root, origin):
+    return sorted(name for name, was in origin["files"].items() if (root / name).is_file() and mark(root / name) != was)
+
+
+def behind_type(root):
+    """Where the type this project came from has changed since: each as (what, how it is brought up to date)."""
+    origin = origin_of(root)
+    kind = TYPES / origin["type"] if origin else None
+    if not origin or not kind.is_dir():
+        return []
+    moved = {name for name in files_of(kind) if origin["files"].get(name) != mark(kind / name)}
+    by_hand = moved & set(changed_here(root, origin))
+    said = []
+    if moved - by_hand:
+        said.append((f"the type has changed since, in {', '.join(sorted(moved - by_hand))}", "To bring it up to date: d9r project update"))
+    if by_hand:
+        said.append((f"the type has changed since, in {', '.join(sorted(by_hand))}, and so has this project's",
+                     "What is new there is carried over by hand: say \"bring this project up to date\", the d9r:setup skill"))
+    return said
+
+
+def all_behind(root):
+    """Everything this project's page is behind in, its type or the protocol: what `d9r project` calls BEHIND."""
+    return ([what for what, _ in behind_type(root)]
+            + [f"behind the protocol, {what}" for what in behind((root / PAGE).read_text(encoding="utf-8"))])
+
+
 def show(args):
     print("Project types, in the Deliverator:")
     for folder in types():
@@ -135,20 +162,11 @@ def show(args):
         kind = TYPES / origin["type"]
         if not kind.is_dir():
             print("  That type is no longer in the Deliverator.")
-        else:
-            now = {name: mark(kind / name) for name in files_of(kind)}
-            moved = sorted(name for name, was in origin["files"].items() if name in now and now[name] != was)
-            new = sorted(name for name in now if name not in origin["files"])
-            here = sorted(name for name, was in origin["files"].items() if (root / name).is_file() and mark(root / name) != was)
-            by_hand = sorted(set(moved) & set(here))
-            if set(moved + new) - set(by_hand):
-                print(f"  It is BEHIND: the type has changed since, in {', '.join(sorted(set(moved + new) - set(by_hand)))}. "
-                      "To bring it up to date: d9r project update")
-            if by_hand:
-                print(f"  It is BEHIND: the type has changed since, in {', '.join(by_hand)}, and so has this project's. What is "
-                      "new there is carried over by hand: say \"bring our page up to date\", the d9r:project skill")
-            if here:
-                print(f"  Changed here, as it should be where the project differs: {', '.join(here)}.")
+        for what, how in behind_type(root):
+            print(f"  It is BEHIND: {what}. {how}")
+        here = changed_here(root, origin)
+        if kind.is_dir() and here:
+            print(f"  Changed here, as it should be where the project differs: {', '.join(here)}.")
     text = page.read_text(encoding="utf-8")
     for what in behind(text):
         print(f"  It is BEHIND the protocol: {what}.")

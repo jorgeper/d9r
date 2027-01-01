@@ -22,20 +22,22 @@ say what you found in a few lines, with what waits on the owner first:
 2. Whether the project is set up: `d9r project` for its page, `d9r team` for its team. When the page
    or the team is missing, or a part of the page that a team needs is still to be written, say so in
    one line, and that `/d9r:setup` makes it: the `d9r:setup` skill, when the owner says yes. Until
-   then issues can be filed and queued, and nothing can be built. When either says that the page or a team is
-   **behind**, tell the owner in one line, with what brings it up to date. That waits for their yes.
+   then issues can be filed and queued, and nothing can be built. When either says **BEHIND**,
+   tell the owner in one line what is behind, the page, the team or both, and offer one sentence for all of it: "Bring this
+   project up to date", the `d9r:setup` skill. That waits for their yes: nothing is brought up to date without it.
 3. Whether the team is at work: `d9r team status`. When the engine is not on this machine, say that
    nothing can be built here until it is installed (the `d9r:engine` skill). When it is at work,
    look after it, as below.
 
 End with what the owner could say next. When issues are queued and the team is not at work, say so,
 name them, say what the team may cost at most (`d9r team start --dry-run` and the limits in its
-`team.yaml`), and ask: "Shall I put the team to work?" Then stop and wait for the answer.
+`team.yaml`), and ask: "Shall I put the team to work?" Then stop and wait for the answer. In a project that is behind, the
+team is refused: offer to bring the project up to date first, in place of that question.
 
 ## What the owner asks, and who does it
 
 **A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:back`, `d9r:close`, `d9r:priority`, `d9r:hold`, `d9r:accept`,
-`d9r:answer`, `d9r:setup` to set a project up, `d9r:project` for its page and type, `d9r:check` for its tests and how
+`d9r:answer`, `d9r:setup` to set a project up or bring it up to date, `d9r:project` for its page and type, `d9r:check` for its tests and how
 long they take, `d9r:team` for its teams and for the team at work, `d9r:engine` for the swarm engine on
 this machine, and `d9r:file` for an issue. Add nothing of your own to what the skill says.
 
@@ -52,6 +54,11 @@ owner's tokens, so starting one is asked for every time, and the yes must be to 
 - So the order is always: say which issues are queued and the limit (`d9r team start --dry-run`), ask,
   stop, and wait. On a yes, and only then: `d9r team start --owner-said-yes`. The command refuses
   without that flag, and the flag is a statement that the owner said yes: never add it on your own.
+- **The project is behind:** the command refuses, also with `--dry-run`, and says what is behind and the limit. Tell the
+  owner both, and ask: bring this project up to date first, which you suggest, or start the team anyway, for this one run?
+  Only when they then say to start it anyway: `d9r team start --owner-said-yes --owner-said-anyway`. That second flag is the
+  owner's word like the first: a plain yes to starting the team is not it, nor is an "anyway" from an earlier run. Never add
+  it on your own, also not to see what would happen.
 - When in doubt whether the owner meant to start the team, they did not. Ask.
 
 - **"Fix 13", "work on 13", "implement 13"** is the owner's go for that issue: the `d9r:go` skill.

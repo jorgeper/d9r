@@ -79,13 +79,14 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 | **release** | What is on `main` becomes a version | the owner's, each time | skill `d9r:release`, in a helper | a commit `Release vX.Y.Z`, the tag `vX.Y.Z`, and a GitHub release with that version's part of `CHANGELOG.md` |
 | **install** | A version is put where it is used. What that means is the project's own business | the owner's, each time | skill `d9r:install`, in a helper, by running the project's install command | by that command: it knows what is installed, and what was there before |
 | **set up** | A project is made ready for the Deliverator: its page, its team, its labels. It finishes a setup that is half done | the owner's | skill `d9r:setup`: it is done in the session the owner is in, with a few questions | what its steps record: `d9r.md`, the team's folder, the labels |
+| **bring up to date** | A project that is behind the Deliverator is brought up to it, its page and then its team. What was changed in the project is kept | the owner's: an install never does it | skill `d9r:setup`, which asks only where the project's own changes and the new version meet | the page and the team's folder, with `.d9r/type.json` and `reference.json`. Nothing is committed |
 | **project** | See the project types, and what this project's page, `d9r.md`, still lacks | nobody's | command `d9r project` | nothing: it only reads |
 | **set a project up** | The page and the files of a project type are copied into the project | the owner's | command `d9r project add` | `d9r.md` and the type's files in the repo, and `.d9r/type.json`: which type, and of which version |
-| **update a project** | What was not changed in the project is brought up to its type | the owner's | command `d9r project update` | the same files |
+| **update a project** | What was not changed in the project is brought up to its type; what was is left, and recorded with `--carried-over` once it was done by hand | the owner's | command `d9r project update` | the same files |
 | **check** | One level of the project's tests is run and timed, the smoke test unless another is named, and a smoke test over its limit is said ("The levels of test", below) | nobody's | command `d9r check` | nothing, but with `--write` the time on the project's page, and with `--as <agent>` a smoke test over its limit as an issue that waits on the owner |
 | **team** | See the reference teams, and the teams this project has | nobody's | command `d9r team` | nothing: it only reads |
 | **add a team** | A reference team is copied into the project, as it is | the owner's | command `d9r team add` | the folder `team/<name>/` in the repo, with `reference.json`: which reference it came from, and of which version |
-| **update a team** | A copy that was not changed in the project is brought up to its reference | the owner's | command `d9r team update` | the same folder, and its `reference.json` |
+| **update a team** | A copy that was not changed in the project is brought up to its reference; one that was is refused, and recorded with `--carried-over` once it was done by hand | the owner's | command `d9r team update` | the same folder, and its `reference.json` |
 | **remove a team** | A team is taken out of the project | the owner's | command `d9r team remove` | the folder is gone from the repo |
 | **design a team** | A new team is made for the project, or what a copied one leaves open is filled in | the owner's | skill `d9r:team-design` | the folder `team/<name>/` in the repo |
 | **make a reference** | A project's team becomes a reference team, with everything of the project taken out | the owner's | skill `d9r:team-design` | the folder `teams/<name>/` in the Deliverator's own repo |
@@ -93,7 +94,7 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 | **timings** | See where the time of a run went, the newest one or one that is named | nobody's | command `d9r team timings` | `timings.json` in the run's folder, among the engine's records. However a run ends, it is kept by itself |
 | **stop the team** | The team is stopped before its queue is empty | the owner's | command `d9r team stop` | the swarm engine's record of the run |
 | **tell the team** | The owner's word is passed to the team's lead | the owner's | command `d9r team tell` | the swarm engine's record of the run |
-| **start the team** | The project's team is put to work on what is queued. It spends tokens, up to the limits in its `team.yaml` | the owner's, each time: a go on an issue is not it | agent: the orchestrator, which asks first and says the limit, with `d9r team start` | the engine's record of the run |
+| **start the team** | The project's team is put to work on what is queued. It spends tokens, up to the limits in its `team.yaml` | the owner's, each time: a go on an issue is not it | agent: the orchestrator, which asks first and says the limit, with `d9r team start`. It refuses in a project that is behind, unless the owner said to start the team anyway, for that one run | the engine's record of the run |
 | **look after the team** | The team is watched while it works, and brought back once when the program that runs it dies | nobody's: it follows from the start | agent: the orchestrator, with `d9r team watch` and `revive` | what it did, said to the owner |
 | **think** | Think something through with the owner, before it is anybody's work | the owner's | agent: the thinker | what was decided, as a comment on the issue it was about, and the issues it files |
 
@@ -137,6 +138,10 @@ true for every project of that type becomes the type (the `d9r:project` skill).
 **A project that is not set up** has no page or no team. Filing an issue, and asking what waits, work
 there all the same. An agent that needs what is missing, to build, release or install, does not guess
 it: it says what is missing and that `/d9r:setup` makes it.
+
+**A project that is behind** has a page that is behind its type or this protocol, or a team that is behind its reference, as
+`d9r project` and `d9r team` say it. What the project changed itself does not make it behind. Everything works there as
+before, also a team that is at work already; only a team is not started.
 
 ## The levels of test
 

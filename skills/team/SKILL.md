@@ -17,8 +17,8 @@ argument-hint: '[add <reference> | update <name> | remove <name> | status | timi
 
 The first, `status` and `timings` answer a question. Run any other only when the owner asks for it.
 
-- An update is refused when the copy was changed here and the reference changed too: that is the
-  `d9r:team-design` skill.
+- An update is refused when the copy was changed here and the reference changed too: the two are brought together with the
+  `d9r:setup` skill ("bring this project up to date").
 - A removal of a team that exists nowhere else is refused without `--yes`: add it only on the owner's
   word for that.
 - Nobody asks for the team to start: it is put to work by the owner's go on an issue, and stops by

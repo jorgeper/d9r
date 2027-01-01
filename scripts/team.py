@@ -8,6 +8,7 @@ project's team is a copy of one, or a team made for that project alone, in the r
     d9r team add factory            copy the reference team "factory" into this project
     d9r team add factory --as dev   the same, under another name here
     d9r team update factory         bring this project's copy up to its reference
+    d9r team update factory --carried-over   what the reference has new was brought by hand into a copy that was changed here
     d9r team remove factory         take a team out of this project
     d9r team status                 is the team at work, and how is it doing
     d9r team stop                   stop it
@@ -75,6 +76,18 @@ def folders(parent):
     return sorted(path for path in parent.iterdir() if path.is_dir()) if parent.is_dir() else []
 
 
+def behind(folder):
+    """Has the reference of this copy changed since? (what, how it is brought up to date), or None."""
+    origin = origin_of(folder)
+    reference = REFERENCES / origin["reference"] if origin else None
+    if not origin or not reference.is_dir() or digest(reference) == origin["digest"]:
+        return None
+    here = digest(folder) != origin["digest"]
+    return (f"the reference {reference.name} has changed since" + (", and so has this project's copy" if here else ""),
+            "Both were changed, so the two are brought together: say \"bring this project up to date\", the d9r:setup skill" if here
+            else f"To bring it up to date: d9r team update {folder.name}")
+
+
 def show(args):
     references = folders(REFERENCES)
     print("Reference teams, in the Deliverator:")
@@ -89,24 +102,22 @@ def show(args):
         return
     print("\nThis project's teams:")
     for folder in teams:
-        try:
-            origin = json.loads((folder / ORIGIN).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        origin = origin_of(folder)
+        if not origin:
             print(f"  {folder.name}: made for this project, from no reference")
             continue
-        notes = []
+        notes, late = [], behind(folder)
         reference = REFERENCES / origin["reference"]
         if not reference.is_dir():
             notes.append("that reference is no longer in the Deliverator")
-        elif digest(reference) != origin["digest"]:
+        elif late:
             notes.append("the reference has changed since")
         if digest(folder) != origin["digest"]:
             notes.append("changed here")
         print(f"  {folder.name}: from the reference {origin['reference']} of d9r {origin['d9r']}"
               + (" (" + ", ".join(notes) + ")" if notes else " (the same as the reference)"))
-        if reference.is_dir() and digest(reference) != origin["digest"]:
-            print("    It is BEHIND. " + (f"To bring it up to date: d9r team update {folder.name}" if digest(folder) == origin["digest"] else
-                                          "Both were changed, so the two are brought together in a conversation: the d9r:team-design skill"))
+        if late:
+            print(f"    It is BEHIND. {late[1]}")
     if not teams:
         print("  (none: nothing can be built here until it has one. d9r team add <reference>)")
     else:
@@ -163,9 +174,14 @@ def update(args):
               + (" It was changed here." if digest(target) != origin["digest"] else ""))
         return
     if digest(target) != origin["digest"]:
-        raise Refused(f"The team \"{args.name}\" was changed in this project, and its reference has changed too. A copy "
-                      "over it would lose what was changed here: bringing the two together is a conversation: "
-                      "the d9r:team-design skill.")
+        if not args.carried_over:
+            raise Refused(f"The team \"{args.name}\" was changed in this project, and its reference has changed too. A copy over "
+                          "it would lose what was changed here. To bring the two together, say \"bring this project up to "
+                          f"date\": the d9r:setup skill. Then: d9r team update {args.name} --carried-over")
+        write_origin(target, reference)
+        print(f"Recorded: the team \"{args.name}\" has what is new in the reference {reference.name} of d9r {plugin_version()}, "
+              "brought in by hand. None of its other files was touched. It is not committed.")
+        return
     shutil.rmtree(target)
     shutil.copytree(reference, target, ignore=shutil.ignore_patterns("__pycache__"))
     write_origin(target, reference)
@@ -199,7 +215,9 @@ def main(argv=None):
     sub = commands.add_parser("add", help="copy a reference team into this project")
     sub.add_argument("reference")
     sub.add_argument("--as", dest="name", help="the team's name in this project, when not the reference's")
-    commands.add_parser("update", help="bring a team of this project up to its reference").add_argument("name")
+    sub = commands.add_parser("update", help="bring a team of this project up to its reference")
+    sub.add_argument("name")
+    sub.add_argument("--carried-over", action="store_true", help="what is new in the reference was brought by hand into a copy that was changed here")
     sub = commands.add_parser("remove", help="take a team out of this project")
     sub.add_argument("name")
     sub.add_argument("--yes", action="store_true", help="also when what is in it is nowhere else")

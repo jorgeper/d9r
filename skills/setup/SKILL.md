@@ -1,9 +1,11 @@
 ---
 name: setup
-description: Set a project up for the Deliverator, or finish a setup that is half done - check the swarm engine, give the project its page (d9r.md) from a project type, give it a team, and make the labels. Use when the owner says "set this project up", "set up d9r here", "get this repo ready", and when an agent found that the project has no page or no team.
+description: Set a project up for the Deliverator as it is installed now - its page (d9r.md) from a project type, its team, its labels - whether nothing is there yet, a setup is half done, or the project is behind a newer version. Use when the owner says "set this project up", "set up d9r here", "get this repo ready", "bring this project up to date", "bring our page up to date", "bring our team up to date", and when an agent found that the project has no page or no team.
 ---
 
 # Setting a project up
+
+**"Bring this project up to date"** is the last part of this page, and only that: go there.
 
 Go through these in order. Each begins with a look, and is left out when the look shows it is done:
 a setup that was half done is finished, and nothing is done twice. Ask one thing at a time, each with
@@ -15,8 +17,8 @@ same: the rest needs no engine.
 
 **2. The project's type.** `d9r project`.
 
-- It has a page: say which type it came from. When `d9r project` says that it is behind, say with what, and bring it up to
-  date with the `d9r:project` skill when the owner says yes. Then step 3.
+- It has a page: say which type it came from. When `d9r project` says that it is behind, say with what, and
+  ask whether to bring the project up to date, as the last part of this page says. Then step 3.
 - It has none: show the project types, and ask which this project is. Suggest one from what the repo
   holds. Then `d9r project add <type>`.
 - It is of no type on the list: `d9r project add plain`, the empty page. Say that when this project's
@@ -45,8 +47,7 @@ they said so, after hearing the time.
 
 **4. The team.** `d9r team`.
 
-- It has one: go on. When `d9r team` says that it is behind, say so, and bring it up to date as it says when the owner
-  says yes.
+- It has one: go on. When `d9r team` says that it is behind, and the owner has not said yes to that in step 2, ask as there.
 - It has none: `d9r team add software-factory`, the team every project can use, and say so in one
   line. Ask whether another one is wanted only when the list has others. Read the new team's
   `README.md`, and say what it needs that this machine or this project lacks.
@@ -66,3 +67,38 @@ open and what each blocks, what is not committed. Then what comes next, as three
 3. Tell it what to work on.
 
 Say that line as a command to type in a terminal, not here.
+
+## Bringing a project up to date
+
+"Bring this project up to date": its page first, then its team. Those words are the owner's yes to both; when they name only
+the page or only the team, do that one. What is not behind is left alone, whatever was changed in it.
+
+**1. The page.** `d9r project`. Where it says BEHIND:
+
+- Its type has changed: `d9r project update`. It brings up to date what was not changed here, and names the files it left.
+  Bring the two versions of each of those together, as below. Then `d9r project update --carried-over`, which records it.
+- It is behind the protocol: do what the line says. Where a time was not measured, run the `d9r check <level> --write` of that
+  line yourself: no time is ever written by hand. Tell the owner of a smoke test over its limit.
+
+**2. The team.** `d9r team`. For each team that is BEHIND: `d9r team update <name>`. When that is refused because the team was
+changed here too, bring the two versions of each of its files together, as below, and check the result with
+`neural-swarm validate team/<name>/team.yaml`. Then `d9r team update <name> --carried-over`, which records it. A team that is at
+work keeps what it started with.
+
+**3. Look again.** `d9r project` and `d9r team` no longer say BEHIND. Tell the owner in a few lines what is new, what of the
+project's own was kept, and that nothing is committed: that is theirs to do.
+
+**Two versions of a file are brought together from three.** The project's own; the new one, in `project-types/<type>/` or
+`teams/<reference>/` of the folder that `d9r where` prints; and the one both came from, which is the same file at the tag
+`v<version>` of the Deliverator's repo on GitHub, with the version that `.d9r/type.json` or the team's `reference.json` names.
+Put the last two in a temporary folder, with the line endings of the project's file, and run
+`git merge-file -p <the project's> <the one both came from> <the new one>`: it writes no file, and marks where the two meet.
+
+- Changed on one side only: take it, and do not ask. A file the project added stays. One that is new in the reference is added;
+  one that is gone from it goes, unless it was changed here.
+- **Changed on both sides, in the same place: ask the owner**, one place at a time: what the project says, what the new version
+  says, and your suggestion. Until they answer, the project's own words stay, and nothing is recorded with `--carried-over`.
+- The one both came from cannot be had: compare the other two, and ask about each difference where you cannot tell whose it is.
+
+Nothing that was changed in the project is ever lost without the owner's word for that very thing. Read each file once more
+against what it was before (`git diff`).
