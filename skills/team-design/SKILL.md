@@ -62,8 +62,8 @@ nothing there unasked, and nothing in the project either.
 
 ## Rules
 
-- Check every team file you write: `neural-swarm validate <file>`. Say what it said. When the command
-  is not on this machine, say that the file was not checked.
+- Check every team file you write: `d9r team check <file>`. Say what it said. When the swarm
+  engine is not on this machine, say that the file was not checked.
 - Start with as few agents as the work needs. An agent that is never woken costs nothing, and one that
   is woken reads the whole project first.
 - A reviewer or a judge runs on another model than the builders where the owner has one: that is what

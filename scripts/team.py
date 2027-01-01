@@ -15,8 +15,9 @@ project's team is a copy of one, or a team made for that project alone, in the r
     d9r team stop                   stop it
     d9r team tell "<text>"          a message to the team's lead
     d9r team timings [run]          where the time of a run went
+    d9r team check [team or file]   would the swarm engine take its team.yaml, with the limits it is started with
 
-The last four, and the orchestrator's start, watch and revive, are in running.py.
+The last five, and the orchestrator's start, watch and revive, are in running.py.
 
 A copy remembers where it came from, in reference.json in its folder. So `d9r team` can say when the
 reference has changed since, and when the copy was changed here.
@@ -246,7 +247,7 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] in ("status", "start", "stop", "tell", "watch", "revive", "timings"):
+    if argv and argv[0] in ("status", "start", "check", "stop", "tell", "watch", "revive", "timings"):
         import running
         return running.main(argv)
     parser = argparse.ArgumentParser(prog="d9r team", description="A project's teams, and the reference teams.")

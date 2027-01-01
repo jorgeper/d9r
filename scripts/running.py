@@ -10,6 +10,8 @@
                                   where the time of a run went: the newest one, or the one named, also while it
                                   runs. Counted without a model, and kept as timings.json in the run's folder.
                                   README.md, "The timings of a run", has its fields
+    d9r team check [team or file] would the swarm engine take this team.yaml, held against the limits that start gives
+                                  it. It starts nothing. It ends with 1 when the file does not pass
 
 The orchestrator's own tools:
 
@@ -236,6 +238,11 @@ def said(text):
     return names, int(budget.group(1)) if budget else None, int(minutes.group(1)) if minutes else None
 
 
+def limits_for(names, budget):
+    """The limits the engine holds a team's file against: what the file says itself, in place of the engine's own."""
+    return ["--max-agents", len(names)] + (["--max-tokens", budget] if budget else [])
+
+
 def parsed(path):
     """A team.yaml as YAML, read by this Python when it can, or else by the engine's. None when neither can."""
     try:
@@ -419,12 +426,9 @@ def start(args):
         raise Refused(f"The team {team.name} is not ready: its team.yaml still leaves open {', '.join(still).lower()}. "
                       "Filling them in is a conversation: the d9r:team-design skill.")
     names, budget, minutes = said(text)
-    agents = len(names)
-    cmd = [ENGINE, "launch", team / "team.yaml", "--project", root, "--max-agents", agents]
-    if budget:
-        cmd += ["--max-tokens", budget]
+    cmd = [ENGINE, "launch", team / "team.yaml", "--project", root, *limits_for(names, budget)]
     dead, before = one(root, None, ("dead",)), runs(root)[:1]
-    limits = (f"{agents} agents" + (f", {minutes} minutes" if minutes else "")
+    limits = (f"{len(names)} agents" + (f", {minutes} minutes" if minutes else "")
               + (f", {budget / 1e6:.0f} million tokens" if budget else ""))
     late = [f"its page, d9r.md: {what}" for what in pages.all_behind(root)]
     late += [f"its team {team.name}: {what}" for what, _ in filter(None, [copies.behind(team)])]
@@ -453,6 +457,18 @@ def start(args):
         print(f"An earlier run, {dead.name}, stopped without finishing. It was left as it is: `d9r team stop {dead.name}` ends it.")
     for folder in filter(uncounted, before):
         where_it_went(root, folder)
+
+
+def check_file(args):
+    file = pathlib.Path(args.team or "")
+    if not file.is_file():
+        file = pick_team(project(), args.team) / "team.yaml"
+    names, budget, _ = said(file.read_text(encoding="utf-8"))
+    code, out = run(engine(), "validate", file, *limits_for(names, budget))
+    print(f"{file.as_posix()} " + ("passes." if code == 0 else "does NOT pass, and a team could not be started with it.")
+          + f" The swarm engine says:\n{out}")
+    if code != 0:
+        sys.exit(1)
 
 
 def programs():
@@ -680,6 +696,8 @@ def main(argv=None):
     sub.add_argument("--owner-said-anyway", action="store_true",
                      help="the owner heard, in this conversation, what this project is behind in, and said to start the team anyway, "
                      "for this one run")
+    commands.add_parser("check", help="would the swarm engine take a team's file, with the limits that start gives it").add_argument(
+        "team", nargs="?", help="a team of this project, or any team.yaml: this project's team when none is named")
     commands.add_parser("stop", help="stop the team").add_argument("run", nargs="?")
     sub = commands.add_parser("tell", help="a message to the team, from the operator")
     sub.add_argument("text")
@@ -696,7 +714,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     as_json = getattr(args, "json", False)
     try:
-        {"start": start, "stop": stop, "tell": tell, "watch": watch, "revive": revive, "timings": show_timings}.get(args.command, show)(args)
+        {"start": start, "check": check_file, "stop": stop, "tell": tell, "watch": watch, "revive": revive, "timings": show_timings}.get(args.command, show)(args)
     except Refused as refusal:
         rules.emit(rules.document(rules.Parser.command, "refused", message=str(refusal))) if as_json else print(f"Refused: {refusal}")
         sys.exit(2)
