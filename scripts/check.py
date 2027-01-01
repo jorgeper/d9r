@@ -135,9 +135,11 @@ def tell_owner(name, took, limit):
                           [board.PRIORITIES[-1], board.NEEDS_OWNER])
     number = url.rsplit("/", 1)[-1] or "?"      # no address with --dry-run
     board.comment(number, f"**{name}:** {board.opening('question')} the smoke test is over its limit. {times} What should be done?\n\n"
-                  "1. Make it faster: say go on this issue.\n"
+                  f"1. Make it faster: `d9r answer {number} --body \"Make it faster\"`, which settles this question, and then "
+                  f"`d9r go {number}`, which has it built.\n"
                   f"2. Give it more time: a line `Smoke limit: 45 seconds`, with the number you want, under \"{PART}\" in `{PAGE}`. "
-                  "Then close this issue.\n\n"
+                  f"Then `d9r close {number} --body \"It has more time now\"`.\n\n"
+                  "Or say either to the orchestrator, in your own words.\n\n"
                   "Without an answer nothing stops: the team goes on, with the smoke test as slow as it is.")
     return f"It is on the owner's list: {url}" if url else "With --dry-run the owner was not told."
 

@@ -332,6 +332,8 @@ def go(args):
             comment(number, f"**d9r:** {opening('grades')} this is a P0, and it is not built before the owner has said yes to its Done when.")
         waits = " It waits for the owner's yes on its Done when before it is built." if ungraded else ""
         print(f"#{number} {it['title']}: queued.{waits}")
+        if NEEDS_OWNER in it["labels"] and not ungraded:      # a go is no answer: what was asked may be something else
+            print(f"  What was asked on it still waits for the owner's answer: d9r answer {number}")
 
 
 def start(args):

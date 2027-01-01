@@ -10,6 +10,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -127,6 +128,35 @@ class Check(Project):
         by, kind, text = board.said(comment[3])       # as `d9r waiting` reads it
         self.assertEqual((by, kind), ("dev-1", "question"))
         self.assertIn("It took 56.0 seconds, and its limit is 30.", text)
+
+    def test_the_owners_answer_settles_it_with_the_commands_it_names(self):
+        (create, comment) = self.over("--as", "dev-1")[2]
+        labels = {create[at + 1] for at, word in enumerate(create) if word == "--label"}
+
+        def gh(*args, **_):
+            if args[:2] == ("issue", "view"):
+                return json.dumps({"number": 31, "title": check.OVER, "state": "OPEN", "body": "", "labels": [{"name": name} for name in labels]})
+            labels.update(args[at + 1] for at, word in enumerate(args) if word == "--add-label")
+            labels.difference_update(args[at + 1] for at, word in enumerate(args) if word == "--remove-label")
+            return ""
+
+        def type_it(line):
+            out = io.StringIO()
+            with mock.patch.object(board, "gh", gh), mock.patch.object(sys, "argv", shlex.split(line)), contextlib.redirect_stdout(out):
+                board.main()
+            return out.getvalue()
+
+        answer, go, close = re.findall(r"`(d9r [^`]+)`", comment[3])
+        self.assertIn("still waits for the owner's answer: d9r answer 31", type_it(go))      # a go alone settles nothing, and says so
+        self.assertIn(board.NEEDS_OWNER, labels)
+        labels.discard(board.QUEUED)
+        type_it(answer)
+        self.assertNotIn("still waits", type_it(go))
+        self.assertEqual(labels, {"P2", board.QUEUED})
+        labels.update({board.NEEDS_OWNER})
+        labels.discard(board.QUEUED)
+        self.assertIn("closed without being built", type_it(close))      # the second way, from where the question was asked
+        self.assertEqual(labels, {"P2"})
 
     def test_the_owner_is_told_once(self):
         out, _, wrote = self.over("--as", "dev-2", issues=[{"number": 31, "title": check.OVER}])

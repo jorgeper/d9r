@@ -5,6 +5,7 @@
 - The smoke test has a time limit, 30 seconds unless a project's page names another, and `d9r check` measures it: it runs a
   level of the project's tests, says how long it took, and warns. When an agent of a team ran it, the warning comes to you as
   an issue that waits on you. `protocol.md`, "The levels of test", says once what smoke and full are and when each is run.
+- `d9r go` on an issue where an agent's question is still open says so: a go is no answer, and the question stays on your list.
 - In the team `software-factory` the full test is run once for a change, by the developer, right before the merge. A project
   that has the team gets this with `d9r team update`.
 - `d9r project` and `d9r team` say when a project's page or team is behind, and what brings it up to date, and the orchestrator
