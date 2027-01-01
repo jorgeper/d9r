@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.2 - 2026-12-31
+
 - The engine's commit is under the prompt only when what is installed is not exactly a release, with a `+` when the clone
   held changes that were not committed. An engine that an older d9r installed shows its version alone, or nothing when
   that was not recorded, until the next `d9r engine install`.
