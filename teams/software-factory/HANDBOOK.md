@@ -108,7 +108,10 @@ take the first `queued` issue itself, and tells `lead`.
 own, and `in-progress`. In its folder: `git fetch origin`, then
 `git switch -c issue-<number>-<two-words> origin/main`. Build the smallest change that passes "Done
 when". Run it and look at it early and often; when unsure about an idea, try it and look, before
-thinking long. Do not polish. **Write the unit tests with the change**, and run them all the time, as
+thinking long. Do not polish. **Try it with what the repo has**: "Try a change" in `d9r.md` names the command that
+starts a test copy, the one that cleans up after it, the stand-ins and the page driver. Use those, and make none of your own
+beside them. One that you need and the repo does not have goes into the repo with your change, made so that the next one can use it, and
+into its row on that page; where "Do not change" names the page, write the row on the pull request, for the owner. **Write the unit tests with the change**, and run them all the time, as
 "Check it" in `d9r.md` says: a fix brings a test that fails without it; what can only be seen or heard
 needs none, and you say so on the pull request. A change a person who uses the project would notice gets a line under
 `## Unreleased` in `CHANGELOG.md`, in the same commit.
@@ -151,7 +154,9 @@ folder (`git fetch origin`, then `git checkout --detach origin/<the branch>`), a
 the reviewer's `To try`. It does not go through the list again, nor run the full test: it **tries to
 break what the list promises**, by really using what was built, as "Try a change" in `d9r.md` says. Two
 quick presses, a restart at a bad moment, a second way to the same thing, whatever a person might do that
-the list does not name. `main` is run beside the change only when something breaks: what breaks there
+the list does not name. It uses the test copy, the stand-ins and the page driver that are named there, and cleans up
+with the command that is. A helper it needed and had to make does not stay in its folder: it gives the developer the
+file, who adds it to the branch as in step 2. Only the reviewer looks at that, and nothing is tried again for it. `main` is run beside the change only when something breaks: what breaks there
 too, and the issue does not ask for, is no fail, and goes into a follow-up issue as in step 4.
 **At ten minutes the test stops**, or sooner when nothing worth trying is left. One comment:
 `**tester-1:** Test passed` or `Test failed`, with what it tried, what broke, what it did not reach, and

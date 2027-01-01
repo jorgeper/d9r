@@ -30,6 +30,7 @@ TYPES = PLUGIN / "project-types"
 PAGE = "d9r.md"
 ORIGIN = pathlib.Path(".d9r") / "type.json"
 PARTS = ("Run it", "Check it", "Try a change", "Do not change", "Limits", "Team", "Release", "Install")
+TEST_COPY = ("Start a test copy", "Clean up after it", "Kept apart from", "Stand-ins", "Page driver")    # protocol.md, "The test copy"
 NEEDED = {"Run it": "a team cannot start the project", "Check it": "nobody can tell whether a change is ready",
           "Try a change": "a tester cannot look at a change", "Release": "no version can be cut",
           "Install": "nothing can be installed"}
@@ -90,11 +91,23 @@ def parts_of(text):
     return found
 
 
+def no_test_copy(text):
+    """What a page's "Try a change" does not say of protocol.md, "The test copy". "none yet" says it."""
+    part = parts_of(text).get("Try a change")
+    if not part:
+        return []
+    rows = [[cell.strip("* ") for cell in check.split(line)[1:3]] for line in part.splitlines() if line.startswith("|")]
+    there = [row[0].lower() for row in rows if len(row) == 2 and row[1]]
+    lacks = [name for name in TEST_COPY if not any(label.startswith(name.lower()) for label in there)]
+    return [f"\"Try a change\" has no row for: {', '.join(lacks)}. The table is in protocol.md, \"The test copy\", and what "
+            "the project has not got yet is written \"none yet\""] if lacks else []
+
+
 def behind(text):
-    """What in a page's "Check it" does not follow protocol.md, "The levels of test"."""
-    part, found, said = parts_of(text).get("Check it"), check.levels(text), []
+    """What in a page does not follow protocol.md, "The levels of test" and "The test copy"."""
+    part, found, said = parts_of(text).get("Check it"), check.levels(text), no_test_copy(text)
     if part and not found:
-        return ["\"Check it\" has no table of the levels of test that d9r check can read"]
+        return [*said, "\"Check it\" has no table of the levels of test that d9r check can read"]
     if re.search(r"^\|.*who runs it", part or "", re.I | re.M):
         said.append("\"Check it\" has a column for who runs each level: the protocol says that now, and the column comes out")
     for level, row in found.items():

@@ -26,7 +26,18 @@ TODO: the three commands. How this project's suite is made faster when it is ove
 files in parallel. And only when it is still over: how the tests around a change are picked.
 
 ## Try a change
-TODO: how a person sees one change in a minute, without touching what they use every day.
+| To try a change | Here |
+|---|---|
+| **Start a test copy** | TODO |
+| **Clean up after it** | TODO |
+| **Kept apart from** | TODO |
+| **Stand-ins** | TODO |
+| **Page driver** | TODO |
+
+What each row holds: the Deliverator's `protocol.md`, "The test copy". What this project has not got yet is written
+"none yet", and the first change that needs it brings it, into this repo.
+
+TODO: the five rows, and how a person sees one change in a minute, without touching what they use every day.
 
 ## Do not change
 TODO: the files and folders that are the owner's: nobody edits them without being asked.
