@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The timings of a run count a smoke test or a full test also when an agent ran it inside `cmd /c "..."` or with the path of
+  `d9r` in a variable, as happens all the time on Windows. They no longer count one that only stands in a text. For an issue
+  that was merged and whose full test could not be recognised, they and the retrospective say that it is not known, and no
+  longer look as if it was not run. `d9r team timings <run>` counts an earlier run again.
+
 ## 0.8.0 - 2027-01-01
 
 - "Bring this project up to date" and designing a team no longer say that the file of the team `software-factory` fails when

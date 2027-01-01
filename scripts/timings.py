@@ -17,6 +17,7 @@ import time
 from datetime import datetime, timezone
 
 import board as rules
+import shell
 
 FILE = "timings.json"
 UNKNOWN = "not known"
@@ -653,49 +654,74 @@ def commands(page):
     return found
 
 
-def pattern(command):
-    """A command where a command can stand in a shell's line: whole, and its file under any folder. What the page
-    leaves open, as in `bun test <the files>`, is anything."""
-    command, *open_ = command.split("<", 1)
-    words = []
-    for word in command.split():
-        words.append((r"(?:[^\s;|&]*/)?" if "/" in word or words and "." in word else "") + re.escape(word.replace("\\", "/")))
-    return re.compile(r"(?:^|[\n;&|({=])\s*(?:time\s+)?(?:\w+=\S+\s+)*" + r"\s+".join(words) + (r"(?=\s*[^\s;&|)}>])" if open_ else r"(?=\s*(?:$|[\n;&|)}>]|\d>))"))
+def wanted(command):
+    """What a command of the page runs, to find it among what a line runs: [(words, whether the last one is only how a word begins)].
+    What the page leaves open, as in `bun test <the files>`, is anything."""
+    command, *is_open = command.split("<", 1)
+    its = [(words, False) for words in shell.runs(command)]
+    if is_open and its:
+        its[-1] = its[-1][0] + [""] * command.endswith(" "), True
+    return its
 
 
-# `d9r check [level]` runs a level of the project's tests: the smoke test when none is named
-CHECK = re.compile(r"(?:^|[\n;&|({=])\s*(?:\w+=\S+\s+)*(?:[^\s;|&]*python[\d.]*(?:\.exe)?[\"']?\s+)?"
-                   r"(?:([\"'])(?:[^\"'\n]*/)?d9r(?:\.py|\.cmd)?\1|(?:[^\s;|&\"']*/)?d9r(?:\.py|\.cmd)?)\s+check\b([^\n;&|)}]*)")
+def same(words, want, is_open):
+    """Whether these words are that command: whole, its file under any folder."""
+    words, want = ([re.sub(r"^\./", "", word.replace("\\", "/")) for word in of] for of in (words, want))
+    if len(words) < len(want) or len(words) > len(want) and not is_open or shell.name(words[0]) != shell.name(want[0]):
+        return False
+    last = len(want) - 1
+    return all(f"/{word}".find(f"/{its}") >= 0 if is_open and at == last else word == its or re.search(r"[/.]", its) and word.endswith(f"/{its}")
+               for at, (word, its) in enumerate(zip(words, want)) if at)
 
 
-def suites(record, root, begin, worked):
+def checked(words, output):
+    """The level of the project's tests that `d9r check [level]` ran: the smoke test when none is named. None for any other
+    command. A file or a level in a variable that its line does not set is told by what stands around it, or by the output."""
+    while words and (shell.name(words[0]) == "python" or words[0][:1] == "-"):
+        words = words[1:]
+    if words[1:2] != ["check"] or not re.fullmatch(r"d9r(?:\.py)?|\$.+", words[0] if words[0][:1] == "$" else shell.name(words[0])):
+        return None
+    ran = [level for level in ("full", "smoke", "unit") if re.search(rf"{level} test(?:s)? (?:passed in|FAILED after) ", output, re.I)]
+    named = next((word for word in words[2:] if word in ("unit", "smoke", "full") or word[:1] == "$"), "smoke")
+    if named[0] == "$":
+        named = next(iter(ran), None)
+    if {"--help", "-h", "--dry-run"} & set(words) or "Refused:" in output and named not in ran:
+        return None      # of several commands in one line, it may be another that was refused
+    return named
+
+
+def suites(record, root, begin, worked, merged=()):
     """How often the smoke test and the full test ran, and how long. One call counts at the highest level it holds;
-    where both levels have the same command, as the smoke test."""
+    where both levels have the same command, as the smoke test. An issue that was merged without a full test that could be
+    recognised is named: it is not known that there was none."""
     have = commands(as_it_was(root, "d9r.md", begin))
-    look = {level: [pattern(command) for command in its] for level, its in have.items()}
+    look = {level: [each for command in its for each in wanted(command)] for level, its in have.items()}
     if have["full"] == have["smoke"]:
         look["full"] = []
     found = {level: {"command": its or None, "runs": [] if its else None} for level, its in have.items()}
     for call in record["calls"]:
-        line = call["shell"].replace("\\", "/")
-        if not line:
-            continue
-        times = {level: min((len(each.findall(line)) for each in its), default=0) for level, its in look.items()}
-        for _, rest in CHECK.findall(line):
-            named = next((word for word in rest.split() if word in ("unit", "smoke", "full")), "smoke")
-            if named in times and not re.search(r"--help|--dry-run", rest) and "Refused:" not in call["output"]:
-                times[named] += 1
+        ran = shell.runs(call["shell"]) if call["shell"] else []
+        times = {level: min((sum(same(words, *each) for words in ran) for each in its), default=0) for level, its in look.items()}
+        for words in ran:
+            level = checked(words, call["output"])
+            if level in times:
+                times[level] += 1
         level = "full" if times["full"] else "smoke" if times["smoke"] else None
         if level:
             issue = next((span["issue"] for span in worked.get(call["agent"], []) if span["from"] <= call["at"] < span["to"]), None)
             found[level]["runs"] = found[level]["runs"] or []
             found[level]["runs"].append({"at": call["at"], "agent": call["agent"], "issue": issue, "times": times[level],
                                          "seconds": round(call["to"] - call["at"], 1) if call["to"] else None})
+    seen = found["full"]["runs"]
+    unseen = [number for number in merged if all(run["issue"] != number for run in seen)] if seen is not None else None
     for its in found.values():
         runs = its["runs"]
+        if its is found["full"] and unseen and not runs:
+            runs = None
         its["times"] = sum(run["times"] for run in runs) if runs is not None else None
         its["seconds"] = round(sum(run["seconds"] or 0 for run in runs)) if runs is not None and any(run["seconds"] is not None for run in runs) else None
         its["seconds_not_known_for"] = sum(run["seconds"] is None for run in runs) if runs is not None else None
+    found["full"]["not_seen_for"] = unseen
     return found
 
 
@@ -784,8 +810,9 @@ def whole(folder, db, how, root):
             "working_seconds": totals(its, "working"), "waiting_seconds": waited(its),
             "rounds": [{key: value for key, value in entry.items() if key != "issue"} for entry in rounds[number]], "spans": its})
 
+    merged = [it["number"] for it in sorted(listed, key=lambda it: it["merged_at"] or 0) if it["merged_at"]]
     last = last_of(listed, worked, begin) if how != "running" else None
-    tests = suites(record, root, begin, worked)
+    tests = suites(record, root, begin, worked, merged)
     team = team_of(swarm, root, begin)
     agents = []
     for name, facts in record["agents"].items():
@@ -809,6 +836,9 @@ def whole(folder, db, how, root):
             lacks(f"how often the {level} test ran", 'd9r.md names no command for it under "Check it"')
     if tests["full"]["command"] and tests["full"]["command"] == tests["smoke"]["command"]:
         lacks("which runs of the whole suite were a full test", "it is the command of the smoke test too, and only `d9r check full` tells them apart")
+    elif tests["full"]["not_seen_for"]:
+        lacks("whether the full test was run for " + ", ".join(f"#{number}" for number in tests["full"]["not_seen_for"]),
+              "no command that was seen could be told to be it, which does not mean that it was not run")
     unseen = sum(entry["kind"] in KINDS and not entry["began_at"] for its in rounds.values() for entry in its)
     if unseen:
         lacks(f"when {unseen} of the reviews and tests began", "no turn of an agent could be told to be about them")
@@ -817,7 +847,7 @@ def whole(folder, db, how, root):
         "team timings", run=folder.name, repo=repo, team=team, state=record["stretches"][-1]["ended"], made_at=time.time(),
         from_github=on_github, began_at=begin, ended_at=end, seconds=round(sum(ran)), down_seconds=round(end - begin - sum(ran)),
         stretches=[{"from": one["from"], "to": one["to"], "ended": one["ended"]} for one in record["stretches"]],
-        merged=[it["number"] for it in sorted(listed, key=lambda it: it["merged_at"] or 0) if it["merged_at"]],
+        merged=merged,
         ended_on=last, suites=tests, issues=listed, agents=agents, missing=missing))
 
 

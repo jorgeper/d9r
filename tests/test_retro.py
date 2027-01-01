@@ -69,6 +69,15 @@ class Retro(unittest.TestCase):
         self.assertIn(f"{retro.MINUTES} minutes", out)
         self.assertIn(f"{retro.TOKENS:,} tokens", out)
 
+    def test_a_full_test_that_was_not_recognised_is_not_said_to_be_missing_from_the_run(self):
+        self.ended()
+        out, _ = self.d9r("numbers")
+        self.assertIn("whether the full test was run for #7 (no command that was seen could be told to be it, which does not mean that it was not run)", out)
+        self.assertIn("full test ran not known", out)
+        its = {"times": 3, "runs": [], "seconds": None}
+        doc = {"seconds": 60, "merged": [7, 8], "agents": [], "issues": [], "suites": {"full": {**its, "not_seen_for": [8]}, "smoke": its}}
+        self.assertEqual([retro.key_numbers(doc)[f"{level} test ran"] for level in ("full", "smoke")], ["at least 3", 3])
+
     def test_the_limit_that_is_said_before_it_starts_is_the_one_that_is_kept(self):
         page = (pathlib.Path(retro.__file__).resolve().parent.parent / "skills" / "retro" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn(f"at most {retro.MINUTES} minutes and {retro.TOKENS:,} tokens", next(line for line in page.splitlines() if line.startswith("description:")))
