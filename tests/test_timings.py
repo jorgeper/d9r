@@ -97,9 +97,9 @@ def story():
 
 
 class GitHub:
-    """Stands in for board.gh: one issue and one pull request, with what happened to each."""
+    """Stands in for board.gh: one issue and one pull request, with what happened to each, and more issues where a test needs them."""
 
-    def __init__(self, away=False, edited=None):
+    def __init__(self, away=False, edited=None, more=()):
         def label(minutes, name, on=True):
             return {"__typename": "LabeledEvent" if on else "UnlabeledEvent", "createdAt": at(minutes), "label": {"name": name}}
 
@@ -109,7 +109,7 @@ class GitHub:
         def commit(minutes, sha):
             return {"__typename": "PullRequestCommit", "commit": {"oid": sha, "committedDate": at(minutes), "parents": {"totalCount": 1}}}
 
-        self.away = away
+        self.away, self.more = away, list(more)
         self.issue = {"number": 7, "title": "The cart forgets", "events": [
             label(-60, "queued"), label(3, "queued", False), label(3, "in-progress"), label(3, "dev-1"), label(34, "in-progress", False),
             label(34, "ready"), {"__typename": "ClosedEvent", "createdAt": at(34)}]}
@@ -125,10 +125,39 @@ class GitHub:
             raise RuntimeError("error connecting to api.github.com")
         if args[:2] == ("repo", "view"):
             return "acme/shop\n"
-        kind, it = ("pullRequests", self.pull) if "pullRequests(" in args[-1] else ("issues", self.issue)
+        kind, its = ("pullRequests", [self.pull]) if "pullRequests(" in args[-1] else ("issues", [self.issue, *self.more])
         last = {"hasNextPage": False, "endCursor": None}
-        node = {**it, "createdAt": at(-100), "updatedAt": at(500), "labels": {"nodes": []}, "timelineItems": {"pageInfo": last, "nodes": it["events"]}}
-        return json.dumps({"data": {"repository": {"nameWithOwner": "acme/shop", kind: {"pageInfo": last, "nodes": [node]}}}})
+        nodes = [{"createdAt": at(-100), "updatedAt": at(500), "labels": {"nodes": []}, **it, "timelineItems": {"pageInfo": last, "nodes": it["events"]}} for it in its]
+        return json.dumps({"data": {"repository": {"nameWithOwner": "acme/shop", kind: {"pageInfo": last, "nodes": nodes}}}})
+
+
+def issue(number, minutes, title, *labels, state="OPEN", parent=None, events=()):
+    return {"number": number, "title": title, "state": state, "createdAt": at(minutes), "parent": parent and {"number": parent},
+            "labels": {"nodes": [{"name": label} for label in labels]}, "events": list(events)}
+
+
+def checked(level, how, took, code=None, *failed, limit=True):
+    """The line of `d9r check`, as its own code writes it into a record: behind a line end that is written out."""
+    return ("...\\n" + f"{level} test {how} {took} seconds." + " Its limit is 30 seconds." * (level == "Smoke" and how == "passed in")
+            + (f" Code: {code}." if code else "") + (" Failed: " + " ".join(f"<{name}>" for name in failed) if failed else "") + "\\n")
+
+
+def write_run(folder, root, record, begin=T):
+    """The record as the folder that the engine keeps of a run of the project in root."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "project.json").write_text(json.dumps({"path": str(root)}), encoding="utf-8")
+    (folder / "harness.pid").write_text("4242", encoding="utf-8")
+    (folder / "swarm.json").write_text(json.dumps({"name": "factory", "agents": []}), encoding="utf-8")
+    (folder / "state.json").write_text(json.dumps({"agents": {"dev-1": {"tokens": 3000}}}), encoding="utf-8")
+    with contextlib.closing(sqlite3.connect(folder / "events.db")) as db:
+        db.execute("create table events (id integer primary key, ts real, agent text, type text, data text)")
+        db.execute("create table messages (id integer primary key, ts real, sender text, recipient text, text text, expect_reply integer)")
+        db.executemany("insert into events (ts, agent, type, data) values (?, ?, ?, ?)",
+                       [(begin + minutes * 60, agent, kind, json.dumps(data)) for minutes, agent, kind, data in sorted(record.events, key=lambda event: event[0])])
+        db.executemany("insert into messages (ts, sender, recipient, text, expect_reply) values (?, ?, ?, ?, ?)",
+                       [(begin + minutes * 60, *rest) for minutes, *rest in record.messages])
+        db.commit()
+    return folder
 
 
 class Timings(unittest.TestCase):
@@ -145,21 +174,7 @@ class Timings(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
 
     def run_of(self, record, name="run-a1"):
-        folder = running.RUNS / name
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "project.json").write_text(json.dumps({"path": str(self.root)}), encoding="utf-8")
-        (folder / "harness.pid").write_text("4242", encoding="utf-8")
-        (folder / "swarm.json").write_text(json.dumps({"name": "factory", "agents": []}), encoding="utf-8")
-        (folder / "state.json").write_text(json.dumps({"agents": {"dev-1": {"tokens": 3000}}}), encoding="utf-8")
-        with contextlib.closing(sqlite3.connect(folder / "events.db")) as db:
-            db.execute("create table events (id integer primary key, ts real, agent text, type text, data text)")
-            db.execute("create table messages (id integer primary key, ts real, sender text, recipient text, text text, expect_reply integer)")
-            db.executemany("insert into events (ts, agent, type, data) values (?, ?, ?, ?)",
-                           [(T + minutes * 60, agent, kind, json.dumps(data)) for minutes, agent, kind, data in sorted(record.events, key=lambda event: event[0])])
-            db.executemany("insert into messages (ts, sender, recipient, text, expect_reply) values (?, ?, ?, ?, ?)",
-                           [(T + minutes * 60, *rest) for minutes, *rest in record.messages])
-            db.commit()
-        return folder
+        return write_run(running.RUNS / name, self.root, record)
 
     def d9r(self, *args):
         out, code = io.StringIO(), 0
@@ -471,12 +486,70 @@ class Timings(unittest.TestCase):
         (self.root / "d9r.md").write_text(PAGE.replace("the two above, one after the other", "TODO"), encoding="utf-8")
         self.assertEqual(counted("no-command")[:3], (None, None, ["how often the full test ran"]))
 
+    def test_a_full_test_that_fails_says_whether_the_smoke_test_had_let_it_through(self):
+        one, two = "1a" * 6, "2b" * 6
+        passed, failed = "passed in", "FAILED after"
+        for name, smoke, full, more, said in (
+                ("the-same-code", (passed, one), (failed, one), (), (True, True)),
+                ("other-code", (passed, one), (failed, two), (), (None, True)),
+                ("no-code-in-an-older-run", (passed, None), (failed, None), (), (None, True)),
+                ("smoke-had-failed", (failed, one), (failed, one), (), (False, False)),
+                ("it-passes-the-next-time", (passed, one), (failed, one), ((passed, one),), (False, True)),
+                ("no-smoke", None, (failed, one), (), (None, None))):
+            with self.subTest(name):
+                record = story()
+                if smoke:
+                    record.shell("dev-1", 12, 13, "d9r check smoke", checked("Smoke", smoke[0], 4.5, smoke[1]))
+                for minute, (how, code) in enumerate((full, *more), 14):
+                    record.shell("dev-1", minute, minute + 1, "d9r check full", checked("Full", how, 60.5, code, *["Cart.test_total", "a b"] * (how == failed)))
+                found = self.count(record.add(36, None, "run_done", outcome="quiescent"), name)["suites"]
+                run = found["full"]["runs"][0]
+                self.assertEqual((run["passed"], run["test_seconds"], run["code"], run["failed_tests"]), (False, 60.5, full[1], ["Cart.test_total", "a b"]))
+                self.assertEqual((run["smoke_let_it_through"], run["smoke_passed_before"]), said)
+
+    def test_the_smoke_test_is_held_against_the_limit_on_the_page(self):
+        (self.root / "d9r.md").write_text(PAGE + "\nSmoke limit: 20 seconds\n", encoding="utf-8")
+        record = story()
+        for minute, took in ((12, 19), (13, 21), (14, 25)):
+            record.shell("dev-1", minute, minute, "d9r check smoke", checked("Smoke", "passed in", took))
+        record.call("dev-1", 15, 16, "Bash", {"command": "d9r check smoke"}, "Command running in background with ID: shell7")
+        record.call("dev-1", 17, 17, "Read shell output", {"shellId": "shell7"}, checked("Smoke", "FAILED after", 2))
+        smoke = self.count(record.add(36, None, "run_done", outcome="quiescent"))["suites"]["smoke"]
+        self.assertEqual((smoke["limit_seconds"], smoke["middle_seconds"], smoke["over_limit"]), (20, 21, 2))
+        self.assertEqual([run["passed"] for run in smoke["runs"]], [None, True, True, True, False])      # the first one's command says no result
+
+    def test_what_the_checks_filed_and_a_test_of_several_changes(self):
+        """After #7 and #8 are merged the lead has them tried together. What is filed then is of that test."""
+        def record():
+            it = story()
+            it.shell("reviewer-1", 30, 30, "gh issue create --title 'Left over' --label follow-up --label P2 --parent 7", "https://github.com/acme/shop/issues/12")
+            it.shell("reviewer-1", 30.5, 30.5, "gh issue view 7", "https://github.com/acme/shop/issues/7")
+            it.turn("dev-1", 35, 37, it.say(35, "lead", "dev-1", "Yours: issue #8.")).call("dev-1", 35, 35, "mcp__factory__start", {"issue": 8}, "#8 in progress.")
+            it.shell("dev-1", 35.5, 35.5, "gh pr create --head issue-8-sum", "https://github.com/acme/shop/pull/10")
+            it.call("dev-1", 36, 36, "mcp__factory__merge", {"pull": 10}, "Merged pull request #10 into main. #8 (#8 The sum: merged and closed.)")
+            both = it.say(38, "lead", "tester-1", "Please try #7 (pull request #9) and #8 (#10) TOGETHER on main. #11 is not in yet.")
+            it.turn("tester-1", 38, 45, both)
+            it.shell("tester-1", 44, 44, "gh issue create --title 'The sum is wrong after a merge' --label follow-up --label P1", "https://github.com/acme/shop/issues/13")
+            return it.add(46, None, "run_done", outcome="quiescent")
+        hub = GitHub(more=[issue(8, -50, "The sum", state="CLOSED", events=[{"__typename": "ClosedEvent", "createdAt": at(36)}]), issue(11, -50, "Later"),
+                           issue(12, 30, "Left over", "follow-up", "P2", parent=7), issue(13, 44, "The sum is wrong after a merge", "follow-up", "P1"),
+                           issue(14, 40, "From somebody", "follow-up", "P2"), issue(15, 40, "An idea of the owner's")])
+        for name, hub in (("with", hub), ("without", GitHub(away=True))):
+            with self.subTest(name), mock.patch.object(board, "gh", hub):
+                doc = self.count(record(), name)
+                self.assertEqual(doc["joint_tests"], [{"who": "tester-1", "asked_at": at(38), "ended_at": at(45), "issues": [7, 8], "working_seconds": 420}])
+                self.assertEqual([(one["number"], one["priority"], one["by"], one["check"], one["issue"]) for one in doc["filed"]], [
+                    (12, "P2", "reviewer-1", "review", 7), (13, "P1", "tester-1", "joint test", None), *([(14, "P2", None, None, None)] * (name == "with"))])
+                self.assertEqual(doc["filed"][1]["title"], "The sum is wrong after a merge")
+        self.assertEqual([entry["faults"] for entry in self.count(story(), "again")["issues"][0]["rounds"]], [None, 1, None, None, None, None])
+
     def test_an_old_record_says_what_it_does_not_hold(self):
         (self.root / "d9r.md").write_text(PAGE.replace("`python tests/smoke.py`", "TODO"), encoding="utf-8")
         record = story().add(36, None, "run_done", outcome="quiescent")
         record.events = [(minutes, agent, kind, {**data, "effort": None} if kind == "agent_start" else data) for minutes, agent, kind, data in record.events]
         doc = self.count(record)
-        self.assertEqual(doc["suites"]["smoke"], {"command": None, "runs": None, "times": None, "seconds": None, "seconds_not_known_for": None})
+        self.assertEqual(doc["suites"]["smoke"], {"command": None, "runs": None, "times": None, "seconds": None, "seconds_not_known_for": None,
+                                                  "limit_seconds": None, "middle_seconds": None, "over_limit": None})
         self.assertTrue(all(agent["effort"] is None for agent in doc["agents"]))
         said = " ".join(one["what"] for one in doc["missing"])
         for what in ("the effort of", "the version of the team", "how often the smoke test ran"):

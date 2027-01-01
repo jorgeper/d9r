@@ -16,6 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import board           # noqa: E402
 import retro           # noqa: E402
+import returns         # noqa: E402
 import running         # noqa: E402
 import test_timings    # noqa: E402
 
@@ -23,9 +24,27 @@ T = test_timings.T
 
 
 def one(**fields):
-    return {"title": "Test after the review", "what": "1 test began during a review, of #7", "change": "The test waits", "saves": "9 minutes of testing",
+    return {"about": "run", "title": "Test after the review", "what": "1 test began during a review, of #7", "change": "The test waits", "saves": "9 minutes of testing",
             "loses": "It found nothing here", "sure": "medium", "why_sure": "One run only", "seen_in": ["run-a1"], "belongs": "deliverator",
             "issue": "A test begins before the review is done.", **fields}
+
+
+def verdicts(**said):
+    """Of every kind of check, as it must be of the story: only the review and the test ran."""
+    every = {**dict.fromkeys(("review", "test"), "worth it"), **dict.fromkeys(("joint test", "smoke test", "full test"), "too little to tell")}
+    return {check: {"verdict": said.get(check.replace(" ", "_"), verdict), "why": "As the numbers say"} for check, verdict in every.items()}
+
+
+def checks(*ran, merged=True):
+    """The story with these runs of `d9r check`, one after the other: (level, how, seconds, code, test that failed ...)."""
+    record = test_timings.story()
+    for minute, (level, *its) in enumerate(ran, 11):
+        record.shell("dev-1", minute, minute + 0.5, f"d9r check {level.lower()}", test_timings.checked(level, *its))
+    return record.add(36, None, "run_done", outcome="quiescent")
+
+
+SMOKE, FULL = ("Smoke", "passed in", 4, "1a" * 6), ("Full", "passed in", 60, "1a" * 6)
+SLOW, MISSED = ("Smoke", "passed in", 41, "1a" * 6), ("Full", "FAILED after", 60, "1a" * 6, "Cart.test_total")
 
 
 class Retro(unittest.TestCase):
@@ -46,7 +65,8 @@ class Retro(unittest.TestCase):
         return folder
 
     def write(self, folder, *recommendations, **fields):
-        (folder / retro.DRAFT).write_text(json.dumps({"where_it_went": "Into building.", "since_last": "", "recommendations": list(recommendations), **fields}), encoding="utf-8")
+        (folder / retro.DRAFT).write_text(json.dumps({"where_it_went": "Into building.", "since_last": "", "recommendations": list(recommendations),
+                                                       "verdicts": verdicts(), **fields}), encoding="utf-8")
 
     def made(self, *recommendations, name="run-a1"):
         folder = self.ended(name)
@@ -132,7 +152,7 @@ class Retro(unittest.TestCase):
             self.assertIn("still at work", about("third"))
 
     def test_what_is_given_out_has_a_limit_and_keeps_the_comparison(self):
-        with mock.patch.object(retro, "numbers_of", lambda doc: [f"## {doc['run']}", *["x" * 200] * 1000]):
+        with mock.patch.object(retro, "numbers_of", lambda doc, looks_at: [f"## {doc['run']}", *["x" * 200] * 1000]):
             for at, name in enumerate("abcde"):
                 self.ended(name, at=at)
             out, _ = self.d9r("numbers", "--last", "5")
@@ -176,8 +196,165 @@ class Retro(unittest.TestCase):
         self.write(folder, one(belongs="project", issue="As seen in #7."))      # it stays in this repo
         self.assertEqual(self.d9r("save")[1], 0)
 
+    def test_after_a_run_one_is_made_unless_the_owner_wants_none_and_never_twice(self):
+        folder = self.ended()
+        running.counted(self.root, folder)
+
+        def after():
+            out, code = self.d9r("numbers", "--after-run", "run-a1")
+            self.assertEqual(code, 0, out)
+            cue = retro.cue(self.root, folder)
+            self.assertEqual("STOP HERE" in out, "none by itself" in cue, (out, cue))
+            return cue
+        self.assertIn('with "after the run run-a1"', after())
+        self.assertTrue(json.loads((folder / retro.BEGUN).read_text(encoding="utf-8"))["by_itself"])
+        for line, off in (("**Retrospective after a run:** no", True), ("Retrospective after a run: off, they cost too much", True), ("Retrospective after a run: yes", False)):
+            with self.subTest(line):
+                (self.root / "d9r.md").write_text(f"{test_timings.PAGE}\n{line}\n", encoding="utf-8")
+                self.assertEqual("turns it off" in after(), off)
+                self.assertIn("## run-a1", self.d9r("numbers")[0])      # the owner asks: it is made
+        self.assertEqual(self.d9r("skip", "not this time")[1], 2)      # no team is at work: an older run is not meant
+        with mock.patch.object(running, "state", lambda folder: "running"):
+            self.assertIn("run-a1 gets no retrospective by itself. The next run does", self.d9r("skip", "no retrospective this time")[0])
+        self.assertIn('the owner said so for this run: "no retrospective this time"', after())
+        self.assertIn("## run-a1", self.d9r("numbers")[0])
+        other = self.ended("run-b2", at=9)
+        self.assertIn("gets one now", retro.cue(self.root, other))
+        self.d9r("numbers", "--after-run", "run-b2")
+        self.write(other)
+        self.assertEqual(self.d9r("save")[1], 0)
+        self.assertIn("it has one already", retro.cue(self.root, other))
+
+    def test_whoever_sees_the_end_is_told_of_it(self):
+        self.ended()
+        with mock.patch.object(running, "one", lambda *_: running.RUNS / "run-a1"), mock.patch.object(running.time, "sleep"), \
+                mock.patch.object(running, "cleared", lambda root: ""), mock.patch.object(running, "for_owner", lambda known: None), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            running.main(["watch"])
+        self.assertRegex(out.getvalue(), r"(?s)TEAM FINISHED.*run-a1 took.*RETROSPECTIVE: this run gets one now")
+
+    def test_the_smoke_test_is_recommended_something_only_when_the_numbers_say_so(self):
+        limit, missed = one(about="smoke limit", belongs="project"), one(about="smoke missed", belongs="project")
+        for name, ran, needs, kept, refused in (
+                ("good", (SMOKE, FULL), (), [one()], [limit]),
+                ("slow", (SLOW, FULL), ("smoke limit",), [limit], [one()]),
+                ("missed", (SMOKE, MISSED), ("smoke missed",), [missed], []),
+                ("both", (SLOW, MISSED), ("smoke limit", "smoke missed"), [limit, missed], [missed]),
+                ("slow-once", (SMOKE, SMOKE, SLOW), (), [limit], [missed]),
+                ("cannot-be-told", (SMOKE, (*MISSED[:3], "2b" * 6)), (), [missed], [limit])):
+            with self.subTest(name):
+                folder = self.ended(name, checks(*ran))
+                out, _ = self.d9r("numbers", name)
+                self.assertEqual([about for about in ("smoke limit", "smoke missed") if f'NEEDS A RECOMMENDATION with "about": "{about}"' in out], list(needs))
+                found = verdicts(smoke_test="worth it", full_test="worth it" if name != "slow-once" else "too little to tell")
+                kept, refused = ([{**each, "seen_in": [name]} for each in its] for its in (kept, refused))
+                if refused or needs:
+                    self.write(folder, *refused, verdicts=found)
+                    self.assertEqual(self.d9r("save")[1], 2)
+                self.write(folder, *kept, verdicts=found)
+                out, code = self.d9r("save")
+                self.assertEqual(code, 0, out)
+
+    def test_the_numbers_say_what_the_smoke_test_let_through(self):
+        self.ended(record=checks(SMOKE, MISSED))
+        out, _ = self.d9r("numbers")
+        self.assertIn("The smoke test against its limit of 30 seconds: within it. It took 4.0 seconds in the middle", out)
+        self.assertIn("The smoke test passed and the full test then failed on the same code 1 time: for #7, failed: Cart.test_total.", out)
+        self.assertIn("- smoke test: ran 2 times, 1 min; found nothing that is known; let through 1", out)
+        self.ended("old", at=9)
+        self.assertIn("cannot be told", self.d9r("numbers", "old")[0])
+
+    def test_what_the_owner_said_about_the_smoke_test_is_not_asked_again(self):
+        folder = self.ended(record=checks(SLOW, FULL))
+        found = {"verdicts": verdicts(smoke_test="worth it", full_test="worth it")}
+
+        def needs():
+            return "NEEDS A RECOMMENDATION" in self.d9r("numbers")[0]
+        needs()
+        self.write(folder, one(about="smoke limit"), **found)
+        self.assertEqual(self.d9r("save")[1], 0)
+        self.assertTrue(needs())
+        self.d9r("decide", "1", "no", "it is fine")
+        self.assertFalse(needs())
+        self.d9r("decide", "1", "yes", "do it")
+        self.d9r("decide", "1", "yes", "do it", "--filed", "https://github.com/acme/shop/issues/3")
+        for state, again in (("OPEN", False), ("CLOSED", True)):
+            with mock.patch.object(board, "gh", lambda *args, **_: json.dumps({"state": state, "closedAt": "2027-01-02T10:00:00Z"})):
+                self.assertEqual(needs(), again)
+
+    def test_it_looks_only_at_what_was_asked_for(self):
+        folder = self.ended(record=checks(SLOW, MISSED))
+        found = {"verdicts": verdicts(smoke_test="worth it", full_test="worth it")}
+        out, _ = self.d9r("numbers", "--only", "smoke")
+        self.assertIn("ONLY THE SMOKE TEST", out)
+        self.assertNotIn("By role:", out)
+        self.assertIn("- review: ran 2 times", out)
+        self.write(folder, one(about="smoke limit"), one(about="smoke missed"), one(), **found)
+        self.assertIn('3: "about" is one of smoke limit, smoke missed', self.d9r("save")[0])
+        out, _ = self.d9r("numbers", "--only", "run")
+        self.assertIn("By role:", out)
+        self.assertNotRegex(out, "against its limit|NEEDS A RECOMMENDATION|The smoke test (ran|in run-a1)")
+        self.write(folder, one(about="smoke limit"), **found)
+        self.assertIn('1: "about" is one of run', self.d9r("save")[0])
+        self.write(folder, one(), **found)
+        self.assertIn("The retrospective of run-a1, without its smoke test, made", self.d9r("save")[0])
+        doc = json.loads((folder / "retro-1.json").read_text(encoding="utf-8"))
+        self.assertEqual((doc["looks_at"], doc["smoke"], len(doc["return"])), (["run"], None, 5))
+
+    def test_what_each_check_cost_and_found_is_kept_as_it_was_counted(self):
+        folder = self.ended(record=checks(SMOKE, MISSED, FULL))
+        out, _ = self.d9r("numbers")
+        self.write(folder, one(), verdicts=verdicts(smoke_test="worth it", full_test="worth it"))
+        out, code = self.d9r("save")
+        self.assertEqual(code, 0, out)
+        self.assertIn("- review: ran 2 times, 5 min; found 1 (in #7): 1 fixed before the merge. Worth it: As the numbers say", out)
+        doc = json.loads((folder / "retro-1.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["schema"], board.SCHEMA)
+        rows = {its["check"]: its for its in doc["return"]}
+        self.assertEqual(list(rows), ["review", "test", "joint test", "smoke test", "full test"])
+        self.assertEqual(rows["review"], {"check": "review", "ran": 2, "seconds": 300, "tokens": None, "found": 1, "at_least": False, "issues": [7], "filed": [], "noticed": 0,
+                                          "became": {"fixed": 1, "filed": 0, "nothing": 0}, "let_through": 0, "verdict": "worth it", "why": "As the numbers say"})
+        self.assertEqual((rows["full test"]["ran"], rows["full test"]["seconds"], rows["full test"]["found"]), (2, 120, 0))      # it then passed on the same code
+        self.assertEqual(rows["full test"]["noticed"], 1)
+
+    def test_a_fault_of_the_joint_test_is_in_its_row_and_counts_against_who_let_it_through(self):
+        def doc(had_tester=True, **filed):
+            rounds = [{"kind": kind, "who": f"{who}-1", "result": "passed", "began_at": "1", "ended_at": "2", "faults": None, "working_seconds": 60} for kind, who in (("review", "reviewer"), ("test", "tester"))]
+            run = {"issue": 7, "agent": "dev-1", "times": 1, "seconds": 60, "passed": True, "test_seconds": 50, "code": "a", "smoke_let_it_through": None}
+            return {"issues": [{"number": 7, "merged_at": "3", "had_tester": had_tester, "rounds": rounds}],
+                    "joint_tests": [{"who": "tester-1", "asked_at": "3", "issues": [7, 8], "working_seconds": 600}],
+                    "agents": [{"name": "reviewer-1", "tokens": 5, "turns": 1}, {"name": "tester-1", "tokens": 9, "turns": 2}],
+                    "suites": {"smoke": {"runs": None}, "full": {"runs": [run], "times": 1, "not_seen_for": []}},
+                    "filed": [{"number": 12, "priority": "P2", "state": "open", "at": "4", "check": "joint test", "issue": None, **filed}]}
+        its = {row["check"]: row for row in returns.rows(doc())}
+        self.assertEqual((its["joint test"]["found"], its["joint test"]["became"]["filed"], its["joint test"]["filed"]), (1, 1, [{"number": 12, "priority": "P2", "state": "open"}]))
+        self.assertEqual([row["let_through"] for row in its.values()], [0] * 5)      # nobody knows whose fault it is
+        self.assertEqual([row["tokens"] for row in its.values()], [5, None, None, None, None])      # the tester did two things
+        self.assertEqual([row["let_through"] for row in returns.rows(doc(issue=7))], [1, 1, 0, 0, 1])
+        its = {row["check"]: row for row in returns.rows(doc(had_tester=False))}      # test-passed was only a label of the reviewer's
+        self.assertEqual((its["test"]["ran"], its["joint test"]["ran"], its["joint test"]["tokens"]), (0, 1, 9))
+        its = {row["check"]: row for row in returns.rows(doc(check="review"))}
+        self.assertEqual((its["review"]["found"], its["review"]["noticed"], its["joint test"]["found"]), (0, 1, 0))
+        self.assertEqual(returns.rows(doc(check="review", priority="P1"))[0]["found"], 1)
+
+    def test_a_check_that_found_nothing_once_is_not_called_useless(self):
+        useless = verdicts(smoke_test="not worth it", full_test="worth it")
+        for at, name in enumerate(("first", "second", "third")):
+            folder = self.ended(name, checks(SMOKE, FULL), at=at)
+            self.d9r("numbers", name)
+            self.write(folder, verdicts=useless)
+            out, code = self.d9r("save")
+            self.assertEqual(code, 0 if name == "third" else 2, out)
+            self.assertEqual(f"the smoke test found nothing in {at + 1} runs" in out, name != "third")
+        self.d9r("numbers", "third")
+        self.write(folder, verdicts=verdicts(joint_test="worth it", smoke_test="worth it", full_test="worth it"))
+        self.assertIn('the joint test: it did not run, or that is not known, so its verdict is "too little to tell"', self.d9r("save")[0])
+
     def test_the_owners_word_is_kept_and_the_next_one_hears_it(self):
         folder, _ = self.made(one(), one(title="No tester"))
+        out, code = self.d9r("decide", "1", "yes", "do it", "--filed", "https://github.com/acme/tools/issues/3")
+        self.assertIn("nothing is filed without it", out)      # a yes to the whole, or to the other, is none to this one
+        self.assertEqual(code, 2)
         out, _ = self.d9r("decide", "2", "no", "the tests are worth it")
         self.assertIn('Kept: no to "No tester"', out)
         out, _ = self.d9r("decide", "1", "yes", "do it")

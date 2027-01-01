@@ -104,19 +104,22 @@ The reviewer is not in the table: a reviewer reads, and tests nothing.
 | What is the limit? | The protocol: 30 seconds. A project's page can name another |
 | Which command is it, and what is in it? | The project's page, which is yours |
 | Is it fast enough? | `d9r check` measures it. When an agent of the team finds it over the limit, you get an issue |
-| Does it still catch what matters? | Nobody looks at this yet: see "Planned", below |
+| Does it still catch what matters? | The retrospective: it names what the full test caught after smoke had passed |
 
 **Not held by a tool:** the handbook asks for the full test before each merge, but the merge tool does not check that it
 was run.
 
 ## The retrospective
 
-After a run you can ask what the team should do differently next time. A helper that had no part in the work reads the
-numbers of the run and suggests **four things at most**, or none.
+After every run you hear what the team should do differently next time, without asking. A helper that had no part in the work
+reads the numbers of the run and suggests **four things at most**, or none.
 
 | Question | Answer |
 |---|---|
-| How do you ask for it? | Say "what should we do differently next time?", or type `/d9r:retro` |
+| Who starts it? | The orchestrator, when a run is over, and gives it to you with the report. Or you, at any time: say "what should we do differently next time?", or type `/d9r:retro` |
+| How do you turn it off? | For one run: "no retrospective this time". For a project: the line `Retrospective after a run: no` on its page |
+| What does it look at? | The run, and the smoke test: its time against the limit, and what the full test caught that smoke had let through. You can ask for one of the two |
+| What does it always say? | What each kind of check cost and found, and whether it was worth it |
 | Which run? | The newest one that is over. Or name one, `/d9r:retro <run>`, or say "the last 3" |
 | What does each suggestion say? | What was inefficient, what to change, what it saves, what would be lost, and how sure it is |
 | Where can a suggestion belong? | The Deliverator, the swarm engine, or the project itself |
@@ -127,10 +130,3 @@ numbers of the run and suggests **four things at most**, or none.
 
 It is not a member of the team, for two reasons: it needs the numbers of a run that is over, and it should judge the work
 from outside.
-
-**Planned, and not built yet** ([#56](https://github.com/jorgeper/d9r/issues/56)):
-
-- The orchestrator makes one after every run by itself, unless you say "no retrospective this time" or the project's page
-  turns it off.
-- It also looks at the smoke test: its time against the limit, and what the full test caught that smoke had let through.
-- You can ask for the smoke test only, the run only, or both.

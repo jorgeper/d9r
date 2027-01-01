@@ -358,6 +358,20 @@ def where_it_went(root, folder):
         return f"Where the time of {folder.name} went could not be counted: {error}. To try again: d9r team timings {folder.name}"
 
 
+def without_one(root, folder):
+    """Did this run end with nobody there to make the retrospective that it should get?"""
+    import retro
+    try:
+        return "filed" in timings.loaded(folder / timings.FILE) and not retro.none_by_itself(root, folder)
+    except Exception:  # noqa: BLE001 - it never stands in the way of what it is said with
+        return False
+
+
+def its_retrospective(root, folder):
+    import retro      # it imports this module
+    return retro.cue(root, folder)
+
+
 def uncounted(folder):
     """Has this run, which goes on no more, ended or moved since its timings were kept?"""
     try:
@@ -400,6 +414,8 @@ def show(args):
                   f"stopped without ending, {since} ago: `d9r team revive` brings it back, `d9r team stop` ends it."))
             if uncounted(last):
                 print(where_it_went(root, last))
+            if how == "ended" and without_one(root, last):
+                print("It has no retrospective, which a run gets when a session sees it end. Offer the owner one: the d9r:retro skill, on their yes.")
         return
     print(f"The team is at work: {it['name']}, started {age(t - it['_began'])} ago, last sign of life {t - it['_last_sign']:.0f} s ago."
           + (f" {it['minutes_left']} minutes left." if it["minutes_left"] is not None else ""))
@@ -575,6 +591,7 @@ def stop(args):
         in_engine(now.name, ended)
     print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root))
     print(where_it_went(root, now))
+    print(its_retrospective(root, now))
 
 
 def tell(args):
@@ -671,6 +688,8 @@ def watch(args):
                     print(cleared(root))
                 if again.startswith(("TEAM FINISHED", "TEAM STOPPED")):
                     print(where_it_went(root, folder))
+                if again.startswith("TEAM FINISHED"):
+                    print(its_retrospective(root, folder))
                 return
         time.sleep(args.every)
     print(f"{time.strftime('%H:%M:%S')} WATCH PERIOD OVER: {folder.name} is still running")

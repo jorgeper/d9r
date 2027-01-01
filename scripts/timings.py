@@ -14,12 +14,14 @@ import json
 import os
 import pathlib
 import re
+import statistics
 import subprocess
 import time
 from datetime import datetime, timezone
 
 import activities
 import board as rules
+import check
 import shell
 
 if os.name == "nt":
@@ -37,7 +39,10 @@ CHECKS = {"reviewer": "review", "tester": "test"}
 # The labels of the team software-factory on a pull request: teams/software-factory/factory.py has them
 ASKS = {"needs-review": "review", "needs-test": "test"}
 RESULTS = {f"{kind}-{result}": (kind, result) for kind in KINDS for result in ("passed", "failed")}
-BLOCKED = "blocked"
+BLOCKED, FOLLOW_UP = "blocked", "follow-up"
+JOINT = "joint test"      # a tester tries several merged changes together, as the lead asks for at the end of a run
+LIST = re.compile(r"(?m)^ {0,3}\d+[.)] ")
+REST = re.compile(r"(?im)^\W*(?:later|to try|questions)\b")      # what a review says beside what must be fixed
 SAID = re.compile(r"(review passed|must fix|test passed|test failed)\b", re.I)
 MEANS = {"review passed": ("review", "passed"), "must fix": ("review", "failed"),
          "test passed": ("test", "passed"), "test failed": ("test", "failed")}
@@ -131,9 +136,25 @@ def read(folder, db, how):
         close(*(("running", time.time()) if how == "running" else ("died", last)))
     for call in it["calls"]:
         call["ran"] = shell.runs(call["shell"]) if call["shell"] else []
+    printed(it["calls"])
     it["messages"] = {row[0]: dict(zip(("id", "at", "from", "to", "text", "asks"), row)) for row in db.execute(
         "select id, ts, sender, recipient, text, expect_reply from messages order by id")}
     return it
+
+
+def printed(calls):
+    """To each call all that it printed: also what its agent read later of a command that went on in a shell."""
+    left = {}
+    for call in calls:
+        given = call["input"] if isinstance(call["input"], dict) else {}
+        which = given.get("shellId") or given.get("bash_id") or given.get("task_id")
+        call["printed"] = call["output"]
+        if call["shell"]:
+            which = which or next(iter(activities.SHELL_ID.findall(call["output"])), None)
+            if which:
+                left[call["agent"], str(which)] = call
+        elif (call["agent"], str(which)) in left:
+            left[call["agent"], str(which)]["printed"] += "\n" + call["output"]
 
 
 def unwrapped(title):
@@ -161,7 +182,7 @@ def stamp(at):
 
 LABELLED = "... on LabeledEvent{createdAt label{name}} ... on UnlabeledEvent{createdAt label{name}}"
 TIMELINE = {
-    "issues": ("number title state createdAt updatedAt labels(first:50){nodes{name}}",
+    "issues": ("number title state createdAt updatedAt parent{number} labels(first:50){nodes{name}}",
                "LABELED_EVENT,UNLABELED_EVENT,CLOSED_EVENT,REOPENED_EVENT",
                LABELLED + " ... on ClosedEvent{createdAt} ... on ReopenedEvent{createdAt}"),
     "pullRequests": ("number title body state createdAt updatedAt additions deletions headRefName headRefOid "
@@ -309,15 +330,16 @@ class Issues:
                 if what["what"] == "developer" and what["who"] == agent and what["at"] <= at]
         return max(mine)[1] if mine else None
 
-    def result(self, number, at, kind, result, who=None, commit=None, edited=False):
+    def result(self, number, at, kind, result, who=None, commit=None, edited=False, faults=None):
         """A comment and a label about the same are one result, which came when the first of them did. A comment
         that was edited says what it said last: then the label is right."""
         for what in self.get(number)["happenings"]:
             if what["what"] == "result" and what["kind"] == kind and abs(what["at"] - at) <= NEAR \
                     and (what["result"] == result or edited):
                 what["at"], what["who"], what["commit"] = min(what["at"], at), who or what["who"], what["commit"] or commit
+                what["faults"] = what["faults"] or faults
                 return
-        self.add(number, at, "result", kind=kind, result=result, who=who, commit=commit)
+        self.add(number, at, "result", kind=kind, result=result, who=who, commit=commit, faults=faults)
 
     def from_pull(self, pull, node):
         number = self.of_pull[pull]
@@ -349,7 +371,9 @@ class Issues:
                     edited = bool(event["lastEditedAt"])
                     named = re.findall(r"\b[0-9a-f]{7,40}\b", event["body"]) if not edited else []
                     had = [commit["sha"] for commit in commits if commit["at"] <= at and any(commit["sha"].startswith(sha) for sha in named)]
-                    self.result(number, at, *MEANS[means.group(1).lower()], who=who, commit=had[-1] if had else None, edited=edited)
+                    kind, result = MEANS[means.group(1).lower()]
+                    faults = len(LIST.findall(REST.split(text)[0])) if (kind, result) == ("review", "failed") else 0
+                    self.result(number, at, kind, result, who=who, commit=had[-1] if had else None, edited=edited, faults=faults or None)
 
     def author(self, pull, label, at):
         """Which agent put a label on: GitHub knows only the owner, whose login they all have."""
@@ -546,7 +570,7 @@ def rounds_of(number, it, issues, worked):
 
     def begin(kind, who, asked_at=None, began_at=None):
         found.append({"issue": number, "kind": kind, "who": who, "asked_at": asked_at, "began_at": began_at,
-                      "ended_at": None, "result": None, "commit": None, "commit_from": None})
+                      "ended_at": None, "result": None, "faults": None, "commit": None, "commit_from": None})
         return found[-1]
 
     def built(at):
@@ -566,7 +590,7 @@ def rounds_of(number, it, issues, worked):
                 open_[what["kind"]]["who"] = what["who"]
         elif kind == "result":
             entry = open_.pop(what["kind"], None) or begin(what["kind"], None)
-            entry.update(who=what["who"] or entry["who"], ended_at=at, result=what["result"], commit=what["commit"],
+            entry.update(who=what["who"] or entry["who"], ended_at=at, result=what["result"], faults=what["faults"], commit=what["commit"],
                          commit_from="comment" if what["commit"] else None)
             passed = at if what["result"] == "passed" else None
             if what["result"] == "failed" and not build:
@@ -679,7 +703,7 @@ def commands(page):
     return found
 
 
-def suites(record, have, worked, merged=()):
+def suites(record, have, worked, merged=(), limit=check.LIMIT):
     """How often the smoke test and the full test ran, and how long. One call counts at the highest level it holds;
     where both levels have the same command, as the smoke test. An issue that was merged without a full test that could be
     recognised is named: it is not known that there was none."""
@@ -688,19 +712,23 @@ def suites(record, have, worked, merged=()):
     if have["full"] == have["smoke"]:
         look["full"] = []
     found = {level: {"command": its or None, "runs": [] if its else None} for level, its in have.items()}
+    smoke = []      # every result of it, also of one that is counted as a part of a full test
     for call in record["calls"]:
         ran = call["ran"]
         times = {level: min((sum(activities.same(words, *each) for words in ran) for each in its), default=0) for level, its in look.items()}
         for words in ran:
-            level = activities.checked(words, call["output"])
+            level = activities.checked(words, call["printed"])
             if level in times:
                 times[level] += 1
         level = "full" if times["full"] else "smoke" if times["smoke"] else None
+        said = results(call["printed"]) if level else {}
         if level:
-            issue = next((span["issue"] for span in worked.get(call["agent"], []) if span["from"] <= call["at"] < span["to"]), None)
+            issue = about(worked, call["agent"], call["at"])
+            smoke += [{**said["smoke"], "at": call["at"], "issue": issue}] if "smoke" in said else []
             found[level]["runs"] = found[level]["runs"] or []
             found[level]["runs"].append({"at": call["at"], "agent": call["agent"], "issue": issue, "times": times[level],
-                                         "seconds": round(call["to"] - call["at"], 1) if call["to"] else None})
+                                         "seconds": round(call["to"] - call["at"], 1) if call["to"] else None,
+                                         **(said.get(level) or NOT_SAID)})
     seen = found["full"]["runs"]
     unseen = [number for number in merged if all(run["issue"] != number for run in seen)] if seen is not None else None
     for its in found.values():
@@ -710,8 +738,94 @@ def suites(record, have, worked, merged=()):
         its["times"] = sum(run["times"] for run in runs) if runs is not None else None
         its["seconds"] = round(sum(run["seconds"] or 0 for run in runs)) if runs is not None and any(run["seconds"] is not None for run in runs) else None
         its["seconds_not_known_for"] = sum(run["seconds"] is None for run in runs) if runs is not None else None
+    took = [one["test_seconds"] for one in smoke if one["passed"]]
+    found["smoke"].update(limit_seconds=limit if have["smoke"] else None, middle_seconds=statistics.median(took) if took else None, over_limit=sum(each > limit for each in took) if took else None)
     found["full"]["not_seen_for"] = unseen
+    for run in found["full"]["runs"] or []:
+        earlier = [one["passed"] for one in smoke if run["issue"] and one["issue"] == run["issue"] and one["at"] <= run["at"]]
+        run["smoke_passed_before"] = earlier[-1] if earlier else None
+        run["smoke_let_it_through"] = let_through(run, found["full"]["runs"], smoke) if have["full"] != have["smoke"] else False
     return found
+
+
+NOT_SAID = {"passed": None, "test_seconds": None, "code": None, "failed_tests": None}
+
+
+def results(text):
+    """What `d9r check` said of each level, as far as it can be read in what was printed: {level: its last result}."""
+    return {level.lower(): {"passed": how == "passed in", "test_seconds": float(took), "code": code,
+                            "failed_tests": re.findall(r"<([^<>]*)>", failed or "") or None}
+            for level, how, took, _, code, failed in (match.groups() for match in check.RESULT.finditer(text))}
+
+
+def let_through(run, full, smoke):
+    """Whether the smoke test had let through what this full test caught. None when that cannot be told: it is known only when
+    both were of the same code. A full test that passes another time on the same code found nothing that smoke could miss."""
+    if run["passed"] is not False or not run["code"]:
+        return None
+    if any(other["passed"] and other["code"] == run["code"] for other in full):
+        return False
+    same = [one["passed"] for one in smoke if one["code"] == run["code"]]
+    return any(same) if same else None
+
+
+# What the checks filed, and the test of several changes together
+
+def about(worked, agent, at):
+    return next((span["issue"] for span in worked.get(agent, []) if span["from"] <= at < span["to"]), None)
+
+
+def joint_tests(record, issues, rounds, worked):
+    """The tests in which a tester tried several merged changes at once. What asks for one is a message of nobody who builds or
+    checks, that is first about a merged issue and names two of them or more. It goes on until the tester gets other work."""
+    found = []
+    merged = {number: at for number, it in issues.all.items() if (at := first(it["happenings"], 0, float("inf"), "merged"))}
+    for message in record["messages"].values():
+        who, at = message["to"], message["at"]
+        if CHECKS.get(role(who)) != "test" or role(message["from"]) in ("dev", *CHECKS):
+            continue
+        named = [issues.of_pull.get(number, number) for number in map(int, MENTION.findall(message["text"] or ""))]
+        named = [number for number in dict.fromkeys(named) if number in issues.all]
+        its = [number for number in named if merged.get(number, float("inf")) <= at]
+        if len(its) < 2 or named[0] not in its:
+            continue
+        other = [begun for entries in rounds.values() for entry in entries if entry["who"] == who and entry["kind"] in KINDS
+                 and (begun := entry["began_at"] or entry["asked_at"]) and begun > at]
+        until = min(other, default=float("inf"))
+        before = next((one for one in found if one["who"] == who and one["until"] > at), None)
+        if before:      # more words about the same one
+            before["issues"] = sorted({*before["issues"], *its})
+            continue
+        spans = [(max(span["from"], at), min(span["to"], until)) for span in worked.get(who, []) if span["to"] > at and span["from"] < until]
+        found.append({"who": who, "asked_at": at, "ended_at": spans[-1][1] if spans else None, "issues": sorted(its),
+                      "working_seconds": round(sum(to - start for start, to in spans)), "until": until})
+    return found
+
+
+def filed(record, on_github, asked, worked, joint, begin, end):
+    """The issues that the agents filed while the run went on, each with the check it came from. asked: whether GitHub
+    answered, which then knows every one of them."""
+    found = {}
+    for call in record["calls"]:
+        for number in map(int, re.findall(r"/issues/(\d+)", call["printed"])):
+            node, by_hand = on_github.get(number), "issue create" in call["shell"]
+            if number in found or node and not call["at"] - 5 <= seconds(node["createdAt"]) <= (call["to"] or call["at"] + 600) + 5 or not node and (asked or not by_hand):
+                continue
+            title, label = (re.search(pattern, call["shell"]) for pattern in (r"(?:--title|-t)[ =](['\"])(.+?)\1", r"\bP[0-2]\b"))
+            found[number] = {"number": number, "title": title and title.group(2), "priority": label and label.group(0), "at": call["at"], "by": call["agent"],
+                             "check": None, "issue": about(worked, call["agent"], call["at"]), "state": None}
+    for number, node in on_github.items():
+        labels = [label["name"] for label in node["labels"]["nodes"]]
+        if begin <= seconds(node["createdAt"]) <= end and (number in found or FOLLOW_UP in labels):
+            one = found.setdefault(number, {"number": number, "by": None, "check": None, "issue": None})
+            one.update(title=node["title"], priority=rules.priority(labels), at=seconds(node["createdAt"]), state=node["state"].lower())
+    for one in found.values():
+        one["check"] = CHECKS.get(role(one["by"] or ""))
+        if any(one["by"] == test["who"] and test["asked_at"] <= one["at"] <= min(test["until"], (test["ended_at"] or 0) + LATER) for test in joint):
+            one["check"], one["issue"] = JOINT, None      # which of them it is in is known only when the issue says so
+        parent = (on_github.get(one["number"], {}).get("parent") or {}).get("number")
+        one["issue"] = parent or one["issue"]
+    return [{key: one[key] for key in ("number", "title", "priority", "state", "at", "by", "check", "issue")} for _, one in sorted(found.items())]
 
 
 # The document
@@ -762,11 +876,15 @@ def whole(folder, db, how, root):
     issues = Issues(record, from_hub["issues"], from_hub["pullRequests"])
     for it in issues.all.values():
         it["happenings"] = [what for what in it["happenings"] if what["at"] <= end]
+    everything = issues.all
     live = {number for number, it in issues.all.items()
             if any(standing(it["happenings"], at)["active"] for at in [begin] + [what["at"] for what in it["happenings"] if what["at"] >= begin])}
     issues.all = {number: it for number, it in sorted(issues.all.items()) if number in live}
     worked = work(record, issues)
     rounds = {number: rounds_of(number, it, issues, worked) for number, it in issues.all.items()}
+    before, issues.all = issues.all, everything      # a test of several changes may be of some that an earlier run merged
+    joint = joint_tests(record, issues, rounds, worked)
+    issues.all = before
     tried = {number: had_tester(its, on_github) for number, its in rounds.items()}
     for number, its in rounds.items():      # what came before this run is that other run's
         rounds[number] = [entry for entry in its if entry["ended_at"] is None or entry["ended_at"] >= begin]
@@ -814,7 +932,7 @@ def whole(folder, db, how, root):
 
     merged = [it["number"] for it in sorted(listed, key=lambda it: it["merged_at"] or 0) if it["merged_at"]]
     last = last_of(listed, worked, begin) if how != "running" else None
-    tests = suites(record, tests, worked, merged)
+    tests = suites(record, tests, worked, merged, check.limit_of(page or ""))
     team = team_of(swarm, root, begin)
     agents = []
     for name, facts in record["agents"].items():
@@ -859,7 +977,8 @@ def whole(folder, db, how, root):
         stretches=[{"from": one["from"], "to": one["to"], "ended": one["ended"]} for one in record["stretches"]],
         merged=merged, activities_are=activities.HOW,
         activity_seconds=activities.seconds([piece for its in done.values() for _, pieces in its for piece in pieces]),
-        ended_on=last, suites=tests, issues=listed, agents=agents, missing=missing))
+        ended_on=last, suites=tests, joint_tests=[{key: value for key, value in test.items() if key != "until"} for test in joint],
+        filed=filed(record, from_hub["issues"], on_github, worked, joint, begin, end), issues=listed, agents=agents, missing=missing))
 
 
 def last_of(listed, worked, begin):

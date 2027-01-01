@@ -238,11 +238,21 @@ Commands: `d9r team stop`, `d9r team tell "<text>"`. A team with nothing queued 
 
 ### Look back at a run
 
-> What should we do differently next time? &nbsp;·&nbsp; Look back at the last three runs.
+After every run of the team you get a retrospective with the report, without asking. A helper reads the numbers of the run, and
+comes back with four recommendations at most, or none: what was inefficient, what to change, about how much that saves, what
+would be lost, and how sure it is. It takes ten minutes and 400,000 tokens at most. A run that was stopped or that died gets
+one too, and one too short to learn from does not. It looks at three things:
 
-A helper reads the numbers of a run that is over, and comes back with four recommendations at most, or none: what was
-inefficient, what to change, about how much that saves, what would be lost, and how sure it is. It takes ten minutes and
-400,000 tokens at most, and never starts by itself. A run that was stopped or that died can be looked back at too.
+- **The run**: where the time and the tokens went.
+- **The smoke test**: whether it is within its limit, and what the full test caught that it had let through. When either is
+  wrong there is a recommendation for it.
+- **What each kind of check was worth**: the review, the test of one issue, the joint test at the end, the smoke test and the
+  full test. For each what it cost, what it found, what became of that, and a verdict: worth it, not worth it, or too little to tell.
+
+> No retrospective this time. &nbsp;·&nbsp; Look back at the last three runs. &nbsp;·&nbsp; Is the smoke test still right? Only that.
+
+The first is for the run that is at work. For a project for good, put a line of its own on its page, `d9r.md`:
+`Retrospective after a run: no`. You can still ask for one: of a run, of several, of the smoke test only or the run only.
 
 > Yes to 1. &nbsp;·&nbsp; No to 2, the tests are worth it.
 
@@ -478,7 +488,7 @@ flowchart LR
 | To know whether the team is at work | `d9r team status`. With `--json`, for another program: the teams, their agents and limits, and the run |
 | To know whether the swarm engine takes a team's file, after a change to it | `d9r team check`, or `d9r team check <team or file>`. It uses the limits that the team is started with, and starts nothing |
 | To know where the time of a run went | `d9r team timings`, or `d9r team timings <run>` for an earlier one. "The timings of a run", below |
-| To know what to do otherwise in the next run | the `d9r:retro` skill. "Look back at a run", above |
+| To know what to do otherwise in the next run | It comes after each run by itself, and with the `d9r:retro` skill. "Look back at a run", above |
 
 A project may have several teams, a folder each. There are two references:
 
@@ -619,7 +629,10 @@ agent typed.
 | `began_at`, `ended_at`, `seconds`, `down_seconds`, `stretches` | a run that was brought back has several stretches, each with `from`, `to` and how it `ended`. `seconds` is without the time in between, `down_seconds`. A run that died ended at its last sign of life |
 | `merged` | the numbers of the issues it merged, in that order |
 | `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, or since this run began when it was `started_before` or its start is not known, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
-| `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times` and `seconds`; the totals `times` and `seconds`; and `seconds_not_known_for`: how many of the runs went on in the background. A test is counted also inside `cmd /c "..."`, and with the path of `d9r` in a variable. `full` has `not_seen_for` too: the issues that were merged and for which no command could be told to be the full test, which does not mean that it was not run. Its `times` is then the least there were, and `null` when none was seen for any |
+| `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times` and `seconds`; the totals `times` and `seconds`; and `seconds_not_known_for`: how many of the runs went on in the background. A test is counted also inside `cmd /c "..."`, and with the path of `d9r` in a variable. `full` has `not_seen_for` too: the issues that were merged and for which no command could be told to be the full test, which does not mean that it was not run. Its `times` is then the least there were, and `null` when none was seen for any. What `d9r check` printed says more, next row |
+| in `suites`, by `d9r check` | each of `runs` has `passed`; `test_seconds`; `code`, a name for the files it ran on, the same for two runs on the same files; and `failed_tests`, the names of those that failed. `smoke` has `limit_seconds`; `middle_seconds`, the middle one of the runs that passed; and `over_limit`, how many of those took longer than the limit. Each run of `full` has `smoke_passed_before`, when the smoke test last passed for that issue before it, and `smoke_let_it_through`: `true` when this one failed and the smoke test had passed on the same code. All are `null` when they cannot be told, as in a run from before `d9r check` said them |
+| `joint_tests` | each time a tester tried several merged changes together: `who`, `asked_at`, `ended_at`, `issues` and `working_seconds` |
+| `filed` | the follow-ups filed in the run: `number`, `title`, `priority`, `state`, `at`, `by`, the `check` that found it (`review`, `test` or `joint test`) and the `issue` that was checked. The last three are `null` when they are not known |
 | `activity_seconds`, `activities_are` | what all agents together did while they worked, and that this is worked out. "What an agent did", below |
 | `issues`, `agents`, `missing` | below. Each of `missing` has `what` and `why` |
 
@@ -635,6 +648,7 @@ in this run or an earlier one; `lines`, `added` and `removed`; and its time, as 
 | `kind`, `who` | `build`, `review`, `test` or `merge`, and the agent |
 | `asked_at`, `began_at`, `ended_at` | asked for, begun, and done. `began_before`: it was begun in an earlier run |
 | `result` | `built`, `passed`, `failed` or `merged`; `null` when the run ended first |
+| `faults` | how many faults a review or a test that failed wrote down under "Must fix". `null` when that is not known |
 | `commit`, `commit_from` | what it was done on, and how that is known: `comment`, the agent named it; `time`, the newest one, and no other came while it went on; `merge`. `null` when that cannot be told |
 | `of_merged`, `commits_after` | whether that is the commit that was merged, and how many came after it, without merges |
 | `working_seconds`, `activity_seconds` | how long `who` worked on the issue between `began_at` and `ended_at`, and what it did. `null` when it is not known who or from when |
@@ -666,6 +680,46 @@ A `working` span of an agent also has its `steps`, one for each use of a tool: `
 what may be a secret. Of steps that overlap, each second goes to the first that is not done yet; one that goes on in the
 background has only the time until the agent went on.
 
+### What a retrospective keeps
+
+Each retrospective is a file `retro-<n>.json` in the folder of the last run it is about, beside its `timings.json`: 1, 2 and so
+on. To list them all, look for that name in every run's folder. What is not known is `null`.
+
+| Field | What it holds |
+|---|---|
+| `schema` | the version of these fields, now 1. It is raised when one is removed or changes its meaning, and not when one is added: an older file may lack some |
+| `made_at`, `took_seconds` | when it was made, and how long that took |
+| `runs` | the names of the runs it is about |
+| `looks_at` | `run`, `smoke`, or both |
+| `by_itself` | whether it was made after a run without the owner asking |
+| `where_it_went`, `since_last` | a few sentences: where the time went, and whether what was changed after an earlier one has helped |
+| `recommendations` | none to four, below |
+| `smoke` | how the smoke test did in each run, below. `null` when it was not looked at |
+| `return` | what each kind of check cost and found, below: always five |
+
+**A recommendation** has `n`, its number; `about`: `run`, `smoke limit` or `smoke missed`; the texts `title`, `what`, `change`,
+`saves`, `loses` and `why_sure`; `sure`: `low`, `medium` or `high`; `seen_in`, the runs that show it; `belongs`: `deliverator`,
+`engine` or `project`; and `issue`, the text of the issue it would become. Its `decision` is `null` until the owner has said
+something, and then has `answer`, `yes` or `no`, the owner's `words`, `at`, and `filed`, the address of the issue it became, or `null`.
+
+**One of `smoke`** has the `run`; `limit_seconds`, `middle_seconds` and `over_limit`, as in the timings; `missed`, each with the
+`issue` and the `tests` that failed in the full test after the smoke test had passed on the same code; `perhaps_missed`, the
+same where the code had changed or is not known; and `full_not_known`, how many full tests have no known result.
+
+**One of `return`**, added up over the runs:
+
+| Field | What it holds |
+|---|---|
+| `check` | `review`, `test`, `joint test`, `smoke test` or `full test` |
+| `ran`, `seconds`, `tokens` | how often, and what it cost |
+| `found`, `at_least` | how many faults it found, and whether there may have been more |
+| `issues` | those in which it found them |
+| `filed` | what it filed for later, each with `number`, `priority` and `state` |
+| `noticed` | what it saw and is not counted as a fault: small things left for later, and a test that fails only sometimes |
+| `became` | what became of what it found: `fixed` before the merge, `filed`, or `nothing` |
+| `let_through` | how many faults came out later in what it had passed |
+| `verdict`, `why` | `worth it`, `not worth it` or `too little to tell`, and why in a sentence. These two are a model's, the rest is counted |
+
 ## The skills
 
 | Skill | What it does | Runs |
@@ -686,7 +740,7 @@ background has only the time until the agent went on.
 | `d9r:release` | Cuts a version: a number, a tag, a GitHub release | in a helper; in Copilot CLI in your session |
 | `d9r:install` | Puts a version where it is used, with the project's own command | in a helper; in Copilot CLI in your session |
 | `d9r:team` | Lists, adds, updates and removes teams; says how the team at work is doing, and where the time of a run went; stops it | one command |
-| `d9r:retro` | Says what to do otherwise in a team's next run, from the numbers of runs that are over, and keeps your word on it | in a helper; in Copilot CLI in your session |
+| `d9r:retro` | Says what to do otherwise in a team's next run and in the smoke test, from the numbers of runs that are over, and keeps your word on it. After a run it comes by itself | in a helper; in Copilot CLI in your session |
 | `d9r:team-design` | Designs a team with you, or makes a project's team a reference | with you |
 | `d9r:project` | Lists the project types, gives a project its page, makes a new type | one command, or with you |
 | `d9r:check` | Runs one level of the project's tests, and says how long it took and whether the smoke test is within its limit | one command |

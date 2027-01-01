@@ -2,15 +2,19 @@
 """The retrospective of a team's runs: what to do otherwise next time, and the owner's word on it.
 
     d9r retro [show [run]]        the last retrospective that was kept, with what the owner said to it
-    d9r retro numbers [run ...] [--last 3]
+    d9r retro numbers [run ...] [--last 3] [--only smoke|run] [--after-run]
                                   what one is made from: the numbers of the newest run that is over, of the
-                                  ones named, or of the last few, and the retrospectives before it
+                                  ones named, or of the last few, and the retrospectives before it. Only of the
+                                  smoke test, or only of the run, when that is asked for. --after-run: nobody
+                                  asked, so it stops where the owner wants none
     d9r retro save                check and keep what was written to the file that `numbers` named
     d9r retro decide <n> yes|no "<the owner's words>" [--run <run>] [--filed <address>]
                                   keep the owner's word on one recommendation, and where it was filed
+    d9r retro skip "<the owner's words>" [--run <run>]
+                                  the run that is at work gets none by itself when it is over
 
-No step here needs a model, and none counts a run: scripts/timings.py does. What to recommend is the work of
-the skill d9r:retro. A retrospective is kept as retro-<n>.json in the folder of the last run it is about, beside
+No step here needs a model, and none counts a run: scripts/timings.py does, and scripts/returns.py what each check
+found. What to recommend, and whether a check was worth it, is the work of the skill d9r:retro. A retrospective is kept as retro-<n>.json in the folder of the last run it is about, beside
 that run's timings. Nothing here changes a project or files an issue.
 """
 import argparse
@@ -20,6 +24,7 @@ import sys
 import time
 
 import board as rules
+import returns
 import running
 import timings
 from running import Refused
@@ -31,7 +36,12 @@ RUNS, BEFORE = 5, 5                # the runs one looks at, and those before the
 MOST = 4                           # recommendations
 STEPS = 6                          # of the longest ones, in the numbers
 SHORT = 600                        # seconds: a run over sooner has nothing to learn from
-DRAFT, BEGUN = "retro-draft.json", "retro-begun.json"
+DRAFT, BEGUN, SKIP = "retro-draft.json", "retro-begun.json", "retro-skip.json"
+PARTS = ("run", "smoke")           # what one can look at: both, or only one of them
+LIMIT, MISSED = "smoke limit", "smoke missed"
+VERDICTS = ("worth it", "not worth it", "too little to tell")
+ENOUGH = 3                         # a check that found nothing in fewer runs than this is not said to be not worth it
+OFF = re.compile(r"^\W*retrospective after (?:a|every) run\W+(?:no|none|never|off)\b", re.I | re.M)      # on the project's page
 BELONGS = {"deliverator": "the Deliverator", "engine": "the swarm engine", "project": "this project"}
 SURE = ("low", "medium", "high")
 FIELDS = {"title": 100, "what": 500, "change": 400, "saves": 300, "loses": 400, "why_sure": 300}      # and how long each may be
@@ -43,9 +53,10 @@ def minutes(begin, end):
 
 
 def counted(root, folder):
-    """A run's timings: the ones kept, when the run has not moved since and they say what the agents did."""
+    """A run's timings: the ones kept, when the run has not moved since and they say what the agents did
+    and what they filed."""
     kept = timings.loaded(folder / timings.FILE)
-    if kept.get("schema") == rules.SCHEMA and "activity_seconds" in kept and not running.uncounted(folder):
+    if kept.get("schema") == rules.SCHEMA and "activity_seconds" in kept and "filed" in kept and not running.uncounted(folder):
         return kept
     try:
         return running.counted(root, folder)
@@ -85,6 +96,45 @@ def kept(folder):
 def every(root):
     """This project's retrospectives, the one made last first: [(path, document)]."""
     return sorted((one for folder in running.runs(root) for one in kept(folder) if one[1]), key=lambda one: one[1].get("made_at") or "", reverse=True)
+
+
+# The one that is made by itself after a run
+
+def none_by_itself(root, folder):
+    """Why this run gets no retrospective that nobody asked for, or None."""
+    page = root / "d9r.md"
+    if page.is_file() and OFF.search(page.read_text(encoding="utf-8-sig")):
+        return "this project's page, d9r.md, turns it off"
+    if (folder / SKIP).is_file():
+        return f"the owner said so for this run: \"{timings.loaded(folder / SKIP).get('words')}\""
+    if kept(folder):
+        return "it has one already"
+    doc = timings.loaded(folder / timings.FILE)
+    why = doc.get("schema") == rules.SCHEMA and too_short(doc)
+    return f"it is too short to learn from: {why}" if why else None
+
+
+def cue(root, folder):
+    """What whoever saw a run end is told about its retrospective."""
+    try:
+        why = none_by_itself(root, folder)
+    except Exception as error:  # noqa: BLE001 - it never stands in the way of what it is said with
+        why = f"it could not be told whether it gets one: {error}"
+    return (f"RETROSPECTIVE: none by itself for {folder.name}, since {why}. The owner can still ask for one." if why else
+            f"RETROSPECTIVE: this run gets one now, without the owner asking: the d9r:retro skill, with \"after the run {folder.name}\".")
+
+
+def skip(args):
+    root = running.project()
+    words = args.words.strip()
+    if not words:
+        raise Refused("The owner's words are missing.")
+    folder = running.one(root, args.run, ("running",) if not args.run else ("running", "dead", "ended"))
+    if not folder:
+        raise Refused(f"This project has no run {args.run}." if args.run else
+                      "No team is at work for this project. For a run that is not started yet: say it again once it is. For one that is over: --run <run>.")
+    written_to(folder / SKIP, {"at": timings.stamp(time.time()), "words": words})
+    print(f"Kept: {folder.name} gets no retrospective by itself. The next run does, and the owner can still ask for one of this run.")
 
 
 # What the numbers say
@@ -160,13 +210,18 @@ def doing(doc):
     return out
 
 
-def numbers_of(doc):
+def numbers_of(doc, looks_at=PARTS):
     """One run, as the one who makes the retrospective reads it: [line], what matters most first."""
     out = [f"## {doc['run']}", ""]
     if doc["state"] in OVER:
         out += [f"CUT SHORT: {OVER[doc['state']]}. What was begun and not finished is no waste of the team's, and its numbers cannot be held "
                 "against those of a run that finished."]
-    out += timings.lines(doc)
+    if "smoke" in looks_at:
+        out += returns.smoke_lines(doc)
+    out += ["What each kind of check cost, and what it found:", *(f"- {returns.line(its)}" for its in returns.rows(doc))]
+    if "run" not in looks_at:
+        return out
+    out += ["", *timings.lines(doc)]
     agents = {}
     for agent in doc["agents"]:
         agents.setdefault(role(agent["name"]), []).append(agent)
@@ -193,7 +248,7 @@ def numbers_of(doc):
         out.append(f"Tests begun before the review was done: {len(both)}, {long(took)} of testing. {moved} were of code that changed afterwards, {found} found "
                    "something themselves. " + "; ".join(f"#{number}: review {review['result'] or 'not ended'}, test {test['result'] or 'not ended'}" for number, review, test in both[:12]) + ".")
     for level, suite in doc["suites"].items():
-        if not suite["runs"]:
+        if not suite["runs"] or level == "smoke" and "smoke" not in looks_at:
             continue
         per, by = added({run["issue"]: run["times"]} for run in suite["runs"]), added({role(run["agent"]): run["times"]} for run in suite["runs"])
         most = sorted(((number, times) for number, times in per.items() if number), key=lambda pair: -pair[1])
@@ -232,6 +287,38 @@ def earlier(root):
     return out
 
 
+def beside(doc, looks_at):
+    """A run among others: [line]."""
+    out = [f"- {in_a_line(doc)}"] if "run" in looks_at else []
+    if "filed" in doc:      # counted since there are such numbers
+        out += [f"- {returns.smoke_line(returns.smoke(doc))}"] if "smoke" in looks_at else []
+        out.append(f"- What the checks found in {doc['run']}: " + ", ".join(
+            f"{its['check']} " + ("did not run" if its["ran"] == 0 else returns.found(its))
+            for its in returns.rows(doc)) + ".")
+    return out
+
+
+def about_smoke(facts, root):
+    """What has to be recommended about the smoke test, and what may be: ({about: why}, {about}). What the owner said no to has not
+    to be, and neither has what they said yes to and is not changed yet."""
+    must, may = {}, set()
+    last = next((its for its in reversed(facts) if its["middle_seconds"] is not None), None)
+    if last and returns.over(last):
+        must[LIMIT] = f"it takes {last['middle_seconds']:.1f} seconds and its limit is {last['limit_seconds']}"
+    if any(its["over_limit"] for its in facts):
+        may.add(LIMIT)
+    if any(its["missed"] for its in facts):
+        must[MISSED] = "the full test caught what it had let through"
+    if any(its["perhaps_missed"] for its in facts):
+        may.add(MISSED)
+    may |= set(must)
+    for about in list(must):
+        word = next((one["decision"] for _, doc in every(root) for one in doc["recommendations"] if one.get("about") == about and one.get("decision")), None)
+        if word and (word["answer"] == "no" or not word.get("filed") or ", closed" not in standing(word["filed"])):
+            del must[about]
+    return must, may
+
+
 def fitted(texts, room):
     """Each run's lines, cut at the end, so that all of them together fit."""
     out = []
@@ -251,6 +338,10 @@ def fitted(texts, room):
 def numbers(args):
     root = running.project()
     folders = chosen(root, args.run, args.last)
+    looks_at = [args.only] if args.only else list(PARTS)
+    if args.after_run and (why := none_by_itself(root, folders[-1])):
+        print(f"STOP HERE: nobody asked for it, and {folders[-1].name} gets no retrospective by itself, since {why}. Say so in one line.")
+        return
     docs = [(folder, counted(root, folder)) for folder in folders]
     short = [(folder, why) for folder, doc in docs if (why := too_short(doc))]
     for folder, why in short:
@@ -262,30 +353,65 @@ def numbers(args):
     last = docs[-1][0]
     (last / DRAFT).unlink(missing_ok=True)
     now = time.time()
-    (last / BEGUN).write_text(json.dumps({"at": now, "runs": [folder.name for folder, _ in docs]}), encoding="utf-8")
+    before = [doc for folder in running.runs(root) if folder not in folders and running.state(folder) != "running"
+              and (doc := timings.loaded(folder / timings.FILE)).get("schema") == rules.SCHEMA][:BEFORE]
+    of_runs, facts = [returns.rows(doc) for _, doc in docs], [returns.smoke(doc) for _, doc in docs] if "smoke" in looks_at else None
+    nothing = added({its["check"]: 1} for its in [its for rows in (*of_runs, *(returns.rows(doc) for doc in before if "filed" in doc)) for its in rows]
+                    if its["ran"] and its["found"] == 0)
+    must, may = about_smoke(facts, root) if facts else ({}, set())
+    written_to(last / BEGUN, {"at": now, "runs": [folder.name for folder, _ in docs], "looks_at": looks_at, "by_itself": args.after_run, "must": must,
+                              "may": sorted(may), "smoke": facts, "return": returns.together(of_runs), "nothing_in": nothing})
     until = time.strftime("%H:%M", time.localtime(now + MINUTES * 60))
     print(f"The limit: {MINUTES} minutes, so until {until}, and {TOKENS:,} tokens. These numbers are all there is to read.\n"
           f"Write the retrospective to: {last / DRAFT}\nThen: d9r retro save\n")
-    before = [doc for folder in running.runs(root) if folder not in folders and running.state(folder) != "running"
-              and (doc := timings.loaded(folder / timings.FILE)).get("schema") == rules.SCHEMA][:BEFORE]
-    tail = ["## The runs side by side, the oldest first", "", *(f"- {in_a_line(doc)}" for doc in sorted([*before, *(doc for _, doc in docs)], key=lambda doc: doc["ended_at"]))]
+    if len(looks_at) < len(PARTS):
+        print(f"ONLY THE {'SMOKE TEST' if looks_at == ['smoke'] else 'RUN'} was asked for. Say nothing of the {'run' if looks_at == ['smoke'] else 'smoke test'}.\n")
+    if facts:
+        print("".join(f"THE SMOKE TEST NEEDS A RECOMMENDATION with \"about\": \"{about}\", since {why}.\n" for about, why in must.items())
+              or (f"The smoke test needs no recommendation. What may be said about it, if it is worth it: {', '.join(sorted(may))}.\n" if may
+                  else "The smoke test gets no recommendation: nothing says that it is over its limit, or that it missed something.\n"))
+    tail = ["## The runs side by side, the oldest first", "",
+            *(line for doc in sorted([*before, *(doc for _, doc in docs)], key=lambda doc: doc["ended_at"]) for line in beside(doc, looks_at))]
     tail += ["", "## The retrospectives before this one", "", *(earlier(root) or ["None."])]
     tail = fitted([tail], CHARACTERS // 3)
-    print("\n".join([*fitted([numbers_of(doc) for _, doc in docs], CHARACTERS - sum(len(line) + 1 for line in tail)), *tail]).rstrip())
+    print("\n".join([*fitted([numbers_of(doc, looks_at) for _, doc in docs], CHARACTERS - sum(len(line) + 1 for line in tail)), *tail]).rstrip())
 
 
 # What is kept
 
-def wrong(draft, doc_of, root):
+def wrong_verdicts(verdicts, start):
+    """The same of what was said about each kind of check."""
+    names = [its["check"] for its in start["return"]]
+    if not isinstance(verdicts, dict) or set(verdicts) != set(names):
+        return [f'"verdicts" has one for each of these, and nothing else: {", ".join(names)}']
+    out = []
+    for its in start["return"]:
+        said, name = verdicts[its["check"]], its["check"]
+        if not isinstance(said, dict) or said.get("verdict") not in VERDICTS or not isinstance(said.get("why"), str) or not said["why"].strip() or len(said["why"]) > 200:
+            out.append(f'the verdict on the {name} is {{"verdict": one of {", ".join(VERDICTS)}, "why": a text of 200 characters at most}}')
+        elif (not its["ran"] or its["found"] is None) and said["verdict"] != VERDICTS[2]:
+            out.append(f'the {name}: {"what it found is not known" if its["ran"] else "it did not run, or that is not known"}, so its verdict is "{VERDICTS[2]}"')
+        elif its["found"] == 0 and said["verdict"] == VERDICTS[1] and start["nothing_in"].get(name, 0) < ENOUGH:
+            out.append(f'the {name} found nothing in {start["nothing_in"].get(name, 0)} runs, and that alone does not make it "{VERDICTS[1]}" before it is {ENOUGH}: '
+                       f'say "{VERDICTS[2]}", or "{VERDICTS[0]}" when it costs next to nothing')
+    return out
+
+
+def wrong(draft, doc_of, root, start):
     """Everything that is not as it must be in what was written: [text]."""
     if not isinstance(draft, dict) or not isinstance(draft.get("recommendations"), list):
-        return ['it is one JSON object with "where_it_went", "since_last" and the list "recommendations"']
+        return ['it is one JSON object with "where_it_went", "since_last", the list "recommendations" and "verdicts"']
     out, runs = [], list(doc_of)
     for field, most in (("where_it_went", 700), ("since_last", 500)):
         if not isinstance(draft.get(field), str) or len(draft[field]) > most or field == "where_it_went" and not draft[field].strip():
             out.append(f'"{field}" is a text of {most} characters at most')
     if len(draft["recommendations"]) > MOST:
         out.append(f"there are {len(draft['recommendations'])} recommendations, and {MOST} is the most: keep those that save most")
+    allowed = ["run"] * ("run" in start["looks_at"]) + start["may"]
+    for about, why in start["must"].items():
+        if not any(isinstance(one, dict) and one.get("about") == about for one in draft["recommendations"]):
+            out.append(f'none of the recommendations has "about": "{about}", and the smoke test needs one: {why}')
+    out += wrong_verdicts(draft.get("verdicts"), start)
     repos = {str(doc.get("repo") or "") for doc in doc_of.values()}
     names = {name for name in (root.name, *repos, *(repo.split("/")[-1] for repo in repos), *runs)
              if len(name) > 3 and name.split("/")[-1] not in ("d9r", "neural-swarms")}
@@ -298,6 +424,8 @@ def wrong(draft, doc_of, root):
                 out.append(f'{number}: "{field}" is a text of {most} characters at most, and is not empty')
         if isinstance(one.get("what"), str) and not re.search(r"\d", one["what"]):
             out.append(f'{number}: "what" has no number in it: say what it took')
+        if one.get("about") not in allowed:
+            out.append(f'{number}: "about" is one of {", ".join(allowed)}' if allowed else f"{number}: nothing says that the smoke test needs a change, so there is nothing to recommend")
         if one.get("sure") not in SURE:
             out.append(f'{number}: "sure" is one of {", ".join(SURE)}')
         if not isinstance(one.get("seen_in"), list) or not one["seen_in"] or any(name not in runs for name in one["seen_in"]):
@@ -318,12 +446,15 @@ def wrong(draft, doc_of, root):
 
 def text_of(doc, path):
     """A retrospective as the owner reads it: [line]."""
-    out = [f"The retrospective of {', '.join(doc['runs'])}, made {doc['made_at'][:10]} in {long(doc['took_seconds'])}"
+    only = {"smoke": ", of its smoke test only", "run": ", without its smoke test"}.get("".join(doc.get("looks_at") or []), "")
+    out = [f"The retrospective of {', '.join(doc['runs'])}{only}, made {doc['made_at'][:10]} in {long(doc['took_seconds'])}"
            + (f", which is over its limit of {MINUTES} minutes" if doc["took_seconds"] > MINUTES * 60 else "") + ".", "", doc["where_it_went"]]
     if doc["since_last"].strip():
         out += ["", f"Since the last one: {doc['since_last']}"]
+    if doc.get("smoke"):
+        out += ["", *map(returns.smoke_line, doc["smoke"])]
     if not doc["recommendations"]:
-        return [*out, "", "Nothing to recommend: nothing in these numbers is worth a change."]
+        out += ["", "Nothing to recommend: nothing in these numbers is worth a change."]
     for one in doc["recommendations"]:
         out += ["", f"{one['n']}. {one['title']}. For {BELONGS[one['belongs']]}.", f"   What: {one['what']}", f"   Change: {one['change']}",
                 f"   Saves: {one['saves']}", f"   Would be lost: {one['loses']}",
@@ -331,6 +462,8 @@ def text_of(doc, path):
         word = one.get("decision")
         if word:
             out.append(f"   You said {word['answer']}: {word['words']}" + (f" Filed: {word['filed']}" if word.get("filed") else ""))
+    if doc.get("return"):
+        out += ["", "What each kind of check cost and found:"] + [f"- {returns.line(its)}. {its['verdict'].capitalize()}: {its['why']}" for its in doc["return"]]
     if any(not one.get("decision") for one in doc["recommendations"]):
         out += ["", f"Nothing was changed or filed. Each one waits for your yes or no, and a word why. (It is kept with: d9r retro decide <n> yes|no \"<words>\" --run {path.parent.name})"]
     return out
@@ -349,13 +482,17 @@ def save(args):
         raise Refused(f"There is no retrospective in {draft}") from None
     except ValueError as error:
         raise Refused(f"What is in {draft} is no JSON: {error}") from None
-    faults = wrong(written, {name: timings.loaded(folder.parent / name / timings.FILE) for name in start["runs"]}, root)
+    if "return" not in start:
+        raise Refused("It was begun with an older version, which did not count what the checks found. Begin again: d9r retro numbers")
+    faults = wrong(written, {name: timings.loaded(folder.parent / name / timings.FILE) for name in start["runs"]}, root, start)
     if faults:
         raise Refused(f"The retrospective in {draft} was not kept:\n- " + "\n- ".join(faults))
-    doc = {"schema": rules.SCHEMA, "made_at": timings.stamp(time.time()), "runs": start["runs"], "took_seconds": round(time.time() - start["at"]),
+    doc = {"schema": rules.SCHEMA, "made_at": timings.stamp(time.time()), "runs": start["runs"], "looks_at": start["looks_at"],
+           "by_itself": start["by_itself"], "took_seconds": round(time.time() - start["at"]),
            "where_it_went": written["where_it_went"], "since_last": written["since_last"],
-           "recommendations": [{"n": number, **{field: one[field] for field in (*FIELDS, "sure", "seen_in", "belongs", "issue")}, "decision": None}
-                               for number, one in enumerate(written["recommendations"], 1)]}
+           "recommendations": [{"n": number, **{field: one[field] for field in ("about", *FIELDS, "sure", "seen_in", "belongs", "issue")}, "decision": None}
+                               for number, one in enumerate(written["recommendations"], 1)],
+           "smoke": start["smoke"], "return": [{**its, **{key: written["verdicts"][its["check"]][key] for key in ("verdict", "why")}} for its in start["return"]]}
     have = kept(folder)
     path = folder / f"retro-{int(have[-1][0].stem.split('-')[1]) + 1 if have else 1}.json"
     written_to(path, doc)
@@ -390,6 +527,8 @@ def decide(args):
         raise Refused("The owner's words are missing: why yes, or why no.")
     if args.filed and args.answer == "no":
         raise Refused("What the owner said no to is not filed.")
+    if args.filed and (one["decision"] or {}).get("answer") != "yes":
+        raise Refused(f"No yes of the owner's to recommendation {args.number} is kept, and nothing is filed without it: d9r retro decide {args.number} yes \"<the owner's words>\" first.")
     one["decision"] = {"answer": args.answer, "words": args.words.strip(), "at": timings.stamp(time.time()), "filed": args.filed}
     written_to(path, doc)
     print(f"Kept: {args.answer} to \"{one['title']}\", in {path.name} of {path.parent.name}." + (" It is not recommended again without something new." if args.answer == "no" else ""))
@@ -408,6 +547,8 @@ def main(argv=None):
     sub = commands.add_parser("numbers", help="what a retrospective is made from")
     sub.add_argument("run", nargs="*", help="runs of this project: the newest that is over when none is named")
     sub.add_argument("--last", type=int, default=1, help="the last few runs, when none is named")
+    sub.add_argument("--only", choices=("smoke", "run"), help="look at the smoke test only, or at the run only, and not at both")
+    sub.add_argument("--after-run", action="store_true", help="the owner did not ask: a run has just ended")
     commands.add_parser("save", help="check and keep the retrospective that was written")
     sub = commands.add_parser("decide", help="keep the owner's word on one recommendation")
     sub.add_argument("number", type=int)
@@ -415,9 +556,12 @@ def main(argv=None):
     sub.add_argument("words")
     sub.add_argument("--run", help="the run whose retrospective it is, when it is not the last one made")
     sub.add_argument("--filed", help="the address of the issue it became")
+    sub = commands.add_parser("skip", help="no retrospective by itself after the run that is at work")
+    sub.add_argument("words", help="what the owner said")
+    sub.add_argument("--run", help="a run that is over, when it is not the one at work")
     args = parser.parse_args(argv)
     try:
-        {"numbers": numbers, "save": save, "decide": decide}.get(args.command, show)(args)
+        {"numbers": numbers, "save": save, "decide": decide, "skip": skip}.get(args.command, show)(args)
     except Refused as refusal:
         print(f"Refused: {refusal}")
         sys.exit(2)

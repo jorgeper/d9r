@@ -1,12 +1,16 @@
 """A made-up project to try a change of this folder in: a repo with a page, a team and issues, and no GitHub behind it.
 
     python tests/try_project.py start                                make one, and print its folder
+    python tests/try_project.py run <folder> [--ends-in 60]          a made-up run of its team that is over, or that will be then
     python tests/try_project.py say <folder> copilot "Go on 38"      a new session there says this to the orchestrator
     python tests/try_project.py clean <folder>                       delete it. --all in its place: every one, also one in use
 
 `say` loads this folder as the plugin, for that session only, and asks a small model, which costs the owner a little.
 --agent <name> for another agent, --model <name> for another model. It prints the calls of d9r, the answer and the labels
 of the issues as they are then. The whole session is beside it, in `said-<number>.jsonl`.
+
+The run of `run` is a record and nothing else: no agent worked in it. Its smoke test was over the limit and let something
+through, and its joint test filed an issue. With --ends-in its team is "at work" until then, so a session can see it end.
 
 On Windows it needs the pip that comes with Python, which makes the stand-ins programs of their own.
 """
@@ -70,10 +74,29 @@ def start(args):
                 [sys.executable, ROOT / "scripts" / "d9r.py", "team", "add", "software-factory"]):
         subprocess.run([str(part) for part in cmd], cwd=shop, env=around(folder), check=True, stdout=subprocess.DEVNULL)
     page = shop / "d9r.md"      # complete, or the orchestrator speaks of what is missing before anything else
-    text = re.sub(r"(?m)^(\| \*\*\w+ test.*?\| )TODO", r"\1`git --version`", page.read_text(encoding="utf-8"))
+    text = re.sub(r"(?m)^(\| \*\*(\w+) test.*?\| )TODO", lambda row: f"{row[1]}`git {'version' if row[2] == 'Full' else '--version'}`",
+                  page.read_text(encoding="utf-8"))
     text = text.replace("not measured yet", "1 second, measured 2026-03-02").replace("TODO", "not needed, a made-up project")
     page.write_text(text, encoding="utf-8")
     print(folder)
+
+
+def run(args):
+    folder = pathlib.Path(args.folder).resolve()
+    sys.path.insert(0, str(HERE))
+    import made_up_run
+    runs, kept = folder / "swarms" / "runs", folder / "issues.json"
+    here = runs / f"software-factory-{len(list(runs.glob('*'))) + 1}a1b"
+    begin = made_up_run.write(here, folder / "shop", over=args.ends_in is None)
+    (folder / "run-began").write_text(str(begin), encoding="utf-8")
+    issues = json.loads(kept.read_text(encoding="utf-8"))
+    there = {it["number"] for it in issues}
+    kept.write_text(json.dumps([it for it in made_up_run.issues() if it["number"] not in there] + issues, indent=1), encoding="utf-8")
+    if args.ends_in is not None:
+        engine = subprocess.Popen([sys.executable, made_up_run.__file__, str(here / "events.db"), str(args.ends_in)], cwd=folder,
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        (here / "harness.pid").write_text(str(engine.pid), encoding="utf-8")
+    print(here.name)
 
 
 def told(lines):
@@ -121,6 +144,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
     commands.add_parser("start").set_defaults(run=start)
+    sub = commands.add_parser("run")
+    sub.set_defaults(run=run)
+    sub.add_argument("folder")
+    sub.add_argument("--ends-in", type=float, metavar="SECONDS")
     sub = commands.add_parser("say")
     sub.set_defaults(run=say)
     sub.add_argument("folder")
