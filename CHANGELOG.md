@@ -30,6 +30,12 @@
   together: a helper reads their timings and recommends four things at most, each with what was inefficient, what it saves,
   what would be lost and how sure it is. Your yes or no to each is kept, and the next one takes it into account. Nothing is
   filed or changed before you say so, and it never starts by itself. Skill `/d9r:retro`; `d9r retro` shows the last one again.
+- `--carried-over`, for a project and for a team, records only what was settled. It is refused, and says what to run, when the
+  update never named the places where both changed, or a newer version was installed after it did.
+- A file of the project type that you took out of the project no longer comes back when the type changes it: `d9r project update`
+  names it as a place where both changed, and it stays out until you say otherwise. A file that is new in the type still comes.
+- A team that was copied on Windows is no longer called behind on a Mac or Linux, nor the other way round, so it is started on
+  both. Nothing has to be done for the teams that projects have already.
 
 ## 0.7.0 - 2027-01-01
 

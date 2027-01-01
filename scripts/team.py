@@ -9,7 +9,8 @@ project's team is a copy of one, or a team made for that project alone, in the r
     d9r team add factory --as dev   the same, under another name here
     d9r team update factory         bring this project's copy up to its reference, and keep what was changed here. Where
                                     both changed the same place, the project's words stay and the place is said
-    d9r team update factory --carried-over   those places were settled by hand
+    d9r team update factory --carried-over   those places were settled by hand. Refused when the update did not name them
+                                    against the version that is installed now
     d9r team remove factory         take a team out of this project
     d9r team status                 is the team at work, and how is it doing
     d9r team stop                   stop it
@@ -19,7 +20,8 @@ project's team is a copy of one, or a team made for that project alone, in the r
 The last four, and the orchestrator's start, watch and revive, are in running.py.
 
 A copy remembers where it came from, in reference.json in its folder. So `d9r team` can say when the
-reference has changed since, and when the copy was changed here.
+reference has changed since, and when the copy was changed here. After an update that left places to
+settle, it also holds which reference those were named against, as "named".
 """
 import argparse
 import hashlib
@@ -35,6 +37,8 @@ import together
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent
 REFERENCES = PLUGIN / "teams"
 ORIGIN = "reference.json"
+# The first is the one that is recorded. The others were, by the system a copy was made on: Windows, then Mac and Linux
+ORDERS = (str, pathlib.PureWindowsPath, pathlib.PurePosixPath)
 
 
 class Refused(Exception):
@@ -55,14 +59,18 @@ def plugin_version():
         return "unknown"
 
 
-def digest(folder):
-    """One number for everything in a team's folder, so that two copies can be compared."""
+def digest(folder, order=ORDERS[0]):
+    """One number for everything in a team's folder, the same on every system, so that two copies can be compared."""
     total = hashlib.sha256()
-    for path in sorted(folder.rglob("*")):
-        if path.is_file() and path.name != ORIGIN and "__pycache__" not in path.parts:
-            total.update(path.relative_to(folder).as_posix().encode())
-            total.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    for name in sorted(files_in(folder), key=order):
+        total.update(name.encode())
+        total.update((folder / name).read_bytes().replace(b"\r\n", b"\n"))
     return total.hexdigest()[:16]
+
+
+def is_what(folder, recorded):
+    """Is this folder what was recorded, in whichever order that was counted?"""
+    return any(digest(folder, order) == recorded for order in ORDERS)
 
 
 def first_line(folder):
@@ -84,9 +92,9 @@ def behind(folder):
     """Has the reference of this copy changed since? (what, how it is brought up to date), or None."""
     origin = origin_of(folder)
     reference = REFERENCES / origin["reference"] if origin else None
-    if not origin or not reference.is_dir() or digest(reference) == origin["digest"]:
+    if not origin or not reference.is_dir() or is_what(reference, origin["digest"]):
         return None
-    here = digest(folder) != origin["digest"]
+    here = not is_what(folder, origin["digest"])
     return (f"the reference {reference.name} has changed since" + (", and so has this project's copy" if here else ""),
             "Both were changed, so the two are brought together: say \"bring this project up to date\", the d9r:setup skill" if here
             else f"To bring it up to date: d9r team update {folder.name}")
@@ -116,7 +124,7 @@ def show(args):
             notes.append("that reference is no longer in the Deliverator")
         elif late:
             notes.append("the reference has changed since")
-        if digest(folder) != origin["digest"]:
+        if not is_what(folder, origin["digest"]):
             notes.append("changed here")
         print(f"  {folder.name}: from the reference {origin['reference']} of d9r {origin['d9r']}"
               + (" (" + ", ".join(notes) + ")" if notes else " (the same as the reference)"))
@@ -165,6 +173,11 @@ def write_origin(target, reference):
         encoding="utf-8")
 
 
+def write_named(target, origin, reference):
+    """What both changed was named to the owner, against this very reference: --carried-over settles that, and nothing newer."""
+    (target / ORIGIN).write_text(json.dumps({**origin, "named": digest(reference)}, indent=2) + "\n", encoding="utf-8")
+
+
 def files_in(folder):
     return {path.relative_to(folder).as_posix() for path in folder.rglob("*")
             if path.is_file() and path.name != ORIGIN and "__pycache__" not in path.parts}
@@ -178,7 +191,7 @@ def came_from(names, reference, origin):
             if text is not None:
                 together.write(pathlib.Path(home) / name, text)
         # a copy that was not made from a release has the number of the release before it
-        if digest(pathlib.Path(home)) != origin["digest"]:
+        if not is_what(pathlib.Path(home), origin["digest"]):
             raise together.NotKnown("the team of that version is not what this project got")
     return files
 
@@ -189,8 +202,9 @@ def bring_together(target, reference, origin):
         files = came_from(sorted(files_in(target) | files_in(reference)), reference, origin)
         found = {name: together.bring(target / name, reference / name, base) for name, base in files.items()}
     except together.NotKnown as why:
+        write_named(target, origin, reference)
         raise Refused(f"The team \"{target.name}\" was changed in this project, and its reference has changed too. The version both "
-                      f"came from, d9r {origin['d9r']}, is not on GitHub, or GitHub could not be asked, so nothing was changed: {why}\n"
+                      f"came from, d9r {origin['d9r']}, is not on GitHub, or GitHub could not be asked, so none of its files was changed: {why}\n"
                       f"Compare it by hand with {reference.as_posix()}, and then: d9r team update {target.name} --carried-over") from None
     for name, (text, _) in found.items():
         together.write(target / name, text)
@@ -205,15 +219,22 @@ def update(args):
     reference = REFERENCES / origin["reference"]
     if not reference.is_dir():
         raise Refused(f"The reference team \"{origin['reference']}\" is no longer in the Deliverator.")
-    if digest(reference) == origin["digest"]:
+    if is_what(reference, origin["digest"]):
         print(f"The team \"{args.name}\" is up to date with the reference {reference.name}."
-              + (" It was changed here." if digest(target) != origin["digest"] else ""))
+              + (" It was changed here." if not is_what(target, origin["digest"]) else ""))
         return
-    if digest(target) != origin["digest"]:
-        meet = {} if args.carried_over else bring_together(target, reference, origin)
+    settled = args.carried_over and origin.get("named") == digest(reference)
+    if settled or not is_what(target, origin["digest"]):
+        if args.carried_over and not settled:
+            raise Refused(f"Nothing was recorded. The team \"{args.name}\" and its reference were both changed, and no update has named where "
+                          f"against the version that is installed now, d9r {plugin_version()}: what is new in it would be lost without a word.\n"
+                          f"Run this first: d9r team update {args.name}. When each place it names is settled: "
+                          f"d9r team update {args.name} --carried-over")
+        meet = {} if settled else bring_together(target, reference, origin)
         for name, places in meet.items():
             together.say(name, places)
         if meet:
+            write_named(target, origin, reference)
             print(f"All else that is new is in the team \"{args.name}\", and what was changed here is kept. It is not committed. "
                   f"When each of these places is settled: d9r team update {args.name} --carried-over")
             return
@@ -231,7 +252,7 @@ def update(args):
 def remove(args):
     target = mine(args.name)
     origin = origin_of(target)
-    if (not origin or digest(target) != origin["digest"]) and not args.yes:
+    if (not origin or not is_what(target, origin["digest"])) and not args.yes:
         raise Refused(f"The team \"{args.name}\" " + ("was made for this project" if not origin else "was changed in this project")
                       + ": what is in it is nowhere else, unless it is committed. To remove it all the same: "
                       f"d9r team remove {args.name} --yes")

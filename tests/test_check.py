@@ -5,6 +5,7 @@
 No test calls GitHub: what would be read or written there is caught here. Each project is a folder made for the test.
 """
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -362,6 +363,142 @@ class Together(Project):
             self.run_it(project, "update")
             self.assertEqual((self.root / "d9r.md").read_bytes(), b"# Crew\nours\ntwo\nthree\nfour\nFIVE\n")
             self.assertNotIn("BEHIND", self.run_it(project)[0])
+
+    def plain(self, *names):
+        """A project of a type with these files, as they were in the version both came from."""
+        (self.root / "d9r.md").unlink()
+        kind = self.root / "types" / "plain"
+        kind.mkdir(parents=True)
+        for name in names:
+            self.put(kind / name, self.OLD)
+        self.came_from({f"project-types/plain/{name}": self.OLD for name in names})
+        patch = mock.patch.object(project, "TYPES", self.root / "types")
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.run_it(project, "add", "plain")
+        return kind
+
+    def settled_only_when_named(self, command, update, source, ours, record):
+        """--carried-over, before the update named a place, after it, and after a newer version was installed."""
+        def refused():
+            was = record.read_bytes()
+            said, code = self.run_it(command, *update, "--carried-over")
+            self.assertEqual(code, 2, said)
+            self.assertIn(f"Run this first: d9r {' '.join([command.__name__, *update])}.", said)
+            self.assertEqual(record.read_bytes(), was)
+            self.assertIn("BEHIND", self.run_it(command)[0])
+
+        self.put(ours, self.OLD.replace("one", "ours"))
+        self.put(source, self.OLD.replace("one", "theirs"))
+        refused()
+        self.run_it(command, *update)
+        self.put(source, self.OLD.replace("one", "theirs").replace("five", "FIVE"))
+        refused()
+        self.assertIn("Both changed", self.run_it(command, *update)[0])
+        self.assertEqual(ours.read_bytes().decode(), self.OLD.replace("one", "ours").replace("five", "FIVE"))
+        self.put(ours, self.OLD)      # settled by going back to what it was: that is an answer too
+        self.assertEqual(self.run_it(command, *update, "--carried-over")[1], 0)
+        self.assertEqual(ours.read_bytes().decode(), self.OLD)
+        self.assertNotIn("BEHIND", self.run_it(command)[0])
+        self.assertNotIn("named", json.loads(record.read_text(encoding="utf-8")))
+
+    def test_a_team_is_recorded_as_settled_only_for_the_version_its_places_were_named_against(self):
+        self.settled_only_when_named(team, ("update", "crew"), self.reference / "HANDBOOK.md", self.copy / "HANDBOOK.md",
+                                     self.copy / "reference.json")
+
+    def test_a_page_is_recorded_as_settled_only_for_the_version_its_places_were_named_against(self):
+        kind = self.plain("d9r.md")
+        self.settled_only_when_named(project, ("update",), kind / "d9r.md", self.root / "d9r.md", self.root / ".d9r" / "type.json")
+
+    def test_one_file_that_was_not_named_holds_back_the_others(self):
+        kind = self.plain("d9r.md", "other.md")
+        for name in ("d9r.md", "other.md"):
+            self.put(self.root / name, self.OLD.replace("one", "ours"))
+        self.put(kind / "d9r.md", self.OLD.replace("one", "theirs"))
+        self.run_it(project, "update")
+        self.put(kind / "other.md", self.OLD.replace("one", "theirs"))
+        said, code = self.run_it(project, "update", "--carried-over")
+        self.assertEqual((code, "both changed other.md, and" in said), (2, True), said)
+
+    def test_a_file_of_the_type_that_was_taken_out_stays_out_and_a_new_one_comes(self):
+        kind = self.plain("d9r.md", "gone.md")
+        self.came_from(together.NotKnown("no GitHub here"))      # what was taken out is known without it
+        (self.root / "gone.md").unlink()
+        self.run_it(project, "update")
+        self.assertNotIn("BEHIND: the type", self.run_it(project)[0])
+        self.put(kind / "gone.md", "changed\n")
+        self.put(kind / "new.md", "new\n")
+        self.assertRegex(self.run_it(project)[0], r"in gone\.md, and so has this project's.*d9r:setup skill")
+        said, _ = self.run_it(project, "update")
+        self.assertIn("Both changed, in gone.md", said)
+        self.assertIn("(this file was taken out)", said)
+        self.assertEqual((self.root / "new.md").read_bytes(), b"new\n")
+        self.assertIn("BEHIND: the type", self.run_it(project)[0])
+        self.assertEqual(self.run_it(project, "update", "--carried-over")[1], 0)
+        self.assertNotIn("BEHIND: the type", self.run_it(project)[0])
+        self.assertFalse((self.root / "gone.md").exists())
+
+
+class Orders(Project):
+    """A team's number, as it was counted on Windows and on a Mac or Linux, and as it is now."""
+    NOW = ("HANDBOOK.md", "factory.py", "tests-more.md", "tests/One.py", "tests/one-more.py")
+    WINDOWS = ("factory.py", "HANDBOOK.md", "tests/one-more.py", "tests/One.py", "tests-more.md")
+    MAC = ("HANDBOOK.md", "factory.py", "tests/One.py", "tests/one-more.py", "tests-more.md")
+
+    def setUp(self):
+        super().setUp()
+        self.reference, self.copy = self.root / "references" / "crew", self.root / "team" / "crew"
+        (self.reference / "tests").mkdir(parents=True)
+        for name in self.NOW:
+            (self.reference / name).write_bytes(f"{name}\n".encode())
+        patch = mock.patch.object(team, "REFERENCES", self.root / "references")
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.old = {f"teams/crew/{name}": f"{name}\n" for name in self.NOW}
+        self.came_from(self.old)
+
+    def counted(self, order):
+        return hashlib.sha256("".join(f"{name}{name}\n" for name in order).encode()).hexdigest()[:16]
+
+    def copied_on(self, order):
+        """A copy of the team, with the number that an older d9r wrote on that system."""
+        if self.copy.exists():
+            self.run_it(team, "remove", "crew", "--yes")
+        self.run_it(team, "add", "crew")
+        record = self.copy / "reference.json"
+        record.write_text(json.dumps({**json.loads(record.read_text(encoding="utf-8")), "digest": self.counted(order)}), encoding="utf-8")
+
+    def test_the_number_is_the_same_on_every_system(self):
+        self.assertEqual(len({self.counted(order) for order in (self.NOW, self.WINDOWS, self.MAC)}), 3)
+        self.run_it(team, "add", "crew")
+        self.assertEqual(json.loads((self.copy / "reference.json").read_text(encoding="utf-8"))["digest"], self.counted(self.NOW))
+
+    def test_a_copy_from_either_system_still_counts_as_what_it_is(self):
+        for order in (self.WINDOWS, self.MAC):
+            with self.subTest(order=order):
+                self.copied_on(order)
+                self.assertIn("(the same as the reference)", self.run_it(team)[0])
+                self.assertIsNone(team.behind(self.copy))      # what `d9r team start` asks
+                said = self.run_it(team, "update", "crew")[0]
+                self.assertIn("is up to date", said)
+                self.assertNotIn("changed here", said)
+                (self.copy / "factory.py").write_bytes(b"ours\n")
+                self.assertIn("(changed here)", self.run_it(team)[0])
+                self.assertEqual(self.run_it(team, "remove", "crew")[1], 2)
+                self.copied_on(order)
+                self.assertEqual(self.run_it(team, "remove", "crew")[1], 0)
+
+    def test_a_copy_from_either_system_is_brought_up_to_date_as_before(self):
+        for order in (self.WINDOWS, self.MAC):
+            with self.subTest(order=order):
+                self.copied_on(order)
+                (self.reference / "HANDBOOK.md").write_bytes(b"new\n")
+                self.assertIn("To bring it up to date: d9r team update crew", self.run_it(team)[0])
+                (self.copy / "factory.py").write_bytes(b"ours\n")
+                said, code = self.run_it(team, "update", "crew")      # finds the version both came from by its number
+                self.assertEqual(code, 0, said)
+                self.assertEqual([(self.copy / name).read_bytes() for name in ("HANDBOOK.md", "factory.py")], [b"new\n", b"ours\n"])
+                (self.reference / "HANDBOOK.md").write_bytes(b"HANDBOOK.md\n")
 
 
 class Start(Project):
