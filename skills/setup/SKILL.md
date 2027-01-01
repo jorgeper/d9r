@@ -98,8 +98,11 @@ nothing is committed: that is theirs to do.
 
 **The places where both changed** are the only thing you ask the owner about, one at a time: what the project says, what the new
 version says, and your suggestion. Where the new version only has a `TODO:` line, which the project has filled in, the project's
-words stay, and you do not ask. Write what the owner says into the file. When every place of the page, or of that team, is
+words stay, and you do not ask. A file that the project took out is such a place when the new version changed it: it stays out,
+unless the owner wants it back. Write what the owner says into the file. When every place of the page, or of that team, is
 settled, and not before: `d9r project update --carried-over`, or `d9r team update <name> --carried-over`, which records it.
+It is refused when the update has not named these places against the version that is installed now, as after a newer one was
+installed in between: run the update again, as the refusal says, and settle what it names.
 
 When a command says that the version both came from is not on GitHub, or could not be asked for, nothing was merged in those files: compare the two
 yourself, and ask about each difference where you cannot tell whose it is. Nothing that was changed in the project is ever lost

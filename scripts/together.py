@@ -11,6 +11,7 @@ import urllib.parse
 
 REPO = "jorgeper/d9r"
 MARK = 53      # of a length that no line of a page or a team has
+TAKEN_OUT, CHANGED = "(this file was taken out)\n", "(this file, changed)\n"
 
 
 class NotKnown(Exception):
@@ -72,8 +73,7 @@ def bring(target, source, base):
     if ours == new or base == new:
         return ours, []
     if ours is None or new is None:
-        return ours, [("(this file was taken out)\n" if ours is None else "(this file, changed)\n",
-                       "(this file was taken out)\n" if new is None else "(this file, changed)\n")]
+        return ours, [(TAKEN_OUT if ours is None else CHANGED, TAKEN_OUT if new is None else CHANGED)]
     return three(ours, base or b"", new)
 
 

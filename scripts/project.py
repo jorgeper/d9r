@@ -10,10 +10,12 @@ true for every project of that type, and the files such a project needs. It name
     d9r project add <type>      copy that type's page and files into this project
     d9r project update          bring this project's files up to the type, and keep what was changed here. Where both changed
                                 the same place, the project's words stay and the place is said
-    d9r project update --carried-over   those places were settled by hand
+    d9r project update --carried-over   those places were settled by hand. Refused when the update did not name them against
+                                the version that is installed now
 
 A type's folder mirrors a repo: each file in it goes to the same place in the project. Its README.md
-is about the type, and is not copied. .d9r/type.json in the project says which type it came from.
+is about the type, and is not copied. .d9r/type.json in the project says which type it came from, and
+after an update that left places to settle, which file of the type those were named against, as "named".
 """
 import argparse
 import hashlib
@@ -135,6 +137,16 @@ def changed_here(root, origin):
     return sorted(name for name, was in origin["files"].items() if (root / name).is_file() and mark(root / name) != was)
 
 
+def both_changed(root, kind, origin):
+    """Each file that the type and this project both changed since. One that was taken out here is one of them."""
+    found = []
+    for name in files_of(kind):
+        new, was, target = mark(kind / name), origin["files"].get(name), root / name
+        if was != new and (mark(target) not in (was, new) if target.exists() else was is not None):
+            found.append(name)
+    return found
+
+
 def behind_type(root):
     """Where the type this project came from has changed since: each as (what, how it is brought up to date)."""
     origin = origin_of(root)
@@ -142,7 +154,7 @@ def behind_type(root):
     if not origin or not kind.is_dir():
         return []
     moved = {name for name in files_of(kind) if origin["files"].get(name) != mark(kind / name)}
-    by_hand = moved & set(changed_here(root, origin))
+    by_hand = set(both_changed(root, kind, origin))
     said = []
     if moved - by_hand:
         said.append((f"the type has changed since, in {', '.join(sorted(moved - by_hand))}", "To bring it up to date: d9r project update"))
@@ -242,19 +254,28 @@ def update(args):
     kind = TYPES / origin["type"]
     if not kind.is_dir():
         raise Refused(f"The type \"{origin['type']}\" is no longer in the Deliverator.")
+    both, named = both_changed(root, kind, origin), origin.pop("named", {})
+    if args.carried_over:
+        unnamed = [name for name in both if named.get(name) != mark(kind / name)]
+        if unnamed:
+            raise Refused(f"Nothing was recorded. This project and its type both changed {', '.join(unnamed)}, and no update has named where "
+                          f"against the version that is installed now, d9r {plugin_version()}: what is new in it would be lost without a "
+                          "word.\nRun this first: d9r project update. When each place it names is settled: d9r project update --carried-over")
     done, kept, meet, same = [], [], {}, 0
     for name in files_of(kind):
         new, was, target = mark(kind / name), origin["files"].get(name), root / name
         if was == new:
             same += 1
-        elif not target.exists() or mark(target) in (was, new):
+        elif args.carried_over and named.get(name) == new:
+            origin["files"][name] = new
+            done.append(f"{name} (by hand)")
+        elif name not in both:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(kind / name, target)
             origin["files"][name] = new
             done.append(name)
-        elif args.carried_over:
-            origin["files"][name] = new
-            done.append(f"{name} (by hand)")
+        elif not target.exists():
+            meet[name] = [(together.TAKEN_OUT, together.CHANGED)]
         else:
             try:
                 text, places = together.bring(target, kind / name, came_from(origin, name))
@@ -269,12 +290,16 @@ def update(args):
                 done.append(f"{name} (what was changed here is kept)")
     if not kept and not meet:
         origin["d9r"] = plugin_version()
+    else:
+        origin["named"] = {name: mark(kind / name) for name in (*meet, *kept)}
     (root / ORIGIN).write_text(json.dumps(origin, indent=2) + "\n", encoding="utf-8")
     print(f"Brought up to the type {origin['type']}: {', '.join(done) or 'nothing'}." + (f" {same} file(s) were up to date." if same else ""))
     for name, places in meet.items():
         together.say(name, places)
     if meet:
-        print(f"All else that is new is in {', '.join(meet)}. When each of these places is settled: d9r project update --carried-over")
+        there = [name for name in meet if (root / name).exists()]
+        print((f"All else that is new is in {', '.join(there)}. " if there else "")
+              + "When each of these places is settled: d9r project update --carried-over")
     if kept:
         print(f"Left as they are, because they were changed in this project and in the type, and the version both came from "
               f"is not on GitHub, or GitHub could not be asked: {', '.join(kept)}. Compare each with {(kind).as_posix()}/<file> and carry over by hand what the project wants. "
