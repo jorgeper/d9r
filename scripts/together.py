@@ -1,7 +1,7 @@
 """Two versions of a file brought together: a project's own copy, and the new one in the Deliverator.
 
-Both came from one version, which is on GitHub at that release's tag. With it, every change is known to be the project's or
-the new version's. What only one side changed is taken. Where both changed the same place the project's words stay, and the
+Both came from one version, which is on GitHub at that release's tag when the copy was made from a release. Whoever calls this
+makes sure of that first, by what the project recorded. With it, every change is known to be the project's or the new version's. What only one side changed is taken. Where both changed the same place the project's words stay, and the
 place is given back, for whoever asks the owner.
 """
 import pathlib
@@ -14,7 +14,7 @@ MARK = 53      # of a length that no line of a page or a team has
 
 
 class NotKnown(Exception):
-    """The version both came from cannot be had, or a file is no text: nothing can be told apart."""
+    """The version both came from cannot be had, or is another one, or a file is no text: nothing can be told apart."""
 
 
 def lines(path):
@@ -42,7 +42,8 @@ def three(ours, base, new):
         files = [pathlib.Path(home) / name for name in ("ours", "base", "new")]
         for file, text in zip(files, (ours, base, new)):
             file.write_bytes(text)
-        done = subprocess.run(["git", "merge-file", "-p", f"--marker-size={MARK}", *map(str, files)], capture_output=True)
+        # the owner's own style could be one that prints the old version's words as well
+        done = subprocess.run(["git", "-c", "merge.conflictStyle=merge", "merge-file", "-p", f"--marker-size={MARK}", *map(str, files)], capture_output=True)
     if done.returncode > 127:
         raise NotKnown(done.stderr.decode("utf-8", "replace").strip())
     kept, meet, side = [], [], None
@@ -62,15 +63,13 @@ def three(ours, base, new):
     return b"".join(kept), [tuple(b"".join(part).decode("utf-8", "replace") for part in place) for place in meet]
 
 
-def bring(target, source, place, version):
-    """(what the project's file `target` becomes, None for no file; each place where the two meet). Writes nothing."""
+def bring(target, source, base):
+    """(what the project's file `target` becomes, None for no file; each place where the two meet). Writes nothing.
+    `base` is the file both came from, None for no file."""
     ours, new = lines(target), lines(source)
-    if ours == new:
-        return ours, []
-    base = before(place, version)
     if base == ours:
         return new, []
-    if base == new:
+    if ours == new or base == new:
         return ours, []
     if ours is None or new is None:
         return ours, [("(this file was taken out)\n" if ours is None else "(this file, changed)\n",

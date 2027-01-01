@@ -165,7 +165,7 @@ class Check(Project):
         labels.discard(board.QUEUED)
         type_it(answer)
         self.assertNotIn("still waits", type_it(go))
-        self.assertEqual(labels, {"P2", board.QUEUED})
+        self.assertEqual(labels, {"P2", board.QUEUED, board.TESTER})
         labels.update({board.NEEDS_OWNER})
         labels.discard(board.QUEUED)
         self.assertIn("closed without being built", type_it(close))      # the second way, from where the question was asked
@@ -316,6 +316,38 @@ class Together(Project):
         self.run_it(team, "update", "crew", "--carried-over")
         self.assertNotIn("BEHIND", self.run_it(team)[0])
         self.assertEqual(self.text("gone.md"), "still needed here\n")
+
+    def test_the_old_versions_words_never_get_in_whatever_style_of_conflict_the_owner_has_set(self):
+        self.put(self.reference / "HANDBOOK.md", self.OLD.replace("one", "theirs"))
+        self.put(self.copy / "HANDBOOK.md", self.OLD.replace("one", "ours"))
+        subprocess.run(["git", "config", "merge.conflictStyle", "diff3"], check=True)
+        self.run_it(team, "update", "crew")
+        self.assertEqual(self.text("HANDBOOK.md"), self.OLD.replace("one", "ours"))
+
+    def test_a_team_from_between_two_releases_is_not_merged_as_if_it_came_from_the_last_one(self):
+        self.came_from({f"teams/crew/{name}": self.OLD.replace("two\n", "") for name in ("HANDBOOK.md", "gone.md", "ours.md")})
+        taken_out = self.OLD.replace("two\n", "")      # the project did that: against the release it looks like nothing
+        self.put(self.copy / "HANDBOOK.md", taken_out)
+        self.put(self.reference / "HANDBOOK.md", self.OLD.replace("five", "FIVE"))
+        said, code = self.run_it(team, "update", "crew")
+        self.assertEqual(code, 2, said)
+        self.assertEqual(self.text("HANDBOOK.md"), taken_out)
+        self.assertIn("BEHIND", self.run_it(team)[0])
+
+    def test_a_page_from_between_two_releases_is_not_merged_as_if_it_came_from_the_last_one(self):
+        (self.root / "d9r.md").unlink()
+        kind = self.root / "types" / "plain"
+        kind.mkdir(parents=True)
+        self.put(kind / "d9r.md", self.OLD)
+        taken_out = self.OLD.replace("two\n", "")
+        self.came_from({"project-types/plain/d9r.md": taken_out})
+        with mock.patch.object(project, "TYPES", self.root / "types"):
+            self.run_it(project, "add", "plain")
+            self.page(taken_out)
+            self.put(kind / "d9r.md", self.OLD.replace("five", "FIVE"))
+            self.assertIn("Left as they are", self.run_it(project, "update")[0])
+            self.assertEqual((self.root / "d9r.md").read_bytes(), taken_out.encode())
+            self.assertIn("BEHIND", self.run_it(project)[0])
 
     def test_a_page_is_brought_up_to_its_type_in_the_same_way(self):
         (self.root / "d9r.md").unlink()

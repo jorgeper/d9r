@@ -28,6 +28,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import together
 
@@ -169,14 +170,27 @@ def files_in(folder):
             if path.is_file() and path.name != ORIGIN and "__pycache__" not in path.parts}
 
 
+def came_from(names, reference, origin):
+    """These files of the reference as this project got them, None for one that it did not have then."""
+    files = {name: together.before(f"teams/{reference.name}/{name}", origin["d9r"]) for name in names}
+    with tempfile.TemporaryDirectory() as home:
+        for name, text in files.items():
+            if text is not None:
+                together.write(pathlib.Path(home) / name, text)
+        # a copy that was not made from a release has the number of the release before it
+        if digest(pathlib.Path(home)) != origin["digest"]:
+            raise together.NotKnown("the team of that version is not what this project got")
+    return files
+
+
 def bring_together(target, reference, origin):
     """Bring what the reference has new into a copy that was changed here. Each file where both changed one place."""
     try:
-        found = {name: together.bring(target / name, reference / name, f"teams/{reference.name}/{name}", origin["d9r"])
-                 for name in sorted(files_in(target) | files_in(reference))}
+        files = came_from(sorted(files_in(target) | files_in(reference)), reference, origin)
+        found = {name: together.bring(target / name, reference / name, base) for name, base in files.items()}
     except together.NotKnown as why:
         raise Refused(f"The team \"{target.name}\" was changed in this project, and its reference has changed too. The version both "
-                      f"came from, d9r {origin['d9r']}, could not be had from GitHub, so nothing was changed: {why}\n"
+                      f"came from, d9r {origin['d9r']}, is not on GitHub, or GitHub could not be asked, so nothing was changed: {why}\n"
                       f"Compare it by hand with {reference.as_posix()}, and then: d9r team update {target.name} --carried-over") from None
     for name, (text, _) in found.items():
         together.write(target / name, text)

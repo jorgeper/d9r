@@ -57,7 +57,11 @@ def plugin_version():
 
 
 def mark(path):
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+    return mark_of(path.read_bytes())
+
+
+def mark_of(text):
+    return hashlib.sha256(text.replace(b"\r\n", b"\n")).hexdigest()[:16]
 
 
 def files_of(kind):
@@ -218,6 +222,18 @@ def add(args):
     print("What is true for this project only is still to be written into its page: d9r project")
 
 
+def came_from(origin, name):
+    """A file of the type as this project got it, or None when the type had no such file then."""
+    was = origin["files"].get(name)
+    if was is None:
+        return None
+    text = together.before(f"project-types/{origin['type']}/{name}", origin["d9r"])
+    # a copy that was not made from a release has the number of the release before it
+    if text is None or mark_of(text) != was:
+        raise together.NotKnown(f"{name} of d9r {origin['d9r']} is not what this project got")
+    return text
+
+
 def update(args):
     root = project()
     origin = origin_of(root)
@@ -231,7 +247,7 @@ def update(args):
         new, was, target = mark(kind / name), origin["files"].get(name), root / name
         if was == new:
             same += 1
-        elif not target.exists() or (was and mark(target) == was):
+        elif not target.exists() or mark(target) in (was, new):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(kind / name, target)
             origin["files"][name] = new
@@ -241,7 +257,7 @@ def update(args):
             done.append(f"{name} (by hand)")
         else:
             try:
-                text, places = together.bring(target, kind / name, f"project-types/{kind.name}/{name}", origin["d9r"])
+                text, places = together.bring(target, kind / name, came_from(origin, name))
             except together.NotKnown:
                 kept.append(name)
                 continue
@@ -260,8 +276,8 @@ def update(args):
     if meet:
         print(f"All else that is new is in {', '.join(meet)}. When each of these places is settled: d9r project update --carried-over")
     if kept:
-        print(f"Left as they are, because they were changed in this project and in the type, and the version both came from could "
-              f"not be had from GitHub: {', '.join(kept)}. Compare each with {(kind).as_posix()}/<file> and carry over by hand what the project wants. "
+        print(f"Left as they are, because they were changed in this project and in the type, and the version both came from "
+              f"is not on GitHub, or GitHub could not be asked: {', '.join(kept)}. Compare each with {(kind).as_posix()}/<file> and carry over by hand what the project wants. "
               "Then: d9r project update --carried-over")
 
 

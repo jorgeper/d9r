@@ -100,6 +100,6 @@ version says, and your suggestion. Where the new version only has a `TODO:` line
 words stay, and you do not ask. Write what the owner says into the file. When every place of the page, or of that team, is
 settled, and not before: `d9r project update --carried-over`, or `d9r team update <name> --carried-over`, which records it.
 
-When a command says that the version both came from could not be had, nothing was merged in those files: compare the two
+When a command says that the version both came from is not on GitHub, or could not be asked for, nothing was merged in those files: compare the two
 yourself, and ask about each difference where you cannot tell whose it is. Nothing that was changed in the project is ever lost
 without the owner's word for that very thing.

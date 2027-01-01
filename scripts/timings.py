@@ -234,7 +234,7 @@ class Issues:
                 continue
             label = event["label"]["name"]
             what = {rules.QUEUED: "queued", rules.IN_PROGRESS: "started", rules.READY: "ready", rules.NEEDS_OWNER: "owner",
-                    rules.ACCEPTED: "accepted", BLOCKED: "blocked"}.get(label)
+                    rules.ACCEPTED: "accepted", BLOCKED: "blocked", rules.NO_TESTER: "untested"}.get(label)
             if what:
                 self.add(number, at, what, on=on)
             elif label in self.names and on:
@@ -378,12 +378,12 @@ class Issues:
 def standing(happenings, at):
     """Where an issue stood at a moment."""
     now = {"queued": False, "started": False, "ready": False, "owner": False, "blocked": False, "over": False,
-           "review": None, "test": None}
+           "untested": False, "review": None, "test": None}
     for what in happenings:
         if what["at"] > at:
             break
         kind = what["what"]
-        if kind in ("queued", "started", "ready", "owner", "blocked"):
+        if kind in ("queued", "started", "ready", "owner", "blocked", "untested"):
             now[kind] = what["on"]
         elif kind == "asked":
             now[what["kind"]] = "asked"
@@ -413,8 +413,8 @@ def waits_for(now):
         return " and ".join(asked)
     if "failed" in (now["review"], now["test"]):
         return "agent"
-    if now["review"] == "passed":      # the test comes after the review
-        return "merge" if now["test"] == "passed" else "test"
+    if now["review"] == "passed":      # the test comes after the review, for an issue that gets one
+        return "merge" if now["test"] == "passed" or now["untested"] else "test"
     return UNKNOWN
 
 
@@ -768,6 +768,8 @@ def whole(folder, db, how, root):
         passed = {kind: max((entry["ended_at"] for entry in rounds[number] if entry["kind"] == kind and entry["result"] == "passed"), default=None) for kind in KINDS}
         merged = first(happened, begin, end, "merged")
         tests = [entry for entry in rounds[number] if entry["kind"] == "test"]
+        if standing(happened, end)["untested"] and not tests:
+            del passed["test"]
         queued = max((what["at"] for what in happened if what["what"] == "queued" and what["on"]), default=None)
         listed.append({
             "number": number, "title": it["title"], "pull": it["pull"], "developer": issues.developer(number, end),
