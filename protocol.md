@@ -57,11 +57,12 @@ gates", below). `build`, `ready` and `merge` are the team's own steps.
 | Primitive | What it means | Whose word it needs | How it is done | How it is recorded |
 |---|---|---|---|---|
 | **file** | Something is wrong or missing, and must not be lost. It goes to the backlog: nobody's work | anyone's: the owner's, or an agent's that found something | skill `d9r:file`, which writes the issue's text | a new issue with a priority, `P0`, `P1` or `P2` |
-| **go** | The owner wants this issue worked on now | the owner's only | command `d9r go` | the label `queued` |
+| **go** | The owner wants this issue worked on now | the owner's only | command `d9r go` | the label `queued`, and `tester` or `no-tester` as a suggestion |
 | **grade** | The owner agrees to the checks that say the issue is resolved: its "Done when" | the owner's only | skill `d9r:grade`, an interview | a part "Done when" in the issue's text, and the label `grades-approved` |
 | **build** | The issue is built, checked, and brought to a pull request | the owner's go, and nothing more | the project's team, as its handbook says | the labels `in-progress`, then `ready` with a comment: what changed, and how to see it in one minute |
 | **answer** | The owner's reply to something an agent asked | the owner's only | command `d9r answer` | a comment on the issue, and `needs-owner` comes off |
 | **hold** | The owner wants to say yes to this one issue before it is merged, whatever its priority | the owner's only | command `d9r hold` | the label `ask-before-merge`. `d9r hold <number> --off` takes it off again |
+| **tester** | The owner wants a tester to try this one issue's change before it is merged, or wants none. It can be changed until the merge, and nothing waits for it | the owner's only. An agent may suggest, and the owner's word stands over that | command `d9r tester`, and with `--off` for none | the label `tester` or `no-tester`, and `owner-chose` |
 | **priority** | How much the issue matters is changed: `P0`, `P1` or `P2`. A `P0` has both gates from then on | the owner's only | command `d9r priority <number> <P0, P1 or P2>` | the priority label |
 | **accept** | The owner tried the change and says yes to it | the owner's only | command `d9r accept` | the label `accepted` |
 | **merge** | The change goes into `main`, and the issue is done | nobody's, when no gate holds it back | the project's team: its own merge gate | the issue is closed, and nothing of it is left behind: its branch is gone, here and on GitHub, and no folder is kept for it. The change brought its line under `## Unreleased` in `CHANGELOG.md` |
@@ -209,6 +210,7 @@ own work with. They are not primitives: the owner never asks for them.
 | `d9r ready` | the team's agent that built it | `ready`, and the comment that says what changed |
 | `d9r ask` | an agent that cannot go on without the owner | a comment that starts `Question:`, with the options and what it will do without an answer, and `needs-owner` |
 | `d9r note` | an agent that adds something to an issue, as the thinker does after a conversation | a comment signed with its name. Nothing waits, and no label changes |
+| `d9r tester --suggested` | a team's agent, when a change turns out otherwise than was suggested | `tester` or `no-tester`, and a comment that says why. Refused when the owner chose |
 | `d9r grades` | the `d9r:grade` skill, and a team's tester | the part "Done when", and with `--approved` the label `grades-approved` |
 | `d9r merged` | the team's merge gate | the issue is closed. Refused while a gate holds it back |
 | `d9r where` | anyone | nothing: it prints the folder this page and the reference teams are in |

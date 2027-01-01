@@ -307,6 +307,17 @@ class Timings(unittest.TestCase):
         self.assertEqual(waits, [(at(8), "review"), (at(15), "test"), (at(20), "merge"), (at(24), "review"), (at(33), "test")])
         self.assertEqual(rounds, [("build", "built"), ("review", "passed"), ("test", "passed"), ("review", "passed")])
 
+    def test_an_issue_without_a_tester_waits_for_its_merge_once_it_is_reviewed(self):
+        def label(minutes, name):
+            return {"__typename": "LabeledEvent", "createdAt": at(minutes), "label": {"name": name}}
+        hub = GitHub()
+        hub.issue["events"].insert(0, label(-60, "no-tester"))
+        hub.pull["events"] = [label(5, "needs-review"), label(8, "review-passed"), {"__typename": "MergedEvent", "createdAt": at(34)}]
+        with mock.patch.object(board, "gh", hub):
+            issue, = self.count(Record().add(36, None, "run_done", outcome="quiescent"))["issues"]
+        self.assertEqual([(span["to"], span["for"]) for span in issue["spans"]][-2:], [(at(8), "review"), (at(34), "merge")])
+        self.assertEqual((issue["passed_at"], issue["had_tester"]), (at(8), False))
+
     def test_without_github_it_keeps_what_it_can_and_loses_nothing_later(self):
         record = story().add(36, None, "run_done", outcome="quiescent")
         with mock.patch.object(board, "gh", GitHub(away=True)):

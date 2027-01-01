@@ -152,7 +152,7 @@ class Check(Project):
         labels.discard(board.QUEUED)
         type_it(answer)
         self.assertNotIn("still waits", type_it(go))
-        self.assertEqual(labels, {"P2", board.QUEUED})
+        self.assertEqual(labels, {"P2", board.QUEUED, board.TESTER})
         labels.update({board.NEEDS_OWNER})
         labels.discard(board.QUEUED)
         self.assertIn("closed without being built", type_it(close))      # the second way, from where the question was asked

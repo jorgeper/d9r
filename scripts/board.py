@@ -6,7 +6,7 @@ name: it runs one of these commands, in the repo the issue belongs to. Needs the
 
     d9r setup                                   make the labels in this repo
     d9r file "<title>" --priority P1 --body-file <file>
-    d9r go 7 9                                  the owner said go
+    d9r go 7 9 --no-tester "9: only a text"     the owner said go. What was suggested about a tester, and why
     d9r start 7                                 an agent begins to build it
     d9r grades 7 --body-file <file> --approved  write "Done when" into the issue
     d9r ready 7 --as dev-1 --body-file <file>   built and checked
@@ -15,6 +15,7 @@ name: it runs one of these commands, in the repo the issue belongs to. Needs the
     d9r answer 7 --body "<text>"                the owner's answer. An agent adds --as <its name>
     d9r accept 7                                the owner said yes to the change
     d9r hold 7                                  the owner wants to say yes before this one is merged
+    d9r tester 7 [--off]                        the owner wants a tester for this one, or with --off none
     d9r merged 7                                it is on main: close the issue
     d9r gates 7                                 which steps of this issue wait for the owner
     d9r waiting [--everywhere] [--full]         what waits on the owner
@@ -39,6 +40,7 @@ import tempfile
 PRIORITIES = ("P0", "P1", "P2")
 QUEUED, IN_PROGRESS, READY, ACCEPTED = "queued", "in-progress", "ready", "accepted"
 GRADES_APPROVED, NEEDS_OWNER, ASK_BEFORE_MERGE = "grades-approved", "needs-owner", "ask-before-merge"
+TESTER, NO_TESTER, OWNER_CHOSE = "tester", "no-tester", "owner-chose"     # the last one: it is not only suggested
 BACKLOG, MERGED, CLOSED = "backlog", "merged", "closed"      # where an issue stands when no label says it
 STEPS = ("file", "go", "grade", "build", "ready", "accept", "merge")      # protocol.md, "The order"
 ASKED = {"question": "answer", "grades": "grade", "accept": "accept"}     # what a comment asks with: the owner's primitive
@@ -55,6 +57,9 @@ LABELS = {
     ACCEPTED: ("006b75", "The owner said yes to the change"),
     NEEDS_OWNER: ("e99695", "Waits on the owner: see the last comment"),
     ASK_BEFORE_MERGE: ("c5def5", "The owner wants to say yes before this one is merged"),
+    TESTER: ("bfd4f2", "Its change gets a tester"),
+    NO_TESTER: ("bfd4f2", "Its change is merged without a tester"),
+    OWNER_CHOSE: ("bfd4f2", "Tester or no tester is the owner's word, and not a suggestion"),
 }
 
 DRY = False
@@ -138,6 +143,13 @@ def gates(labels):
     return {"grades": top, "accept": top or ASK_BEFORE_MERGE in labels}
 
 
+def testing(labels):
+    """Whether an issue gets a tester, and whether that is the owner's word. None when nobody has said."""
+    if TESTER not in labels and NO_TESTER not in labels:
+        return None
+    return {"needed": TESTER in labels, "owner_chose": OWNER_CHOSE in labels}
+
+
 def open_issue(number):
     it = issue(number)
     if it["state"] != "OPEN":
@@ -199,7 +211,7 @@ def facts(node):
     return {
         "repo": node["repository"]["nameWithOwner"], "number": node["number"], "title": node["title"],
         "url": node["url"], "priority": priority(labels), "state": state, "hold": ASK_BEFORE_MERGE in labels,
-        "changed_at": node["updatedAt"], "labels": [name for name in labels if name not in LABELS],
+        "tester": testing(labels), "changed_at": node["updatedAt"], "labels": [name for name in labels if name not in LABELS],
         "gates": {"grade": {"needed": which["grades"], "passed": GRADES_APPROVED in labels},
                   "accept": {"needed": which["accept"], "passed": ACCEPTED in labels}},
         "waits_on_owner": waits, "latest": latest,
@@ -324,17 +336,39 @@ def file(args):
     print("It is backlog: nobody's work until the owner says go.")
 
 
+def suggested(args):
+    """What was suggested with a go: {the issue's number: (whether it gets a tester, why)}."""
+    found = {}
+    for needed, given in ((True, args.tester), (False, args.no_tester)):
+        for text in given:
+            number, _, why = text.partition(":")
+            number, why = number.strip().lstrip("#"), why.strip().rstrip(".")
+            if not number.isdecimal() or not why:
+                raise Refused(f"\"{text}\" does not say which issue, and why: --no-tester \"9: only a text changes\"")
+            if int(number) not in args.numbers or int(number) in found:
+                raise Refused(f"#{number} is " + ("given twice." if int(number) in found else "not one of the issues of this go."))
+            found[int(number)] = needed, why
+    return found
+
+
 def go(args):
+    asked = suggested(args)
     for number in args.numbers:
         it = open_issue(number)
         if not priority(it["labels"]):
             raise Refused(f"#{number} has no priority. Ask the owner for one: P0, P1 or P2.")
         ungraded = gates(it["labels"])["grades"] and GRADES_APPROVED not in it["labels"]
-        relabel(number, add=[QUEUED] + ([NEEDS_OWNER] if ungraded else []), have=it["labels"])
+        was = testing(it["labels"])
+        if was and (was["owner_chose"] or number not in asked):      # the owner's word stands, also against a suggestion
+            needed, why = was["needed"], "the owner's word" if was["owner_chose"] else "suggested before"
+        else:
+            needed, why = asked.get(number, (True, "nobody has judged how big or risky it is"))
+        relabel(number, add=[QUEUED, TESTER if needed else NO_TESTER] + ([NEEDS_OWNER] if ungraded else []),
+                remove=[NO_TESTER if needed else TESTER], have=it["labels"])
         if ungraded and NEEDS_OWNER not in it["labels"]:      # so that it is on the list of what waits on the owner
             comment(number, f"**d9r:** {opening('grades')} this is a P0, and it is not built before the owner has said yes to its Done when.")
         waits = " It waits for the owner's yes on its Done when before it is built." if ungraded else ""
-        print(f"#{number} {it['title']}: queued.{waits}")
+        print(f"#{number} {it['title']}: queued. {'Tester' if needed else 'No tester'}: {why}.{waits}")
         if NEEDS_OWNER in it["labels"] and not ungraded:      # a go is no answer: what was asked may be something else
             print(f"  What was asked on it still waits for the owner's answer: d9r answer {number}")
 
@@ -451,7 +485,8 @@ def close(args):
         why = f"It is part of #{args.into} ({other['title']}) from now on." + (f" {why}" if why else "")
     signed = f"**owner, through {args.name}:** " if args.name else ""
     comment(args.number, f"{signed}Closed without being built. {why}")
-    relabel(args.number, remove=[READY, ACCEPTED, IN_PROGRESS, QUEUED, NEEDS_OWNER, ASK_BEFORE_MERGE], have=have)
+    relabel(args.number, remove=[READY, ACCEPTED, IN_PROGRESS, QUEUED, NEEDS_OWNER, ASK_BEFORE_MERGE,
+                                 TESTER, NO_TESTER, OWNER_CHOSE], have=have)
     gh("issue", "close", str(args.number), "--reason", "not planned", mutate=True)
     print(f"#{args.number} {it['title']}: closed without being built. {why}")
 
@@ -476,6 +511,24 @@ def hold(args):
         return
     relabel(args.number, add=[ASK_BEFORE_MERGE], have=it["labels"])
     print(f"#{args.number} {it['title']}: it waits for the owner's yes before it is merged.")
+
+
+def tester(args):
+    """Whether the change of an issue gets a tester: the owner's word, or with --suggested an agent's."""
+    if args.suggested and not args.name:
+        raise Refused("Say who suggests it: --as <the agent's name>")
+    why = text_of(args) if (args.body or args.body_file) else ""
+    add, remove = (NO_TESTER, TESTER) if args.off else (TESTER, NO_TESTER)
+    for number in args.numbers:
+        it = open_issue(number)
+        if args.suggested and OWNER_CHOSE in it["labels"]:
+            raise Refused(f"#{number}: whether it gets a tester is the owner's word, and only the owner changes it.")
+        if why:
+            comment(number, (f"**{args.name}:** " if args.suggested else f"**owner, through {args.name}:** " if args.name else "")
+                    + f"{'No tester' if args.off else 'Tester'}: {why}")
+        relabel(number, add=[add] + ([] if args.suggested else [OWNER_CHOSE]), remove=[remove], have=it["labels"])
+        print(f"#{number} {it['title']}: it gets {'no' if args.off else 'a'} tester, "
+              + ("suggested." if args.suggested else "by the owner's word."))
 
 
 def set_priority(args):
@@ -533,7 +586,12 @@ def board(args):
                              issues=[public(it) for it in found]))
     groups = {NEEDS_OWNER: [], READY: [], IN_PROGRESS: [], QUEUED: [], BACKLOG: [], MERGED: [], CLOSED: []}
     for it in found:
-        line = f"  #{it['number']} {it['title']} ({it['priority'] or 'no priority'})"
+        line = f"  #{it['number']} {it['title']} ({it['priority'] or 'no priority'}"
+        if it["state"] in (QUEUED, IN_PROGRESS):
+            test = it["tester"]
+            line += ", tester not chosen" if not test else (", tester" if test["needed"] else ", no tester") + (
+                ", the owner's word" if test["owner_chose"] else ", suggested")
+        line += ")"
         if it["waits_on_owner"]:
             groups[NEEDS_OWNER].append(line)
         groups[it["state"]].append(line)
@@ -576,7 +634,11 @@ def main():
     sub = command("file", file, text=True)
     sub.add_argument("title")
     sub.add_argument("--priority", choices=PRIORITIES, required=True)
-    command("go", go).add_argument("numbers", type=int, nargs="+")
+    sub = command("go", go)
+    sub.add_argument("numbers", type=int, nargs="+")
+    sub.add_argument("--tester", action="append", default=[], metavar='"7: WHY"', help="suggested: this one gets a tester. "
+                     "So does one that nothing is said of. What the owner chose stands")
+    sub.add_argument("--no-tester", action="append", default=[], metavar='"9: WHY"', help="suggested: this one gets none")
     command("start", start, number=True)
     command("grades", grades, number=True, text=True).add_argument("--approved", action="store_true")
     command("ready", ready, number=True, text=True, name_needed=True)
@@ -595,6 +657,11 @@ def main():
     sub.add_argument("--yes", action="store_true", help="the owner said yes to throwing away work that was begun")
     sub.add_argument("--as", dest="name", help="the agent that heard the owner. Left out when the owner types it")
     command("hold", hold, number=True).add_argument("--off", action="store_true", help="take the hold off again")
+    sub = command("tester", tester, text=True)
+    sub.add_argument("numbers", type=int, nargs="+")
+    sub.add_argument("--off", action="store_true", help="no tester")
+    sub.add_argument("--suggested", action="store_true", help="not the owner's word, but an agent's: refused where the owner chose")
+    sub.add_argument("--as", dest="name", help="the agent that suggests it or heard the owner. Left out when the owner types it")
     command("priority", set_priority, number=True).add_argument("priority", choices=PRIORITIES)
     command("gates", show_gates, number=True, reads="the issue: where it stands, its gates, what it waits on the "
             "owner for, and the steps of the protocol it goes through")
