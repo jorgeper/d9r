@@ -23,6 +23,10 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from shown import shown    # noqa: E402
+
 HOME = pathlib.Path.home() / ".d9r"
 SOURCE, PLUGIN = "deliverator", "d9r"
 PROGRAMS = ("claude", "copilot")
@@ -64,7 +68,8 @@ def find(what):
     page = git("show", f"{commit}:.claude-plugin/plugin.json")
     if page.returncode:
         sys.exit(f"{what} holds no plugin.")
-    return {"full": commit, "commit": commit[:7], "version": json.loads(page.stdout)["version"], "title": git("log", "-1", "--format=%s", commit).stdout.decode("utf-8").strip()}
+    version = json.loads(page.stdout)["version"]
+    return {"full": commit, "commit": commit[:7], "version": version, "shown": shown(ROOT, version, commit), "title": git("log", "-1", "--format=%s", commit).stdout.decode("utf-8").strip()}
 
 
 def named(state):

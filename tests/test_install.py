@@ -91,6 +91,20 @@ class Install(unittest.TestCase):
         self.do(both, "back")
         self.assertEqual(both.has, {"claude": "1.0.0", "copilot": "1.0.0"})
 
+    def test_the_prompt_is_told_a_release_main_or_the_commit(self):
+        def told(what):
+            self.do(Programs(), what)
+            return install.record()["now"]["shown"]
+
+        self.assertEqual(told("main"), "1.1.0")  # the release is what is on main
+        for work in ("one", "two"):
+            self.git("commit", "-q", "--allow-empty", "-m", work)
+        self.assertEqual(told("main"), "main")
+        self.assertEqual(told("1.0.0"), "1.0.0")
+        told("main~1")
+        now = install.record()["now"]
+        self.assertEqual(now["shown"], now["commit"])
+
     def test_what_is_not_committed_is_never_installed(self):
         (self.clone / "half-done.md").write_text("half done", encoding="utf-8")
         both = Programs()

@@ -20,6 +20,8 @@ import shutil
 import subprocess
 import sys
 
+from shown import shown
+
 PACKAGE = "neural-swarms"
 COMMAND = "neural-swarm"
 RECORD = pathlib.Path.home() / ".d9r" / "engine.json"
@@ -54,14 +56,6 @@ def clone_state(folder):
     _, branch = run("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=folder)
     _, changes = run("git", "status", "--porcelain", "--untracked-files=no", cwd=folder)
     return {"commit": commit, "branch": branch, "uncommitted": bool(changes)}
-
-
-def beyond_release(folder, state, version):
-    """The commit of a clone, with a + when it holds changes that are not committed. None when it is the release itself."""
-    _, tags = run("git", "tag", "--points-at", "HEAD", cwd=folder)
-    if not state["uncommitted"] and f"v{version}" in tags.split():
-        return None
-    return state["commit"] + ("+" if state["uncommitted"] else "")
 
 
 def installed():
@@ -125,7 +119,7 @@ def install(args):
     RECORD.write_text(json.dumps({
         "source": source,
         "version": version,
-        "commit": beyond_release(folder, state, version) if state else None,
+        "shown": shown(folder, version, uncommitted=state["uncommitted"]) if state else version,
         "state": describe(state) if state else None,
         "when": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
     }, indent=2), encoding="utf-8")
