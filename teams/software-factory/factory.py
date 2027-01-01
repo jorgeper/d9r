@@ -51,7 +51,7 @@ BLOCKED, FOLLOW_UP, LOG = "blocked", "follow-up", "team-log"
 OWN = {
     REVIEW[0]: "A reviewer is asked", REVIEW[1]: "The review found nothing that must be fixed",
     REVIEW[2]: "The review found something that must be fixed",
-    TEST[0]: "A tester is asked", TEST[1]: "Every line of Done when holds",
+    TEST[0]: "A tester is asked", TEST[1]: "Nothing that was tried failed: the test names what was not tried",
     TEST[2]: "A line of Done when does not hold",
     BLOCKED: "Waits for another issue, named in a comment",
     FOLLOW_UP: "Left over from a review: in nobody's queue until the owner says go",
