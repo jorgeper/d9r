@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-31
+
 - The Deliverator can be used in Copilot CLI as well as in Claude Code, with nothing to set up: the orchestrator, the
   thinker and every skill. A team's agents still run on Claude and Codex.
 - `d9r where` says where the Deliverator is on this machine.
