@@ -156,7 +156,9 @@ break what the list promises**, by really using what was built, as "Try a change
 quick presses, a restart at a bad moment, a second way to the same thing, whatever a person might do that
 the list does not name. It uses the test copy, the stand-ins and the page driver that are named there, and cleans up
 with the command that is. A helper it needed and had to make does not stay in its folder: it gives the developer the
-file, who adds it to the branch as in step 2. Only the reviewer looks at that, and nothing is tried again for it. `main` is run beside the change only when something breaks: what breaks there
+file, who adds it to the branch as in step 2, in a commit that holds only the helper and its row. For that commit the developer
+takes only `review-passed` off and puts `needs-review` on: the reviewer looks at it, and `test-passed` stays, since the tester
+has just used it. `main` is run beside the change only when something breaks: what breaks there
 too, and the issue does not ask for, is no fail, and goes into a follow-up issue as in step 4.
 **At ten minutes the test stops**, or sooner when nothing worth trying is left. One comment:
 `**tester-1:** Test passed` or `Test failed`, with what it tried, what broke, what it did not reach, and
@@ -167,7 +169,7 @@ not hold up the merge, and nobody takes it for passed. Labels: `test-passed` or 
 **6. Fixed, once.** The developer fixes what the review or the test found, in one go, pushes, and asks
 the same reviewer to look **only at those fixes**. The fix for a bug that a tester found brings an
 automated test that fails without it, or the pull request says why it cannot.
-**When code changes after the test**, for a fix or anything else, only that change is looked at again:
+**When code changes after the test**, for a fix or anything else but a helper that the tester made (step 5), only that change is looked at again:
 the developer takes `review-passed` and `test-passed` off and puts `needs-review` on; once it is
 reviewed, the same tester tries what broke, which stays broken until it is tried again and holds, and
 what the change touches, as in step 5. Bringing in `main` is no such change, unless code had to be
