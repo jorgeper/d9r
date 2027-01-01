@@ -2,7 +2,7 @@
 
 One call goes on to the real gh: `gh auth token`, with which Copilot CLI signs itself in. Nothing of it is kept or logged.
 
-The issues are in `issues.json`, in the folder that D9R_TRY names, and every call that writes is added to `gh.log` there.
+The issues are in `issues.json`, in the folder that D9R_TRY names, those of a made-up run in `made_up_run.py`, and every call that writes is added to `gh.log` there.
 It knows the calls that `scripts/board.py` makes and the few that an agent makes beside them. Any other is refused, and says so.
 """
 import json
@@ -59,6 +59,10 @@ def main(args):
     (area, verb), given = (args + ["", ""])[:2], options(args[2:])
     words, given = given
     if (area, verb) == ("api", "graphql"):
+        if "timelineItems(" in args[-1]:      # only the timings of a run ask for a history
+            import made_up_run
+            began = place / "run-began"
+            return made_up_run.github(float(began.read_text(encoding="utf-8")))(*args) if began.exists() else sys.exit("there is no made-up run")
         return GitHub(nodes, repo=REPO)(*args)
     if (area, verb) == ("repo", "view"):
         return REPO + "\n" if "--jq" in given else json.dumps({"nameWithOwner": REPO})

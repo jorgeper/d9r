@@ -16,6 +16,12 @@
   tests, trying the app, reading, GitHub and messages, and other. They say it for each agent, each issue and each round, with
   the single steps and the skills that were read, and the retrospective is given it. It is worked out from the commands, so
   it can be wrong. `d9r team timings <run>` adds it to an earlier run.
+- After every run of a team you get its retrospective with the report, without asking. "No retrospective this time" stops it for
+  one run, and the line `Retrospective after a run: no` on a project's page for good. Nothing is filed before your yes to it.
+- The retrospective also judges the smoke test: its time against its limit, and what the full test caught after the smoke test had
+  passed. You can ask for the smoke test only, or the run only. It always says what the review, the test, the joint test, the
+  smoke test and the full test each cost and found, and whether that was worth it. `d9r check` now says which files it ran on
+  and which tests failed, and a run from before this lacks those numbers.
 
 ## 0.8.0 - 2027-01-01
 

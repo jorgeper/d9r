@@ -46,6 +46,14 @@ class MadeUpProject(unittest.TestCase):
         self.assertIn("does not know", run("gh", "pr", "merge", "1").stderr)
         self.assertNotEqual(run("neural-swarm", "up").returncode, 0)
 
+        name = subprocess.run([*tool, "run", str(folder)], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertIn("It has no retrospective", run(*D9R, "team", "status").stdout)
+        numbers = run(*D9R, "retro", "numbers", "--after-run", name).stdout
+        for about in ("smoke limit", "smoke missed"):
+            self.assertIn(f'NEEDS A RECOMMENDATION with "about": "{about}"', numbers)
+        self.assertIn("it filed #46 P1", numbers)
+        self.assertIn("It merged 2: #7, #8.", numbers)
+
         self.assertEqual(subprocess.run([*tool, "clean"], capture_output=True).returncode, 2)      # which one must be said
         with tempfile.TemporaryDirectory() as other:
             self.assertNotEqual(subprocess.run([*tool, "clean", other], capture_output=True).returncode, 0)

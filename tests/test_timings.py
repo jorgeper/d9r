@@ -142,6 +142,24 @@ def checked(level, how, took, code=None, *failed, limit=True):
             + (f" Code: {code}." if code else "") + (" Failed: " + " ".join(f"<{name}>" for name in failed) if failed else "") + "\\n")
 
 
+def write_run(folder, root, record, begin=T):
+    """The record as the folder that the engine keeps of a run of the project in root."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "project.json").write_text(json.dumps({"path": str(root)}), encoding="utf-8")
+    (folder / "harness.pid").write_text("4242", encoding="utf-8")
+    (folder / "swarm.json").write_text(json.dumps({"name": "factory", "agents": []}), encoding="utf-8")
+    (folder / "state.json").write_text(json.dumps({"agents": {"dev-1": {"tokens": 3000}}}), encoding="utf-8")
+    with contextlib.closing(sqlite3.connect(folder / "events.db")) as db:
+        db.execute("create table events (id integer primary key, ts real, agent text, type text, data text)")
+        db.execute("create table messages (id integer primary key, ts real, sender text, recipient text, text text, expect_reply integer)")
+        db.executemany("insert into events (ts, agent, type, data) values (?, ?, ?, ?)",
+                       [(begin + minutes * 60, agent, kind, json.dumps(data)) for minutes, agent, kind, data in sorted(record.events, key=lambda event: event[0])])
+        db.executemany("insert into messages (ts, sender, recipient, text, expect_reply) values (?, ?, ?, ?, ?)",
+                       [(begin + minutes * 60, *rest) for minutes, *rest in record.messages])
+        db.commit()
+    return folder
+
+
 class Timings(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -156,21 +174,7 @@ class Timings(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
 
     def run_of(self, record, name="run-a1"):
-        folder = running.RUNS / name
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "project.json").write_text(json.dumps({"path": str(self.root)}), encoding="utf-8")
-        (folder / "harness.pid").write_text("4242", encoding="utf-8")
-        (folder / "swarm.json").write_text(json.dumps({"name": "factory", "agents": []}), encoding="utf-8")
-        (folder / "state.json").write_text(json.dumps({"agents": {"dev-1": {"tokens": 3000}}}), encoding="utf-8")
-        with contextlib.closing(sqlite3.connect(folder / "events.db")) as db:
-            db.execute("create table events (id integer primary key, ts real, agent text, type text, data text)")
-            db.execute("create table messages (id integer primary key, ts real, sender text, recipient text, text text, expect_reply integer)")
-            db.executemany("insert into events (ts, agent, type, data) values (?, ?, ?, ?)",
-                           [(T + minutes * 60, agent, kind, json.dumps(data)) for minutes, agent, kind, data in sorted(record.events, key=lambda event: event[0])])
-            db.executemany("insert into messages (ts, sender, recipient, text, expect_reply) values (?, ?, ?, ?, ?)",
-                           [(T + minutes * 60, *rest) for minutes, *rest in record.messages])
-            db.commit()
-        return folder
+        return write_run(running.RUNS / name, self.root, record)
 
     def d9r(self, *args):
         out, code = io.StringIO(), 0
