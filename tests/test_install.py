@@ -5,6 +5,7 @@
 import contextlib
 import io
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -59,7 +60,8 @@ class Install(unittest.TestCase):
             self.version(version)
             self.git("tag", f"v{version}")
         self.copilot = pathlib.Path(room.name) / "copilot"
-        patch = mock.patch.dict(install.os.environ, COPILOT_HOME=str(self.copilot))
+        # A copy: patch.dict would put the real one back value by value, and on Windows that loses each empty value.
+        patch = mock.patch.object(install.os, "environ", {**os.environ, "COPILOT_HOME": str(self.copilot)})
         patch.start()
         self.addCleanup(patch.stop)
         for name, value in (("ROOT", self.clone), ("HOME", self.home)):
@@ -162,6 +164,14 @@ class Install(unittest.TestCase):
         both = Programs(own="0.1.0")
         self.assertIn("/work/shop has an install of its own, 0.1.0", self.do(both, "main"))
         self.assertIn("0.1.0, for /work/shop only - not the same version", self.do(both))
+
+
+class Environment(unittest.TestCase):
+    def test_an_empty_value_is_still_there_for_the_next_test(self):
+        env = {**os.environ, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "credential.helper", "GIT_CONFIG_VALUE_0": ""}
+        two = ["test_install.Install.test_settings_that_cannot_be_read_are_left_alone", "test_install.Install.test_an_unknown_version_is_refused"]
+        ran = subprocess.run([sys.executable, "-m", "unittest", *two], cwd=pathlib.Path(__file__).parent, env=env, capture_output=True, text=True)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
 
 
 if __name__ == "__main__":
