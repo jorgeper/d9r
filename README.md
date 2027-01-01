@@ -397,6 +397,9 @@ They are two different sets of rules, and it helps to keep them apart.
 The protocol holds over every handbook. A team may organise itself as it likes, and still cannot
 start a `P0` you have not approved or merge one you have not accepted: its tools refuse.
 
+[`docs/inner-loop.md`](docs/inner-loop.md) explains, as of January 1, 2027, how these pieces work together: what happens to an
+issue from your go to its merge, who tests what and when, and the retrospective.
+
 ## Teams
 
 A team is a neural-swarms idea: a set of agents that work together and talk to each other. One team
@@ -672,6 +675,7 @@ was down; `not known`.
 | Path | What it is |
 |---|---|
 | [`protocol.md`](protocol.md) | The primitives, the gates and the states, in full |
+| [`docs/inner-loop.md`](docs/inner-loop.md) | How an issue gets from your go to its merge, and who tests what when, as of January 1, 2027 |
 | [`agents/`](agents/) | The orchestrator and the thinker |
 | [`skills/`](skills/) | The skills above |
 | [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams, the timings of their runs and the retrospectives, project types, the tests of a project, the engine |
