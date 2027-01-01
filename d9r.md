@@ -16,11 +16,14 @@ It works on the repo you are in, and that is a real one. To try a command that w
 
 ## Check it
 
-| Level | Command | It takes | Who runs it, and when |
-|---|---|---|---|
-| **Unit tests** | `python -m unittest discover tests` | 5 seconds | the developer, all the time while building |
-| **Smoke test**: does it still load | `python tests/smoke.py` | 5 seconds | the developer, before asking for a review and after every fix |
-| **Full test**: everything | the two above, one after the other | 10 seconds | the tester, and the developer again right before the merge |
+What each level is, and when it is run: the Deliverator's `protocol.md`, "The levels of test". `d9r check <level>` runs
+one, and with `--write` it writes the time here.
+
+| Level | Command | It takes |
+|---|---|---|
+| **Unit tests** | `python -m unittest discover tests` | 18 seconds, measured 2027-01-01 |
+| **Smoke test**: does it still load | `python tests/smoke.py` | 1 second, measured 2027-01-01 |
+| **Full test**: everything | `python -m unittest discover tests`, then `python tests/smoke.py` | 20 seconds, measured 2027-01-01 |
 
 Every change brings its own unit tests, and a fix brings a test that fails without it. No test calls GitHub, asks a model,
 or reads or changes what is installed on this machine. What a page tells an agent cannot be tested this way: it is tried,

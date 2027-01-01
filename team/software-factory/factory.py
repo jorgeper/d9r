@@ -4,7 +4,7 @@ in front of main, and the end of a shift.
   command: [python, factory.py, --minutes, 240]
 
 The agents get these tools:
-  handbook      how the team works: HANDBOOK.md, from this folder
+  handbook      how the team works: HANDBOOK.md, from this folder, with the protocol's part on the levels of test
   time_left     how many minutes the shift has left
   board         the work as GitHub has it now: the issues in work, and the pull requests into main
   start         a developer's: take a queued issue
@@ -51,10 +51,11 @@ BLOCKED, FOLLOW_UP, LOG = "blocked", "follow-up", "team-log"
 OWN = {
     REVIEW[0]: "A reviewer is asked", REVIEW[1]: "The review found nothing that must be fixed",
     REVIEW[2]: "The review found something that must be fixed",
-    TEST[0]: "A tester is asked", TEST[1]: "Nothing that was tried failed: the test names what was not tried",
-    TEST[2]: "A line of Done when does not hold",
+    TEST[0]: "The review has passed, and a tester is asked",
+    TEST[1]: "Nothing that was tried broke: the test names what was not reached",
+    TEST[2]: "Something broke: the test says what, and how to see it",
     BLOCKED: "Waits for another issue, named in a comment",
-    FOLLOW_UP: "Left over from a review: in nobody's queue until the owner says go",
+    FOLLOW_UP: "Left over from a review or a test: in nobody's queue until the owner says go",
     LOG: "The team's log: each shift's plan and report",
 }
 
@@ -113,9 +114,9 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"issue": {"type": "integer"}, "question": {"type": "string"}},
                      "required": ["issue", "question"]}},
     {"name": "merge", "description": "Only the developer whose pull request it is: merge it into main. It must carry "
-     "your label, `review-passed` and `test-passed`, name its issue with Refs, and not conflict with main. `see` says "
-     "what changed for a person who uses the project, how to see it in one minute and, on a P0 or with "
-     "ask-before-merge, each line that was not tried. When the issue waits for the owner's yes, nothing is merged: the "
+     "your label, `review-passed` and `test-passed`, wait for no other review or test, name its issue with Refs, and not "
+     "conflict with main. `see` says what changed for a person who uses the project, how to see it in one minute and, on "
+     "a P0 or with ask-before-merge, what was not tried. When the issue waits for the owner's yes, nothing is merged: the "
      "owner is asked, and you call merge again once it is accepted. This is the only way into main.",
      "inputSchema": {"type": "object", "properties": {"pull": {"type": "integer", "description": "the pull request's number"},
                                                       "see": {"type": "string"}}, "required": ["pull", "see"]}},
@@ -329,7 +330,7 @@ def merge(caller, number, see):
     for needed in (REVIEW[1], TEST[1]):
         if needed not in has:
             wrong.append(f"it has no label `{needed}`")
-    for against in (REVIEW[2], TEST[2]):
+    for against in (REVIEW[0], REVIEW[2], TEST[0], TEST[2]):
         if against in has:
             wrong.append(f"it has the label `{against}`")
     if not issues:
@@ -383,12 +384,24 @@ def close(caller, reason):
             "machine and stop. Then stop yourself."), False
 
 
+def handbook(caller):
+    """The team's page, and what it points to that an agent does not have: how to call d9r, and the levels of test."""
+    page = (HERE / "HANDBOOK.md").read_text(encoding="utf-8")
+    first = f"You are `{caller}`. The project's page is d9r.md, at the top of the project."
+    if PLUGIN:
+        command = (PLUGIN / "scripts" / "d9r.py").as_posix()
+        first += f" `d9r` is not on your PATH: where a page says `d9r check`, run `python \"{command}\" check`, in your own folder."
+        protocol = (PLUGIN / "protocol.md").read_text(encoding="utf-8")
+        part = re.search(r"^## The levels of test\n.*?(?=^## |\Z)", protocol, re.S | re.M)
+        page += "\n# From the protocol\n\n" + part.group(0) if part else ""
+    return f"{first}\n\n{page}"
+
+
 def call(caller, tool, arguments):
     if tool == "time_left":
         return clock(), False
     if tool == "handbook":
-        page = (HERE / "HANDBOOK.md").read_text(encoding="utf-8")
-        return f"You are `{caller}`. The project's page is d9r.md, at the top of the project.\n\n{page}", False
+        return handbook(caller), False
     if not PLUGIN:
         return NO_PLUGIN, True
     if not prepared.wait(120) or not a.repo:

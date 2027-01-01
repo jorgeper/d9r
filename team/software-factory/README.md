@@ -1,6 +1,6 @@
 # The software factory
 
-A team of eight that works through the issues the owner has queued: a developer builds each one, a reviewer reviews it once, a tester really uses it, and it is merged into main.
+A team of eight that works through the issues the owner has queued: a developer builds each one, a reviewer reviews it once, a tester then tries to break it, and it is merged into main.
 
 | Who | How many | Runs on |
 |---|---|---|
