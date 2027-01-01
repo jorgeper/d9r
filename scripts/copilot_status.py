@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""The status line of Copilot CLI: the person's own, if they have one, and then which Deliverator is installed.
+"""The status line of Copilot CLI: the person's own, if they have one, and then which Deliverator and which swarm engine
+are installed.
 
 `tools/install.py` makes Copilot run this, and keeps the command of the person's own line in ~/.d9r/copilot-status-line.
 Claude Code needs none of it: there the plugin has a line of its own, `hooks/version.ts`."""
@@ -12,6 +13,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OWN = pathlib.Path.home() / ".d9r" / "copilot-status-line"
+ENGINE = pathlib.Path.home() / ".d9r" / "engine.json"
 
 
 def own_line(session):
@@ -22,6 +24,17 @@ def own_line(session):
         return subprocess.run(command, shell=True, input=session, capture_output=True, timeout=5).stdout.decode("utf-8", "replace").rstrip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def engine():
+    """The engine as `d9r engine install` recorded it, version and commit, or nothing. `hooks/version.ts` says the same."""
+    try:
+        was = json.loads(ENGINE.read_text(encoding="utf-8"))
+        commit = re.match(r"commit (\S+)", was.get("state") or "")
+        known = [part for part in (was.get("version"), commit and commit[1]) if part]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return ""
+    return " ".join(["engine", *known]) if known else ""
 
 
 def columns():
@@ -47,4 +60,5 @@ def joined(own, mine, wide):
 
 if __name__ == "__main__":
     version = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
-    sys.stdout.buffer.write((joined(own_line(sys.stdin.buffer.read()), f"d9r {version}", columns()) + "\n").encode("utf-8"))
+    mine = " · ".join(part for part in (f"d9r {version}", engine()) if part)
+    sys.stdout.buffer.write((joined(own_line(sys.stdin.buffer.read()), mine, columns()) + "\n").encode("utf-8"))

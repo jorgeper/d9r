@@ -129,7 +129,8 @@ Everything here works the same in both programs, but for this:
 - **The version under the prompt** comes with the plugin in Claude Code, and is the one that session runs. Copilot CLI
   shows the one that is installed, in its status line, after your own. `tools/install.py` sets that; after an install from
   GitHub, set it yourself: `/statusline`, or `statusLine` in its settings, with
-  `python <the installed plugin>/scripts/copilot_status.py`.
+  `python <the installed plugin>/scripts/copilot_status.py`. Both show the swarm engine after it, as `d9r engine install`
+  recorded it.
 - **`release` and `install` run in your session**, on its model, and not in a helper on a cheaper one.
 - **A team's agents can run on Copilot too**, on Windows. The reference teams come with `claude` and `codex`. In the
   project's `team.yaml`, give an agent `command: [copilot, --acp]` and a model by Copilot's name for it, such as
@@ -568,7 +569,7 @@ and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 | [`skills/`](skills/) | The skills above |
 | [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams, project types, the engine |
 | [`hooks.json`](hooks.json) | For Copilot CLI only: tells an agent there where the `d9r` command is |
-| [`hooks/`](hooks/) | For Claude Code only: the version under the prompt |
+| [`hooks/`](hooks/) | For Claude Code only: the versions under the prompt, of the Deliverator and of the engine |
 | [`tests/`](tests/) | The tests: none calls GitHub, asks a model or needs a team at work |
 | [`tools/`](tools/) | `install.py`, which puts a version of this clone in use in both programs |
 | [`teams/`](teams/) | The reference teams |

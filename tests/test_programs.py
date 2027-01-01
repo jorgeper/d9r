@@ -69,6 +69,20 @@ class Programs(unittest.TestCase):
             said = ask()
         self.assertTrue(said.startswith("shop") and said.endswith(f"d9r {version}\n"), said)
 
+    def test_the_engine_comes_after_the_version(self):
+        script = ROOT / "scripts" / "copilot_status.py"
+        with tempfile.TemporaryDirectory() as home:
+            env = {**os.environ, "HOME": home, "USERPROFILE": home}
+            record = pathlib.Path(home) / ".d9r" / "engine.json"
+            record.parent.mkdir()
+            for held, said in (('{"version": "0.1.0", "state": "commit abc1234 on main"}', " · engine 0.1.0 abc1234"),
+                               ('{"state": "commit abc1234 on main"}', " · engine abc1234"),  # from before the version was in it
+                               ('{"version": "0.1.0", "state": null}', " · engine 0.1.0"),
+                               ('{"source": "x"}', ""), ("not json", "")):
+                record.write_text(held, encoding="utf-8")
+                out = subprocess.run([sys.executable, script], input=b"{}", capture_output=True, check=True, env=env).stdout.decode("utf-8")
+                self.assertRegex(out, rf"^d9r [\d.]+{re.escape(said)}\n$", held)
+
     def test_copilot_is_told_where_the_command_is(self):
         hook = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))["hooks"]["sessionStart"][0]
         for shell in ("powershell", "bash"):
