@@ -274,6 +274,21 @@ class Timings(unittest.TestCase):
         self.assertEqual(self.waits(dev), [(at(5), at(6), "not known"), (at(6), at(9), "owner"), (at(9), at(12), "not known")])
         self.assertEqual((doc["ended_on"]["issue"], doc["ended_on"]["merged"], doc["merged"]), (7, False, []))
 
+    def test_a_test_that_comes_after_the_review_and_a_change_after_both(self):
+        def stands(*labels):
+            hub = GitHub()
+            hub.pull["events"] = [{"__typename": "LabeledEvent" if on else "UnlabeledEvent", "createdAt": at(minutes), "label": {"name": name}}
+                                  for minutes, name, on in labels]
+            with mock.patch.object(board, "gh", hub):
+                issue, = self.count(Record().add(33, None, "run_done", outcome="quiescent"), f"run-{len(labels)}")["issues"]
+            return [(span["to"], span["for"]) for span in issue["spans"]][2:], [(entry["kind"], entry["result"]) for entry in issue["rounds"]]
+        once = [(5, "needs-review", True), (8, "needs-review", False), (8, "review-passed", True), (10, "needs-test", True),
+                (15, "needs-test", False), (15, "test-passed", True)]
+        self.assertEqual(stands(*once)[0], [(at(8), "review"), (at(15), "test"), (at(33), "merge")])
+        waits, rounds = stands(*once, (20, "needs-review", True), (20, "review-passed", False), (20, "test-passed", False), (24, "review-passed", True))
+        self.assertEqual(waits, [(at(8), "review"), (at(15), "test"), (at(20), "merge"), (at(24), "review"), (at(33), "test")])
+        self.assertEqual(rounds, [("build", "built"), ("review", "passed"), ("test", "passed"), ("review", "passed")])
+
     def test_without_github_it_keeps_what_it_can_and_loses_nothing_later(self):
         record = story().add(36, None, "run_done", outcome="quiescent")
         with mock.patch.object(board, "gh", GitHub(away=True)):

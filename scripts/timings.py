@@ -322,6 +322,8 @@ class Issues:
                     fits = [name for name in on_it if CHECKS.get(role(name)) == RESULTS[label][0]]
                     who = fits[0] if len(fits) == 1 else None
                 self.labelled(number, at, label, who)
+            elif event["__typename"] == "UnlabeledEvent" and RESULTS.get(event["label"]["name"], ("", ""))[1] == "passed":
+                self.add(number, at, "withdrawn", kind=RESULTS[event["label"]["name"]][0])      # the code changed after it
             elif event["__typename"] == "IssueComment":
                 who, _, text = rules.said(event["body"].lstrip("\ufeff"))
                 means = SAID.match(text)
@@ -348,7 +350,7 @@ class Issues:
                 continue
             it, before = self.all[number], None
             for what in it["happenings"]:
-                if what["at"] <= message["at"] + 60 and what.get("kind") == kind:
+                if what["at"] <= message["at"] + 60 and what["what"] in ("asked", "result") and what["kind"] == kind:
                     before = what
             fixed = not it["commits"] or any(before and before["at"] < commit["at"] <= message["at"] for commit in it["commits"])
             if before and before["what"] == "asked":
@@ -387,6 +389,8 @@ def standing(happenings, at):
             now[what["kind"]] = "asked"
         elif kind == "result":
             now[what["kind"]] = what["result"]
+        elif kind == "withdrawn" and now[what["kind"]] == "passed":
+            now[what["kind"]] = None
         elif kind in ("merged", "closed"):
             now["over"] = True
         elif kind == "reopened":
@@ -409,7 +413,9 @@ def waits_for(now):
         return " and ".join(asked)
     if "failed" in (now["review"], now["test"]):
         return "agent"
-    return "merge" if now["review"] == now["test"] == "passed" else UNKNOWN
+    if now["review"] == "passed":      # the test comes after the review
+        return "merge" if now["test"] == "passed" else "test"
+    return UNKNOWN
 
 
 # The agents' time

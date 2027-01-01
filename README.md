@@ -377,14 +377,14 @@ flowchart LR
     lead["lead<br/>plans, orders, unblocks"]
     dev["developer<br/>builds one issue,<br/>opens a pull request"]
     rev["reviewer<br/>another model,<br/>reads it once"]
-    test["tester<br/>really uses it,<br/>against Done when"]
+    test["tester<br/>really uses it,<br/>tries to break it"]
     main[("main")]
 
     lead -->|assigns| dev
-    dev -->|asks, at the same time| rev
-    dev -->|asks, at the same time| test
+    dev -->|asks first| rev
+    dev -->|asks when the<br/>review has passed| test
     rev -->|at most three must-fix| dev
-    test -->|passed, failed or not tried,<br/>line by line| dev
+    test -->|what it tried, what broke,<br/>what it did not reach| dev
     dev -->|merge tool:<br/>the gates hold| main
 ```
 
