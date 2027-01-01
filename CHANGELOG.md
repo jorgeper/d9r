@@ -4,6 +4,11 @@
 
 - The team `software-factory` has four developers in place of three, so a longer queue waits less. Its limits for a whole run
   stay as they are. A project that has the team gets this with `d9r team update`.
+- In the team `software-factory` only a big or a risky change gets a tester, and one that you want tested. A small one goes from
+  its review to the full test and the merge. When you say go, the answer says for each issue "tester" or "no tester" and why, and
+  waits for nothing. "No tester for 9", with `d9r tester`, changes it until the merge. `d9r board` shows it, and whether it was
+  your word. A change that outgrew a suggestion gets a tester and you are told; your own word stays. A project that has the
+  team gets this with `d9r team update`; until then its team tests every change.
 
 ## 0.7.0 - 2027-01-01
 

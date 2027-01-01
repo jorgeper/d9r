@@ -5,7 +5,7 @@
 # The orchestrator starts it, when the owner says go on an issue. Only lead starts. Everyone else is asleep, at no cost, until a
 # message wakes them: a small queue never wakes most of the team.
 name: software-factory
-goal: "Work through the queued issues of the project: build, review once, test, merge into main"
+goal: "Work through the queued issues of the project: build, review once, test what is big or risky, merge into main"
 
 environment:
   name: factory
