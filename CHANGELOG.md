@@ -4,6 +4,9 @@
 
 - The team `software-factory` has four developers in place of three, so a longer queue waits less. Its limits for a whole run
   stay as they are. A project that has the team gets this with `d9r team update`.
+- `d9r team revive <run>` and `d9r team stop <run>` get to their end when the run is named: they ended themselves, and the
+  terminal they were typed in, without a word. They still end what the dead run left behind, now also a PowerShell of it, and
+  say how many programs that were. When a run cannot be brought back, `revive` says why.
 
 ## 0.7.0 - 2027-01-01
 
