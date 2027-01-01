@@ -13,6 +13,10 @@
 - `d9r team revive <run>` and `d9r team stop <run>` get to their end when the run is named: they ended themselves, and the
   terminal they were typed in, without a word. They still end what the dead run left behind, now also a PowerShell of it, and
   say how many programs that were. When a run cannot be brought back, `revive` says why.
+- A team can look back at its runs. Ask "what should we do differently next time", for the last run, an earlier one or several
+  together: a helper reads their timings and recommends four things at most, each with what was inefficient, what it saves,
+  what would be lost and how sure it is. Your yes or no to each is kept, and the next one takes it into account. Nothing is
+  filed or changed before you say so, and it never starts by itself. Skill `/d9r:retro`; `d9r retro` shows the last one again.
 
 ## 0.7.0 - 2027-01-01
 

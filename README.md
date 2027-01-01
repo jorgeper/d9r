@@ -133,7 +133,7 @@ Everything here works the same in both programs, but for this:
   Each is called as its install recorded it: by its version when it is exactly that release, `main` when it was what was on
   main at that moment, else by its commit, with a `+` when the engine's clone held changes that were not committed. What was
   installed from GitHub is called by its version.
-- **`release` and `install` run in your session**, on its model, and not in a helper on a cheaper one.
+- **`release`, `install` and `retro` run in your session**, on its model, and not in a helper on a cheaper one.
 - **A team's agents can run on Copilot too**, on Windows. The reference teams come with `claude` and `codex`. In the
   project's `team.yaml`, give an agent `command: [copilot, --acp]` and a model by Copilot's name for it, such as
   `claude-opus-5.6`. Copilot's sandbox makes commands slow; the engine's `docs/sandbox.md` says how to turn it off.
@@ -216,6 +216,20 @@ directly: a new title or text, making one issue a child of another, opening a cl
 > Stop the team. &nbsp;·&nbsp; Tell the team the demo is on Friday, so nothing risky.
 
 Commands: `d9r team stop`, `d9r team tell "<text>"`. A team with nothing queued stops by itself.
+
+### Look back at a run
+
+> What should we do differently next time? &nbsp;?&nbsp; Look back at the last three runs.
+
+A helper reads the numbers of a run that is over, and comes back with four recommendations at most, or none: what was
+inefficient, what to change, about how much that saves, what would be lost, and how sure it is. It takes ten minutes and
+400,000 tokens at most, and never starts by itself. A run that was stopped or that died can be looked back at too.
+
+> Yes to 1. &nbsp;?&nbsp; No to 2, the tests are worth it.
+
+Nothing is changed or filed before you say so, for each one. Your word is kept with it: what you said no to does not come
+again without something new, and the next one says whether what was changed has helped. Skill: `/d9r:retro`, or
+`/d9r:retro <run>`. Command, to read the last one again: `d9r retro`.
 
 ### See whether the tests are still fast
 
@@ -441,6 +455,7 @@ flowchart LR
 | This project's team to be reusable | the same skill: it goes through the team with you and takes out what is the project's |
 | To know whether the team is at work | `d9r team status`. With `--json`, for another program: the teams, their agents and limits, and the run |
 | To know where the time of a run went | `d9r team timings`, or `d9r team timings <run>` for an earlier one. "The timings of a run", below |
+| To know what to do otherwise in the next run | the `d9r:retro` skill. "Look back at a run", above |
 
 A project may have several teams, a folder each. There are two references:
 
@@ -624,6 +639,7 @@ was down; `not known`.
 | `d9r:release` | Cuts a version: a number, a tag, a GitHub release | in a helper; in Copilot CLI in your session |
 | `d9r:install` | Puts a version where it is used, with the project's own command | in a helper; in Copilot CLI in your session |
 | `d9r:team` | Lists, adds, updates and removes teams; says how the team at work is doing, and where the time of a run went; stops it | one command |
+| `d9r:retro` | Says what to do otherwise in a team's next run, from the numbers of runs that are over, and keeps your word on it | in a helper; in Copilot CLI in your session |
 | `d9r:team-design` | Designs a team with you, or makes a project's team a reference | with you |
 | `d9r:project` | Lists the project types, gives a project its page, makes a new type | one command, or with you |
 | `d9r:check` | Runs one level of the project's tests, and says how long it took and whether the smoke test is within its limit | one command |
@@ -636,7 +652,7 @@ was down; `not known`.
 | [`protocol.md`](protocol.md) | The primitives, the gates and the states, in full |
 | [`agents/`](agents/) | The orchestrator and the thinker |
 | [`skills/`](skills/) | The skills above |
-| [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams and the timings of their runs, project types, the tests of a project, the engine |
+| [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams, the timings of their runs and the retrospectives, project types, the tests of a project, the engine |
 | [`hooks.json`](hooks.json) | For Copilot CLI only: tells an agent there where the `d9r` command is |
 | [`hooks/`](hooks/) | For Claude Code only: the versions under the prompt, of the Deliverator and of the engine |
 | [`tests/`](tests/) | The tests: none calls GitHub, asks a model or needs a team at work |

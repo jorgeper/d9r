@@ -1,0 +1,399 @@
+#!/usr/bin/env python
+"""The retrospective of a team's runs: what to do otherwise next time, and the owner's word on it.
+
+    d9r retro [show [run]]        the last retrospective that was kept, with what the owner said to it
+    d9r retro numbers [run ...] [--last 3]
+                                  what one is made from: the numbers of the newest run that is over, of the
+                                  ones named, or of the last few, and the retrospectives before it
+    d9r retro save                check and keep what was written to the file that `numbers` named
+    d9r retro decide <n> yes|no "<the owner's words>" [--run <run>] [--filed <address>]
+                                  keep the owner's word on one recommendation, and where it was filed
+
+No step here needs a model, and none counts a run: scripts/timings.py does. What to recommend is the work of
+the skill d9r:retro. A retrospective is kept as retro-<n>.json in the folder of the last run it is about, beside
+that run's timings. Nothing here changes a project or files an issue.
+"""
+import argparse
+import json
+import re
+import sys
+import time
+
+import board as rules
+import running
+import timings
+from running import Refused
+from timings import added, long, parts, role
+
+MINUTES, TOKENS = 10, 400_000      # the limit of one retrospective. skills/retro/SKILL.md says it before it starts
+CHARACTERS = 24_000                # of what `numbers` gives out: this is what holds the tokens
+RUNS, BEFORE = 5, 5                # the runs one looks at, and those before them that it compares with
+MOST = 4                           # recommendations
+SHORT = 600                        # seconds: a run over sooner has nothing to learn from
+DRAFT, BEGUN = "retro-draft.json", "retro-begun.json"
+BELONGS = {"deliverator": "the Deliverator", "engine": "the swarm engine", "project": "this project"}
+SURE = ("low", "medium", "high")
+FIELDS = {"title": 100, "what": 500, "change": 400, "saves": 300, "loses": 400, "why_sure": 300}      # and how long each may be
+OVER = {"died": "its main process died", "stopped": "it was stopped"}
+
+
+def minutes(begin, end):
+    return timings.seconds(end) - timings.seconds(begin) if begin and end else None
+
+
+def counted(root, folder):
+    """A run's timings: the ones kept, when the run has not moved since."""
+    kept = timings.loaded(folder / timings.FILE)
+    if kept.get("schema") == rules.SCHEMA and not running.uncounted(folder):
+        return kept
+    try:
+        return running.counted(root, folder)
+    except Exception as error:  # noqa: BLE001
+        if kept.get("schema") == rules.SCHEMA:
+            return kept
+        raise Refused(f"The run {folder.name} has no timings, and they could not be counted: {error}") from None
+
+
+def chosen(root, named, last):
+    """The runs that are asked about, the oldest first."""
+    mine = running.runs(root)
+    if named:
+        found = []
+        for name in dict.fromkeys(named):
+            folder = next((folder for folder in mine if folder.name == name), None)
+            if not folder:
+                raise Refused(f"This project has no run {name}. It has: {', '.join(folder.name for folder in mine[:8]) or 'none'}.")
+            if running.state(folder) == "running":
+                raise Refused(f"{name} is still at work. Its retrospective is for when it is over.")
+            found.append(folder)
+    else:
+        found = [folder for folder in mine if running.state(folder) != "running"][:last]
+    if not found:
+        raise Refused("This project has no run on this machine that is over.")
+    if len(found) > RUNS:
+        raise Refused(f"One retrospective looks at {RUNS} runs at most.")
+    return [folder for folder in reversed(mine) if folder in found]
+
+
+def kept(folder):
+    """A run's retrospectives, the oldest first: [(path, document)]."""
+    found = [(int(match.group(1)), path) for path in folder.glob("retro-*.json") if (match := re.fullmatch(r"retro-(\d+)\.json", path.name))]
+    return [(path, timings.loaded(path)) for _, path in sorted(found)]
+
+
+def every(root):
+    """This project's retrospectives, the one made last first: [(path, document)]."""
+    return sorted((one for folder in running.runs(root) for one in kept(folder) if one[1]), key=lambda one: one[1].get("made_at") or "", reverse=True)
+
+
+# What the numbers say
+
+def too_short(doc):
+    """Why there is nothing to learn from a run, or None."""
+    if doc["seconds"] < SHORT:
+        return f"it went on for {long(doc['seconds'])}"
+    if not any(entry["kind"] != "build" and entry["ended_at"] for it in doc["issues"] for entry in it["rounds"]):
+        return "no issue got as far as the end of a review"
+    return None
+
+
+def at_once(doc):
+    """The tests that went on while the review of the same pull request did: [(issue, review, test)]."""
+    found = []
+    for it in doc["issues"]:
+        reviews = [entry for entry in it["rounds"] if entry["kind"] == "review" and entry["began_at"]]
+        for test in it["rounds"]:
+            if test["kind"] != "test" or not test["began_at"]:
+                continue
+            review = next((entry for entry in reviews if (not entry["ended_at"] or test["began_at"] < entry["ended_at"])
+                           and (not test["ended_at"] or test["ended_at"] > entry["began_at"])), None)
+            if review:
+                found.append((it["number"], review, test))
+    return found
+
+
+def key_numbers(doc):
+    tokens = [agent["tokens"] for agent in doc["agents"] if agent["tokens"]]
+    its = {"minutes": round(doc["seconds"] / 60), "merged": len(doc["merged"]), "tokens": sum(tokens) if tokens else None,
+           "tests during a review": len(at_once(doc)),
+           "sent back": sum(entry["result"] == "failed" for it in doc["issues"] for entry in it["rounds"])}
+    for level, suite in doc["suites"].items():
+        its[f"{level} test ran"] = suite["times"]
+    return its
+
+
+def million(tokens):
+    return f"{tokens / 1e6:.1f}M"
+
+
+def in_a_line(doc):
+    its = key_numbers(doc)
+    merged = its["merged"]
+    each = f", for each merged issue {its['minutes'] / merged:.0f} min" + (f" and {million(its['tokens'] / merged)} tokens" if its["tokens"] else "") if merged else ""
+    return f"{doc['run']} ({str(doc['ended_at'])[:10]}, {doc['state']}): " + ", ".join(
+        f"{what} {million(value) if what == 'tokens' and value else 'not known' if value is None else value}" for what, value in its.items()) + each
+
+
+def numbers_of(doc):
+    """One run, as the one who makes the retrospective reads it: [line], what matters most first."""
+    out = [f"## {doc['run']}", ""]
+    if doc["state"] in OVER:
+        out += [f"CUT SHORT: {OVER[doc['state']]}. What was begun and not finished is no waste of the team's, and its numbers cannot be held "
+                "against those of a run that finished."]
+    out += timings.lines(doc)
+    agents = {}
+    for agent in doc["agents"]:
+        agents.setdefault(role(agent["name"]), []).append(agent)
+    out.append("By role: " + "; ".join(
+        f"{len(its)} {name} ({', '.join(sorted({str(agent['model']) for agent in its}))}) "
+        + (f"{million(sum(agent['tokens'] or 0 for agent in its))} tokens, " if any(agent["tokens"] for agent in its) else "tokens not known, ")
+        + f"worked {long(sum(agent['working_seconds'] for agent in its))}, asleep {long(sum(agent['asleep_seconds'] for agent in its))}"
+        for name, its in agents.items()) + ".")
+
+    for kind in ("build", *timings.KINDS, "merge"):
+        its = [entry for it in doc["issues"] for entry in it["rounds"] if entry["kind"] == kind]
+        took = [took for entry in its if (took := minutes(entry["began_at"], entry["ended_at"])) is not None]
+        failed = sum(entry["result"] == "failed" for entry in its)
+        if its:
+            out.append(f"{kind}: {len(its)} rounds" + (f", {long(sum(took))} in all, the longest {long(max(took))}" if took else "")
+                       + (f", {failed} found something" if kind in timings.KINDS else "") + ".")
+
+    both = at_once(doc)
+    if both:
+        found = sum(test["result"] == "failed" for _, _, test in both)
+        moved = sum(bool(test["commits_after"]) for _, _, test in both)
+        took = sum(minutes(test["began_at"], test["ended_at"]) or 0 for _, _, test in both)
+        out.append(f"Tests begun before the review was done: {len(both)}, {long(took)} of testing. {moved} were of code that changed afterwards, {found} found "
+                   "something themselves. " + "; ".join(f"#{number}: review {review['result'] or 'not ended'}, test {test['result'] or 'not ended'}" for number, review, test in both[:12]) + ".")
+    for level, suite in doc["suites"].items():
+        if not suite["runs"]:
+            continue
+        per, by = added({run["issue"]: run["times"]} for run in suite["runs"]), added({role(run["agent"]): run["times"]} for run in suite["runs"])
+        most = sorted(((number, times) for number, times in per.items() if number), key=lambda pair: -pair[1])
+        out.append(f"The {level} test ran {suite['times']} times" + (f", {long(suite['seconds'])} in all" if suite["seconds"] else "")
+                   + f", for {len(most)} issues and {len(doc['merged'])} merges. By " + ", ".join(f"{name} {times}" for name, times in sorted(by.items(), key=lambda pair: -pair[1]))
+                   + ". Most for " + ", ".join(f"#{number} {times}" for number, times in most[:8]) + f". Its command: {'; '.join(suite['command'] or ['not known'])}.")
+
+    out.append("The issues, the one that took longest first:")
+    for it in sorted(doc["issues"], key=lambda it: -(it["working_seconds"] + sum(it["waiting_seconds"].values()))):
+        rounds = added({entry["kind"]: 1} for entry in it["rounds"])
+        out.append(f"- #{it['number']}" + (f", {it['lines']['added'] + it['lines']['removed']} lines" if it["lines"] else "")
+                   + (", merged" if it["merged_at"] else ", NOT MERGED") + f": worked on {long(it['working_seconds'])}"
+                   + (f", waited {parts(it['waiting_seconds'])}" if any(it["waiting_seconds"].values()) else "")
+                   + ". Rounds: " + (", ".join(f"{times} {kind}" for kind, times in rounds.items()) or "none"))
+    return out
+
+
+def standing(filed):
+    """Whether the issue a recommendation became is done: what was not changed yet cannot have helped."""
+    try:
+        it = json.loads(rules.gh("issue", "view", filed, "--json", "state,closedAt"))
+        return f"{filed}, " + (f"closed {it['closedAt'][:10]}" if it["state"] == "CLOSED" else "still open: not changed yet")
+    except Exception:  # noqa: BLE001 - without GitHub the rest is still worth reading
+        return f"{filed}, which could not be read"
+
+
+def earlier(root):
+    out = []
+    for _, doc in every(root)[:BEFORE]:
+        out.append(f"- {doc['made_at'][:10]}, about {', '.join(doc['runs'])}" + ("" if doc["recommendations"] else ": nothing was recommended"))
+        for one in doc["recommendations"]:
+            word = one.get("decision")
+            out.append(f"  - \"{one['title']}\" ({one['saves']}): " + (f"the owner said {word['answer']} on {word['at'][:10]}: \"{word['words']}\"" if word else "the owner has not decided")
+                       + (f". Filed as {standing(word['filed'])}" if word and word.get("filed") else ""))
+    return out
+
+
+def fitted(texts, room):
+    """Each run's lines, cut at the end, so that all of them together fit."""
+    out = []
+    for at, lines in enumerate(texts):
+        mine, used = room // (len(texts) - at), 0
+        for index, line in enumerate(lines):
+            if used + len(line) + 1 > mine - 60:
+                out.append(f"... and {len(lines) - index} lines more, left out to keep the limit.")
+                break
+            out.append(line)
+            used += len(line) + 1
+        room -= used
+        out.append("")
+    return out
+
+
+def numbers(args):
+    root = running.project()
+    folders = chosen(root, args.run, args.last)
+    docs = [(folder, counted(root, folder)) for folder in folders]
+    short = [(folder, why) for folder, doc in docs if (why := too_short(doc))]
+    for folder, why in short:
+        print(f"{folder.name} is too short to learn from: {why}.")
+    docs = [(folder, doc) for folder, doc in docs if folder not in [gone for gone, _ in short]]
+    if not docs:
+        print("STOP HERE: there is nothing to make a retrospective of. Say so, and why.")
+        return
+    last = docs[-1][0]
+    (last / DRAFT).unlink(missing_ok=True)
+    now = time.time()
+    (last / BEGUN).write_text(json.dumps({"at": now, "runs": [folder.name for folder, _ in docs]}), encoding="utf-8")
+    until = time.strftime("%H:%M", time.localtime(now + MINUTES * 60))
+    print(f"The limit: {MINUTES} minutes, so until {until}, and {TOKENS:,} tokens. These numbers are all there is to read.\n"
+          f"Write the retrospective to: {last / DRAFT}\nThen: d9r retro save\n")
+    before = [doc for folder in running.runs(root) if folder not in folders and running.state(folder) != "running"
+              and (doc := timings.loaded(folder / timings.FILE)).get("schema") == rules.SCHEMA][:BEFORE]
+    tail = ["## The runs side by side, the oldest first", "", *(f"- {in_a_line(doc)}" for doc in sorted([*before, *(doc for _, doc in docs)], key=lambda doc: doc["ended_at"]))]
+    tail += ["", "## The retrospectives before this one", "", *(earlier(root) or ["None."])]
+    tail = fitted([tail], CHARACTERS // 3)
+    print("\n".join([*fitted([numbers_of(doc) for _, doc in docs], CHARACTERS - sum(len(line) + 1 for line in tail)), *tail]).rstrip())
+
+
+# What is kept
+
+def wrong(draft, doc_of, root):
+    """Everything that is not as it must be in what was written: [text]."""
+    if not isinstance(draft, dict) or not isinstance(draft.get("recommendations"), list):
+        return ['it is one JSON object with "where_it_went", "since_last" and the list "recommendations"']
+    out, runs = [], list(doc_of)
+    for field, most in (("where_it_went", 700), ("since_last", 500)):
+        if not isinstance(draft.get(field), str) or len(draft[field]) > most or field == "where_it_went" and not draft[field].strip():
+            out.append(f'"{field}" is a text of {most} characters at most')
+    if len(draft["recommendations"]) > MOST:
+        out.append(f"there are {len(draft['recommendations'])} recommendations, and {MOST} is the most: keep those that save most")
+    repos = {str(doc.get("repo") or "") for doc in doc_of.values()}
+    names = {name for name in (root.name, *repos, *(repo.split("/")[-1] for repo in repos), *runs)
+             if len(name) > 3 and name.split("/")[-1] not in ("d9r", "neural-swarms")}
+    for number, one in enumerate(draft["recommendations"], 1):
+        if not isinstance(one, dict):
+            out.append(f"{number}: it is an object with its fields")
+            continue
+        for field, most in FIELDS.items():
+            if not isinstance(one.get(field), str) or not one[field].strip() or len(one[field]) > most:
+                out.append(f'{number}: "{field}" is a text of {most} characters at most, and is not empty')
+        if isinstance(one.get("what"), str) and not re.search(r"\d", one["what"]):
+            out.append(f'{number}: "what" has no number in it: say what it took')
+        if one.get("sure") not in SURE:
+            out.append(f'{number}: "sure" is one of {", ".join(SURE)}')
+        if not isinstance(one.get("seen_in"), list) or not one["seen_in"] or any(name not in runs for name in one["seen_in"]):
+            out.append(f'{number}: "seen_in" is a list of runs this is about: {", ".join(runs)}')
+        if one.get("belongs") not in BELONGS:
+            out.append(f'{number}: "belongs" is one of {", ".join(BELONGS)}')
+        issue = one.get("issue")
+        if not isinstance(issue, str) or not issue.strip() or len(issue) > 1500:
+            out.append(f'{number}: "issue" is the text of the issue it would become, of 1500 characters at most')
+        elif one.get("belongs") in ("deliverator", "engine"):      # it is read by others: nothing of this project goes along
+            text = f"{one.get('title')}\n{issue}"
+            told = [name for name in sorted(names) if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text, re.I)]
+            told += re.findall(r"#\d+|[A-Za-z]:\\\S+|/(?:home|Users)/\S+", text)
+            if told:
+                out.append(f'{number}: "title" and "issue" are for another repo, and name what is this project\'s: {", ".join(told)}')
+    return out
+
+
+def text_of(doc, path):
+    """A retrospective as the owner reads it: [line]."""
+    out = [f"The retrospective of {', '.join(doc['runs'])}, made {doc['made_at'][:10]} in {long(doc['took_seconds'])}"
+           + (f", which is over its limit of {MINUTES} minutes" if doc["took_seconds"] > MINUTES * 60 else "") + ".", "", doc["where_it_went"]]
+    if doc["since_last"].strip():
+        out += ["", f"Since the last one: {doc['since_last']}"]
+    if not doc["recommendations"]:
+        return [*out, "", "Nothing to recommend: nothing in these numbers is worth a change."]
+    for one in doc["recommendations"]:
+        out += ["", f"{one['n']}. {one['title']}. For {BELONGS[one['belongs']]}.", f"   What: {one['what']}", f"   Change: {one['change']}",
+                f"   Saves: {one['saves']}", f"   Would be lost: {one['loses']}",
+                f"   How sure: {one['sure']}, seen in {len(one['seen_in'])} of {len(doc['runs'])} run{'s' * (len(doc['runs']) > 1)}. {one['why_sure']}"]
+        word = one.get("decision")
+        if word:
+            out.append(f"   You said {word['answer']}: {word['words']}" + (f" Filed: {word['filed']}" if word.get("filed") else ""))
+    if any(not one.get("decision") for one in doc["recommendations"]):
+        out += ["", f"Nothing was changed or filed. Each one waits for your yes or no, and a word why. (It is kept with: d9r retro decide <n> yes|no \"<words>\" --run {path.parent.name})"]
+    return out
+
+
+def save(args):
+    root = running.project()
+    begun = sorted(((timings.loaded(folder / BEGUN), folder) for folder in running.runs(root) if (folder / BEGUN).is_file()), key=lambda one: one[0].get("at", 0))
+    if not begun:
+        raise Refused("No retrospective was begun: d9r retro numbers")
+    start, folder = begun[-1]
+    draft = folder / DRAFT
+    try:
+        written = json.loads(draft.read_text(encoding="utf-8-sig"))
+    except OSError:
+        raise Refused(f"There is no retrospective in {draft}") from None
+    except ValueError as error:
+        raise Refused(f"What is in {draft} is no JSON: {error}") from None
+    faults = wrong(written, {name: timings.loaded(folder.parent / name / timings.FILE) for name in start["runs"]}, root)
+    if faults:
+        raise Refused(f"The retrospective in {draft} was not kept:\n- " + "\n- ".join(faults))
+    doc = {"schema": rules.SCHEMA, "made_at": timings.stamp(time.time()), "runs": start["runs"], "took_seconds": round(time.time() - start["at"]),
+           "where_it_went": written["where_it_went"], "since_last": written["since_last"],
+           "recommendations": [{"n": number, **{field: one[field] for field in (*FIELDS, "sure", "seen_in", "belongs", "issue")}, "decision": None}
+                               for number, one in enumerate(written["recommendations"], 1)]}
+    have = kept(folder)
+    path = folder / f"retro-{int(have[-1][0].stem.split('-')[1]) + 1 if have else 1}.json"
+    written_to(path, doc)
+    for name in (DRAFT, BEGUN):
+        (folder / name).unlink(missing_ok=True)
+    print("\n".join(text_of(doc, path)))
+
+
+def written_to(path, doc):
+    path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def found_one(run):
+    root = running.project()
+    its = [one for one in every(root) if not run or one[0].parent.name == run]
+    if not its:
+        raise Refused(f"There is no retrospective of {run}." if run else "No retrospective was made for this project on this machine yet: ask for one with the d9r:retro skill.")
+    return its[0]
+
+
+def show(args):
+    path, doc = found_one(getattr(args, "run", None))
+    print("\n".join(text_of(doc, path)))
+
+
+def decide(args):
+    path, doc = found_one(args.run)
+    one = next((one for one in doc["recommendations"] if one["n"] == args.number), None)
+    if not one:
+        raise Refused(f"The retrospective of {', '.join(doc['runs'])} has {len(doc['recommendations'])} recommendations, and no {args.number}.")
+    if not args.words.strip():
+        raise Refused("The owner's words are missing: why yes, or why no.")
+    if args.filed and args.answer == "no":
+        raise Refused("What the owner said no to is not filed.")
+    one["decision"] = {"answer": args.answer, "words": args.words.strip(), "at": timings.stamp(time.time()), "filed": args.filed}
+    written_to(path, doc)
+    print(f"Kept: {args.answer} to \"{one['title']}\", in {path.name} of {path.parent.name}." + (" It is not recommended again without something new." if args.answer == "no" else ""))
+    if args.answer == "yes" and not args.filed:
+        print(f"It is not filed yet. It belongs to {BELONGS[one['belongs']]}. Its text:\n\n{one['title']}\n\n{one['issue']}\n\n"
+              "The owner sees this text first. On their yes to it, it is filed with the d9r:file skill, in the repo it belongs to.\n"
+              f"Once it is filed: d9r retro decide {args.number} yes \"<the same words>\" --run {path.parent.name} --filed <its address>")
+
+
+def main(argv=None):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(prog="d9r retro", description="What to do otherwise in a team's next run, and the owner's word on it.")
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("show", help="the last retrospective that was kept").add_argument("run", nargs="?")
+    sub = commands.add_parser("numbers", help="what a retrospective is made from")
+    sub.add_argument("run", nargs="*", help="runs of this project: the newest that is over when none is named")
+    sub.add_argument("--last", type=int, default=1, help="the last few runs, when none is named")
+    commands.add_parser("save", help="check and keep the retrospective that was written")
+    sub = commands.add_parser("decide", help="keep the owner's word on one recommendation")
+    sub.add_argument("number", type=int)
+    sub.add_argument("answer", choices=("yes", "no"))
+    sub.add_argument("words")
+    sub.add_argument("--run", help="the run whose retrospective it is, when it is not the last one made")
+    sub.add_argument("--filed", help="the address of the issue it became")
+    args = parser.parse_args(argv)
+    try:
+        {"numbers": numbers, "save": save, "decide": decide}.get(args.command, show)(args)
+    except Refused as refusal:
+        print(f"Refused: {refusal}")
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
