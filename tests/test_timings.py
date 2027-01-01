@@ -408,6 +408,8 @@ class Timings(unittest.TestCase):
         self.assertEqual(counted("the-same-command"), [(5, 300, 1), (1, 120, 0)])
         (self.root / "d9r.md").write_text(PAGE.replace("`python tests/smoke.py`", "`python tests/<the file>`"), encoding="utf-8")
         self.assertEqual(counted("a-command-left-open"), [(4, 180, 1), (2, 240, 0)])
+        (self.root / "d9r.md").write_text(PAGE.replace("`python tests/smoke.py`", "`python tests/smoke.py > out.log`"), encoding="utf-8")
+        self.assertEqual(counted("a-command-that-keeps-its-output"), [(4, 180, 1), (2, 240, 0)])
 
     def test_a_test_is_counted_inside_another_shell_and_with_its_path_in_a_variable(self):
         both = "python -m unittest discover tests; python tests/smoke.py"
@@ -497,12 +499,24 @@ class Timings(unittest.TestCase):
         issue, = doc["issues"]
         for its in (*doc["agents"], *issue["rounds"]):
             self.assertEqual(sum(its["activity_seconds"].values()), its["working_seconds"])
-        self.assertEqual([sum(span["activity_seconds"].values()) for span in dev["spans"] if span["state"] == "working"], [18 * 60, 4 * 60, 3 * 60])
+        self.assertEqual([span["activity_seconds"] for span in dev["spans"] if span["state"] == "working"][1:],
+                         [{"thinking": 240}, {"thinking": 120, "GitHub and messages": 60}])
         for its in (*dev["spans"], *issue["spans"]):
             self.assertTrue(its["state"] == "working" or "activity_seconds" not in its and "steps" not in its)
         self.assertEqual(doc["activity_seconds"], timings.added(agent["activity_seconds"] for agent in doc["agents"]))
         self.assertEqual((issue["rounds"][0]["working_seconds"], sum(issue["activity_seconds"].values())), (16 * 60, 42 * 60))      # three agents' time
         self.assertIn(f"What the agents did, {activities.HOW}: thinking", "\n".join(timings.lines(doc)))
+
+    def test_a_step_that_was_cut_off_has_nothing_of_the_turns_after_it(self):
+        for name, ended in (("stopped", {"outcome": "stopped", "stopped": True, "ended": "stopped"}), ("died", {"outcome": "stopped", "ended": "died"}), ("no-word", None)):
+            with self.subTest(name):
+                record = Record().turn("dev-1", 1).shell("dev-1", 2, None, "npm test").turn("lead", 1, 5)
+                if ended:
+                    record.add(5, None, "run_done", **ended)
+                record.add(6, None, "run_resumed").turn("dev-1", 7, 10).shell("dev-1", 8, 9, "git push").add(11, None, "run_done", outcome="quiescent")
+                dev = next(agent for agent in self.count(record, name)["agents"] if agent["name"] == "dev-1")
+                self.assertEqual([span["activity_seconds"] for span in dev["spans"] if span["state"] == "working"],
+                                 [{"thinking": 60, "running tests": 180}, {"thinking": 120, "GitHub and messages": 60}])
 
     def test_what_a_step_was_is_worked_out_from_its_tool_and_its_command(self):
         page = PAGE + "\n## Run it\n\n```\nnpm run desk\n```\n\n## Try a change\n\n`python tools/copy.py start <name>`\n"

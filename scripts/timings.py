@@ -67,11 +67,18 @@ def read(folder, db, how):
     last, still, opened = None, {}, {}
     skip = ("text", "usage", "permission", "environment_state")
 
+    def leave(agent, at):
+        """Ends the turn of an agent, and with it the steps that have no result yet."""
+        if agent in still:
+            still.pop(agent)["to"] = at
+        for (whose, _), call in opened.items():
+            if whose == agent and call["left"] is None:
+                call["left"] = at
+
     def close(how_, at):
         it["stretches"][-1].update(ended=how_, to=at)
-        for turn in still.values():
-            turn["to"] = at
-        still.clear()
+        for agent in {*still, *(whose for whose, _ in opened)}:
+            leave(agent, at)
         opened.clear()
 
     for it["events"], ts, agent, kind, data in rows:
@@ -90,20 +97,18 @@ def read(folder, db, how):
         elif kind == "agent_start":
             it["agents"].setdefault(agent, {}).update({key: fields.get(key) for key in ("model", "effort", "command")})
         elif kind == "turn_start":
-            if agent in still:
-                still[agent]["to"] = ts
+            leave(agent, ts)
             still[agent] = {"agent": agent, "from": ts, "to": None, "messages": fields.get("messages") or []}
             it["turns"].append(still[agent])
         elif kind in ("turn_end", "agent_error"):
-            if agent in still:
-                still.pop(agent)["to"] = ts
+            leave(agent, ts)
         elif kind == "steer":
             it["steers"].append((ts, agent, fields.get("text") or ""))
         elif kind == "completion":
             it["settled"][fields.get("request")] = ts
         elif kind == "tool_call":
             given = fields.get("input")
-            call = {"agent": agent, "at": ts, "to": None, "back": None, "title": str(fields.get("title") or ""), "input": given,
+            call = {"agent": agent, "at": ts, "to": None, "back": None, "left": None, "title": str(fields.get("title") or ""), "input": given,
                     "kind": fields.get("kind"), "output": "", "shell": ""}
             if isinstance(given, dict) and isinstance(given.get("command"), str):
                 call["shell"] = given["command"]

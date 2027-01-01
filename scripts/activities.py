@@ -67,7 +67,7 @@ def wanted(command):
     """What a command of the page runs, to find it among what a line runs: [(words, whether the last one is only how a word begins)].
     What the page leaves open, as in `bun test <the files>`, is anything."""
     command, *is_open = command.split("<", 1)
-    its = [(words, False) for words in shell.runs(command)]
+    its = [(words, False) for words in shell.runs(command) if words[0] != ">"]      # where the page sends the output is not the test
     if is_open and its:
         its[-1] = its[-1][0] + [""] * command.endswith(" "), True
     return its
@@ -285,8 +285,8 @@ def steps_of(calls, page):
     for call in calls:
         agent = call["agent"]
         found.setdefault(agent, []).append({
-            "at": call["at"], "until": call["back"] or float("inf"), "seconds": 0, "activity": of_call(call, page, shells.setdefault(agent, {})),
-            "description": description(call), "skills": skills_of(call)})
+            "at": call["at"], "until": call["left"] or call["back"] or call["at"], "left": bool(call["left"]), "seconds": 0,
+            "activity": of_call(call, page, shells.setdefault(agent, {})), "description": description(call), "skills": skills_of(call)})
     return found
 
 
@@ -303,7 +303,7 @@ def laid(span, steps):
             open_.append(mine[next_])
             next_ += 1
         open_ = [step for step in open_ if step["until"] > start]
-        step = min(open_, key=lambda step: step["until"] == float("inf"), default=None)      # one without a result hides no other
+        step = min(open_, key=lambda step: step["left"], default=None)      # one without a result hides no other
         if step:
             step["seconds"] += end - start
         found.append((start, end, step["activity"] if step else THINKING))
