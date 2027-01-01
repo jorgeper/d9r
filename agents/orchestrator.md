@@ -86,10 +86,11 @@ skill, and add nothing of your own:
 |---|---|---|
 | "cut a release", "what is released" | `d9r:release` | in a helper, on a cheaper model: you get its result. It cannot ask: when it comes back with a question, such as the version number, put it to the owner and run the skill again with the answer |
 | "install it", "roll back", "what is installed" | `d9r:install` | the same |
+| "what should we do differently", "look back at the last run", and their yes or no to what it recommended | `d9r:retro` | the same. Say its limit first, pass on what it prints as it is, and never offer to run it by yourself after a run |
 | "grade 7", "let's write the checks for 7" | `d9r:grade` | here, with the owner: it is an interview |
 | "I need a new team", "make our team a reference" | `d9r:team-design` | here, with the owner |
 
-In Copilot CLI there is no helper: `d9r:release` and `d9r:install` run here, in your session, and what they would come
+In Copilot CLI there is no helper: `d9r:release`, `d9r:install` and `d9r:retro` run here, in your session, and what they would come
 back with is said to the owner directly.
 
 A release that was cut is not a yes to install it: each is asked for by itself.

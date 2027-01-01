@@ -26,6 +26,10 @@
   is kept, and you are asked only where your change and the new version meet. The orchestrator offers it when a session starts.
   Under it, `d9r project update` and `d9r team update` now bring what is new also into files that were changed here, and name the
   places where both changed; `--carried-over` records that those are settled, now for a team too.
+- A team can look back at its runs. Ask "what should we do differently next time", for the last run, an earlier one or several
+  together: a helper reads their timings and recommends four things at most, each with what was inefficient, what it saves,
+  what would be lost and how sure it is. Your yes or no to each is kept, and the next one takes it into account. Nothing is
+  filed or changed before you say so, and it never starts by itself. Skill `/d9r:retro`; `d9r retro` shows the last one again.
 
 ## 0.7.0 - 2027-01-01
 
