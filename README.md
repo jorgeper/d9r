@@ -606,7 +606,8 @@ A run has `name`, the engine's own id of it; `started_at`; `last_sign_at`; `minu
 swarm engine's records. That file and `--json` are the same document. It is made without a model, from what the engine
 wrote down and what GitHub holds, and by itself however a run ended: finished, stopped, or dead. Each time it is counted
 anew, so the command also works for a run from before there were timings, and fills in later what was missing because
-GitHub did not answer. It holds no text of a message.
+GitHub did not answer. It holds no text of a message, and no command or path that an
+agent typed.
 
 **What is not known is `null`, never 0**, and `missing` says in words what could not be found and why.
 
@@ -619,6 +620,7 @@ GitHub did not answer. It holds no text of a message.
 | `merged` | the numbers of the issues it merged, in that order |
 | `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, or since this run began when it was `started_before` or its start is not known, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
 | `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times` and `seconds`; the totals `times` and `seconds`; and `seconds_not_known_for`: how many of the runs went on in the background. A test is counted also inside `cmd /c "..."`, and with the path of `d9r` in a variable. `full` has `not_seen_for` too: the issues that were merged and for which no command could be told to be the full test, which does not mean that it was not run. Its `times` is then the least there were, and `null` when none was seen for any |
+| `activity_seconds`, `activities_are` | what all agents together did while they worked, and that this is worked out. "What an agent did", below |
 | `issues`, `agents`, `missing` | below. Each of `missing` has `what` and `why` |
 
 An issue has `number`, `title`, `pull`, `developer`, and `started_before`: it was begun in an earlier run. An issue of
@@ -635,8 +637,10 @@ in this run or an earlier one; `lines`, `added` and `removed`; and its time, as 
 | `result` | `built`, `passed`, `failed` or `merged`; `null` when the run ended first |
 | `commit`, `commit_from` | what it was done on, and how that is known: `comment`, the agent named it; `time`, the newest one, and no other came while it went on; `merge`. `null` when that cannot be told |
 | `of_merged`, `commits_after` | whether that is the commit that was merged, and how many came after it, without merges |
+| `working_seconds`, `activity_seconds` | how long `who` worked on the issue between `began_at` and `ended_at`, and what it did. `null` when it is not known who or from when |
 
-An agent has `name`, `program`, `model`, `effort`, `tokens`, `turns` and its time.
+An agent has `name`, `program`, `model`, `effort`, `tokens`, `turns`, `skills` and its time. Its `skills`
+are those it read in the run, each with `name` and `at`, when first. How long one was used is not known.
 
 **The time of an issue and of an agent** is told in the same way: `working_seconds`; `waiting_seconds`, a number for each
 thing waited for; and `spans`, the whole of it in order, each with `from`, `to`, `state` and what it waits `for`. An
@@ -644,6 +648,23 @@ agent's says which `issue` it was about, an issue's who worked on it, `by`. An a
 hand, or `gone`: `asleep_seconds`, `gone_seconds`. What is waited for is one of: `agent`, one that is free; `issue`,
 another one; `owner`; `review`; `test`; `review and test`; `merge`, its turn; `answer`, another agent's; `run`, the team
 was down; `not known`.
+
+**What an agent did** while it worked is `activity_seconds`, a number for each activity, which add up to the time it worked:
+of each agent, of each of its spans in which it was `working`, of each round, and of the run. Waiting is never in it. An
+issue has it too, of all its agents together, so there it can be more than its `working_seconds`: two worked at once. The
+activities are `thinking`, `writing code`, `writing tests`, `running tests`, `trying the app`, `reading`,
+`GitHub and messages` and `other`.
+
+They are worked out from the tools and the commands that the agents used, by the rules in
+[`scripts/activities.py`](scripts/activities.py) and by no model, so they can be wrong. A command that does several things
+counts as the one that most likely took its time. **`thinking` is the time in which no tool was running.** An agent makes up
+what it writes before the tool that writes it runs, so most of the work of writing is in there, and `writing code` is only
+the writing of the files: a few seconds of it do not mean that little was written.
+
+A `working` span of an agent also has its `steps`, one for each use of a tool: `at`, `seconds`, `activity`, and
+`description`, the agent's own short words for it. That is `null` when it gave none, and when it holds a command, a path or
+what may be a secret. Of steps that overlap, each second goes to the first that is not done yet; one that goes on in the
+background has only the time until the agent went on.
 
 ## The skills
 

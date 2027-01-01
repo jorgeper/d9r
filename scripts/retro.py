@@ -23,12 +23,13 @@ import board as rules
 import running
 import timings
 from running import Refused
-from timings import added, long, parts, role
+from timings import added, did, long, parts, role
 
 MINUTES, TOKENS = 10, 400_000      # the limit of one retrospective. skills/retro/SKILL.md says it before it starts
 CHARACTERS = 24_000                # of what `numbers` gives out: this is what holds the tokens
 RUNS, BEFORE = 5, 5                # the runs one looks at, and those before them that it compares with
 MOST = 4                           # recommendations
+STEPS = 6                          # of the longest ones, in the numbers
 SHORT = 600                        # seconds: a run over sooner has nothing to learn from
 DRAFT, BEGUN = "retro-draft.json", "retro-begun.json"
 BELONGS = {"deliverator": "the Deliverator", "engine": "the swarm engine", "project": "this project"}
@@ -42,9 +43,9 @@ def minutes(begin, end):
 
 
 def counted(root, folder):
-    """A run's timings: the ones kept, when the run has not moved since."""
+    """A run's timings: the ones kept, when the run has not moved since and they say what the agents did."""
     kept = timings.loaded(folder / timings.FILE)
-    if kept.get("schema") == rules.SCHEMA and not running.uncounted(folder):
+    if kept.get("schema") == rules.SCHEMA and "activity_seconds" in kept and not running.uncounted(folder):
         return kept
     try:
         return running.counted(root, folder)
@@ -134,6 +135,31 @@ def in_a_line(doc):
         f"{what} {million(value) if what == 'tokens' and value else 'not known' if value is None else value}" for what, value in its.items()) + each
 
 
+def doing(doc):
+    """What the agents did while they worked, by what the work was, and the steps that took longest: [line]."""
+    if not doc.get("activity_seconds"):
+        return []
+    out = [f"What the agents did, by role, {doc['activities_are']}. Thinking is the time in which no tool was running, so also when an agent "
+           "made up what it then wrote: " + "; ".join(
+               f"{name}: {did(its, 5)}" for name in dict.fromkeys(role(agent["name"]) for agent in doc["agents"])
+               if (its := added(agent["activity_seconds"] for agent in doc["agents"] if role(agent["name"]) == name))) + "."]
+    for kind in ("build", *timings.KINDS, "merge"):
+        its = added(entry["activity_seconds"] or {} for it in doc["issues"] for entry in it["rounds"] if entry["kind"] == kind)
+        if its:
+            out.append(f"In the {kind} rounds: {did(its, 5)}.")
+    steps = [(step, agent["name"], span["issue"]) for agent in doc["agents"] for span in agent["spans"] for step in span.get("steps", []) if step["seconds"]]
+    steps = sorted(steps, key=lambda one: -one[0]["seconds"])[:STEPS]
+    if steps:
+        out.append("The longest steps: " + "; ".join(
+            f"{long(step['seconds'])} {step['activity']}, {name}" + (f" for #{number}" if number else "")
+            + (f" (\"{step['description']}\")" if step["description"] else "") for step, name, number in steps) + ".")
+    skills = added({skill["name"]: 1} for agent in doc["agents"] for skill in agent["skills"])
+    if skills:
+        out.append("Skills that were read, and by how many agents: " + ", ".join(f"{name} {times}" for name, times in sorted(skills.items(), key=lambda pair: -pair[1])[:12])
+                   + ". How long one was used is not known.")
+    return out
+
+
 def numbers_of(doc):
     """One run, as the one who makes the retrospective reads it: [line], what matters most first."""
     out = [f"## {doc['run']}", ""]
@@ -158,6 +184,7 @@ def numbers_of(doc):
             out.append(f"{kind}: {len(its)} rounds" + (f", {long(sum(took))} in all, the longest {long(max(took))}" if took else "")
                        + (f", {failed} found something" if kind in timings.KINDS else "") + ".")
 
+    out += doing(doc)
     both = at_once(doc)
     if both:
         found = sum(test["result"] == "failed" for _, _, test in both)
@@ -180,6 +207,7 @@ def numbers_of(doc):
         out.append(f"- #{it['number']}" + (f", {it['lines']['added'] + it['lines']['removed']} lines" if it["lines"] else "")
                    + (", merged" if it["merged_at"] else ", NOT MERGED") + f": worked on {long(it['working_seconds'])}"
                    + (f", waited {parts(it['waiting_seconds'])}" if any(it["waiting_seconds"].values()) else "")
+                   + (f". Most of its agents' time: {did(it['activity_seconds'], 3)}" if it.get("activity_seconds") else "")
                    + ". Rounds: " + (", ".join(f"{times} {kind}" for kind, times in rounds.items()) or "none"))
     return out
 
