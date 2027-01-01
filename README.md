@@ -380,7 +380,7 @@ flowchart LR
     dev -->|asks, at the same time| rev
     dev -->|asks, at the same time| test
     rev -->|at most three must-fix| dev
-    test -->|passed or failed, line by line| dev
+    test -->|passed, failed or not tried,<br/>line by line| dev
     dev -->|merge tool:<br/>the gates hold| main
 ```
 
