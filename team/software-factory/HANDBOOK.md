@@ -205,8 +205,9 @@ nothing anywhere else.
   team was restarted): its work is handed on. A reviewer that does not answer in five minutes: ask the
   other. Both out: `lead` names a developer who did not write the change to review it, by the same
   rules. A tester that is out is replaced by the other one, also when its name is already on the pull
-  request: it counts as out when its 15 minutes are over and it has written no result. The new one tries
-  only the lines that have no result yet and, in step 6, those that failed.
+  request: it counts as out when its 15 minutes are over and it has written no result. `lead` asks the
+  other one, and tells the developer whose pull request it is. The new one tries only the lines that have
+  no result yet and, in step 6, those that failed.
 
 ## Limits
 
@@ -228,10 +229,10 @@ nothing anywhere else.
   whoever waits for it. After an accept: the developer whose pull request it is calls `merge` again; if
   that developer is out, name another.
 - **Every ten minutes the world shows you the board.** Look for: an issue the owner has just queued
-  (plan it in); a pull request that has waited more than 15 minutes for a reviewer or a tester (message
-  them); a developer with nothing to do; anything that has not moved for 30 minutes (ask why). An issue
-  that waits on the owner needs nothing from you: the orchestrator has it. If there is nothing, end your
-  turn without a message.
+  (plan it in); a pull request that has waited more than 15 minutes for a reviewer (message them) or a
+  tester (do as "When somebody is out" says); a developer with nothing to do; anything that has not moved
+  for 30 minutes (ask why). An issue that waits on the owner needs nothing from you: the orchestrator has
+  it. If there is nothing, end your turn without a message.
 - **When the queue is empty** (nothing `queued` or `in-progress` that is not waiting on the owner):
   write the report in the team's log: what was merged and what each change gives a person who uses the
   project, what is ready and waits for the owner's yes, what is left and why, the follow-ups filed, what
