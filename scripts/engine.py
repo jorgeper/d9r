@@ -56,6 +56,14 @@ def clone_state(folder):
     return {"commit": commit, "branch": branch, "uncommitted": bool(changes)}
 
 
+def beyond_release(folder, state, version):
+    """The commit of a clone, with a + when it holds changes that are not committed. None when it is the release itself."""
+    _, tags = run("git", "tag", "--points-at", "HEAD", cwd=folder)
+    if not state["uncommitted"] and f"v{version}" in tags.split():
+        return None
+    return state["commit"] + ("+" if state["uncommitted"] else "")
+
+
 def installed():
     code, out = run(uv(), "tool", "list")
     for line in out.splitlines() if code == 0 else []:
@@ -112,10 +120,12 @@ def install(args):
         print(f"uv refused:\n{out}")
         sys.exit(1)
     now = installed()
+    version = now.lstrip("v") if now else None
     RECORD.parent.mkdir(parents=True, exist_ok=True)
     RECORD.write_text(json.dumps({
         "source": source,
-        "version": now.lstrip("v") if now else None,
+        "version": version,
+        "commit": beyond_release(folder, state, version) if state else None,
         "state": describe(state) if state else None,
         "when": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
     }, indent=2), encoding="utf-8")

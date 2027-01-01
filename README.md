@@ -130,7 +130,7 @@ Everything here works the same in both programs, but for this:
   shows the one that is installed, in its status line, after your own. `tools/install.py` sets that; after an install from
   GitHub, set it yourself: `/statusline`, or `statusLine` in its settings, with
   `python <the installed plugin>/scripts/copilot_status.py`. Both show the swarm engine after it, as `d9r engine install`
-  recorded it.
+  recorded it: its version, and its commit when that is not a release, with a `+` when changes were not committed.
 - **`release` and `install` run in your session**, on its model, and not in a helper on a cheaper one.
 - **A team's agents can run on Copilot too**, on Windows. The reference teams come with `claude` and `codex`. In the
   project's `team.yaml`, give an agent `command: [copilot, --acp]` and a model by Copilot's name for it, such as
