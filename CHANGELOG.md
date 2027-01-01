@@ -10,6 +10,9 @@
   the team `software-factory` developers and testers use them, and a helper that was missing goes into the repo with the
   change. `d9r project` says that a page from before this is behind: "bring our page up to date", and what is not there
   yet is written "none yet". A project that has the team gets its part with `d9r team update`.
+- `d9r team revive <run>` and `d9r team stop <run>` get to their end when the run is named: they ended themselves, and the
+  terminal they were typed in, without a word. They still end what the dead run left behind, now also a PowerShell of it, and
+  say how many programs that were. When a run cannot be brought back, `revive` says why.
 
 ## 0.7.0 - 2027-01-01
 
