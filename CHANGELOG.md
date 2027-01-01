@@ -18,6 +18,8 @@
 - `d9r team revive <run>` and `d9r team stop <run>` get to their end when the run is named: they ended themselves, and the
   terminal they were typed in, without a word. They still end what the dead run left behind, now also a PowerShell of it, and
   say how many programs that were. When a run cannot be brought back, `revive` says why.
+- `d9r team status`, and its `--json`, show the tokens a team has really used, as the swarm engine's record has them. They showed
+  far more, and the longer a run went on, the further off they were.
 
 ## 0.7.0 - 2027-01-01
 
