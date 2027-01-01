@@ -45,7 +45,21 @@ TODO: what this app checks besides: the page at a phone's width and a wide one, 
 check script of its own. Take the line out when there is nothing.
 
 ## Try a change
-In the copy that holds the change, start it as "Run it" says, with a scratch folder as its home and a
+| To try a change | Here |
+|---|---|
+| **Start a test copy** | TODO |
+| **Clean up after it** | TODO |
+| **Kept apart from** | the owner's real data, settings and backups, by `<APP>_HOME`. Not kept apart by that: the logins of whoever is signed in to the computer, which a program that the app starts, such as `gh` or `git`, still finds |
+| **Stand-ins** | TODO |
+| **Page driver** | TODO |
+
+What each row holds: the Deliverator's `protocol.md`, "The test copy". What this project has not got yet is written
+"none yet", and the first change that needs it brings it, into this repo.
+
+TODO: the other rows. One command that does the two lines of "Run it" with a scratch folder, a free port and sample data, and
+one that stops it and deletes the folder. How this app's logins are kept away, or which are not.
+
+Until it has those commands: in the copy that holds the change, start it as "Run it" says, with a scratch folder as its home and a
 free port, and open the page. Stop it when you are done, and delete the scratch folder.
 
 Never `bun src/main.ts install` from a copy you work in: that replaces the code of the app the owner

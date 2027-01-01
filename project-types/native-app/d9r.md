@@ -35,13 +35,25 @@ TODO: the three commands, in order where one needs another. Say what must
 not run at the same time as a check.
 
 ## Try a change
+| To try a change | Here |
+|---|---|
+| **Start a test copy** | TODO |
+| **Clean up after it** | TODO |
+| **Kept apart from** | the settings and data of the installed app, by an identifier of its own, as below. Not kept apart by that: logins that the system keeps for the user, in its keychain or credential store |
+| **Stand-ins** | TODO |
+| **Page driver** | TODO |
+
+What each row holds: the Deliverator's `protocol.md`, "The test copy". What this project has not got yet is written
+"none yet", and the first change that needs it brings it, into this repo.
+
 A copy built from the repo is the same app as the installed one: it shares its settings and its data,
 and where the app allows only one running copy, it hands over to the installed one and exits. So a
 change is tried under another identifier, which gives it a data folder of its own:
 
     TAURI_CONFIG='{"identifier":"com.example.<app>.try"}' <the line that builds or runs the app>
 
-TODO: the whole line for this app on Windows and on the Mac, and how a person reaches the part that
+TODO: the other rows: a command that starts such a copy with sample data, and one that stops it and deletes its data folder. The
+whole line for this app on Windows and on the Mac, and how a person reaches the part that
 changed. If this app cannot be run beside the installed one, say so, and say what a try touches.
 
 ## Do not change

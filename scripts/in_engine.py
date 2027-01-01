@@ -27,9 +27,18 @@ db.close()
 (run / "status.tmp").unlink(missing_ok=True)
 (run / "harness.pid").unlink(missing_ok=True)   # a killed main process leaves its mark behind
 if message:
-    state = json.loads((run / "state.json").read_text(encoding="utf-8"))
+    try:
+        state = json.loads((run / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):      # it ended before it had written what it knows of its agents, or while it did
+        state = {}
     awake = [name for name, agent in state.get("agents", {}).items() if agent.get("session")]
     if not awake:
         sys.exit("No agent of this run has a saved session: put the team to work anew instead.")
-    s.resume(rid, [(name, message[0]) for name in awake], sender="operator")
+    try:
+        s.resume(rid, [(name, message[0]) for name in awake], sender="operator")
+    except (ValueError, OSError) as why:
+        sys.exit(f"{rid} cannot be brought back: {why}")
+    if not s.supervisor():
+        sys.exit(f"{rid} is not back yet: the engine's supervisor, which starts it, is not running. Start it in a terminal "
+                 "of its own, and the run comes back by itself: neural-swarm up")
     print("resumed: " + ", ".join(awake))

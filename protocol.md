@@ -168,6 +168,24 @@ written by it, with `--write`, and are never a guess. A page that needs another 
 "Check it": `Smoke limit: 45 seconds`. A smoke test over its limit is the owner's to hear of: an agent that runs it while
 the owner is not there adds `--as <its name>`, and the command puts it on the list of what waits on the owner, once.
 
+## The test copy
+
+To try a change, an agent needs a copy of the project that runs apart from the real one. How it is made is the project's,
+and is kept in its repo, so that it is made once and not by every agent again. Its page says where, in a table under "Try a
+change":
+
+| To try a change | Here |
+|---|---|
+| **Start a test copy** | one command: it makes the copy with sample data, starts it, and prints where it is seen. Two copies can run at once |
+| **Clean up after it** | one command: it stops what the first one started and deletes the copy's data, also after a crash |
+| **Kept apart from** | the owner's real data, and the owner's logins: how each is kept away. **What cannot be kept apart is named here**, so that nobody takes it for safe |
+| **Stand-ins** | the folder with what plays an outside program or service |
+| **Page driver** | the script that opens the page and uses it |
+
+Every row is there. What the project has not got yet is "none yet", and what it has no use for is "not needed", with the
+reason. A home folder of its own does not keep a copy from the logins: a program that it starts can still find those of
+whoever is signed in to the computer.
+
 ## Teams and their handbooks
 
 All work on issues is done by a project's team: agents that the swarm engine runs, and that talk to

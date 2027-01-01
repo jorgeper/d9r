@@ -45,6 +45,13 @@ is, and go through what `protocol.md` says, in its order: try the suite in paral
 tests, and only then pick tests. The owner may also keep it as it is, or give this project another limit: do that only when
 they said so, after hearing the time.
 
+**Ask for the test copy**, for "Try a change". Say first what it is for: agents try every change in a copy that runs apart from the
+real one, and without one in the repo each of them makes its own, again in every run. `protocol.md`, "The test copy", has
+the rows. Look in the repo for what is there already, then ask for each that it does not show: the command that starts a copy, the one
+that cleans up after it, where the stand-ins for outside programs and services are, and the script that drives the page. Ask by
+name how the copy is kept from the owner's real data and from their logins, and write down what it cannot be kept from. What is not there is
+written "none yet", and is no reason to stop: offer to file an issue for it.
+
 **4. The team.** `d9r team`.
 
 - It has one: go on. When `d9r team` says that it is behind, and the owner has not said yes to that in step 2, ask as there.
@@ -78,7 +85,8 @@ the page or only the team, do that one. What is not behind is left alone, whatev
 - Its type has changed: `d9r project update`. It takes what is new and keeps what was changed here, and names each place where
   both changed. Settle those, as below.
 - It is behind the protocol: do what the line says. Where a time was not measured, run the `d9r check <level> --write` of that
-  line yourself: no time is ever written by hand. Tell the owner of a smoke test over its limit.
+  line yourself: no time is ever written by hand. Tell the owner of a smoke test over its limit. Rows
+  that are missing are asked for as in step 3 of setting up.
 
 **2. The team.** `d9r team`. For each team that is BEHIND: `d9r team update <name>`, and settle what it names. Then
 `neural-swarm validate team/<name>/team.yaml`. A team that is at work keeps what it started with.

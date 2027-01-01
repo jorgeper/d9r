@@ -469,6 +469,11 @@ installed differs from one to the next, so each project says it in one page at t
 **`d9r.md`**. Wherever a skill or a team needs such a thing, it reads that page. Releasing reads
 "Release", installing runs the one command under "Install", a tester follows "Try a change".
 
+"Try a change" also names what it takes to try one, so that no agent makes its own: the command that starts a **test copy**
+with sample data, the one that cleans up after it, what the copy is kept apart from (your real data and your logins) and what
+it is not, and where the stand-ins for outside programs and the script that drives the page are kept, in the repo. What a
+project has not got yet says "none yet". [`protocol.md`](protocol.md), "The test copy", has the table.
+
 Projects of one type have most of that page in common. So the plugin keeps **project types**, in
 [`project-types/`](project-types/): for each, the page as far as it is true for every project of
 that type. What is true for one project only is left open, and filled in there.
