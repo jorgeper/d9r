@@ -1,15 +1,21 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-/** The engine as `d9r engine install` recorded it, or nothing: its version, and its commit when it is no release. `scripts/copilot_status.py` says the same. */
-async function engine($: EngineInterface): Promise<string[]> {
-  try {
-    const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))
-    const was = JSON.parse(await $.fs.read(`${home}/.d9r/engine.json`))
-    const known = [was.version, was.commit].filter(Boolean)
-    return known.length ? [`engine ${known.join(' ')}`] : []
-  } catch {
-    return []
+/** What is installed, as its install recorded it, else by its version. `scripts/copilot_status.py` says the same. */
+async function installed($: EngineInterface): Promise<string[]> {
+  const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))
+  const record = async (name: string) => {
+    try {
+      return JSON.parse(await $.fs.read(`${home}/.d9r/${name}.json`)) ?? {}
+    } catch {
+      return {}
+    }
   }
+  const { version } = JSON.parse(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`))
+  const { now } = await record('plugin') // of another version: this copy was installed in another way
+  const mine = now?.version === version ? now.shown : undefined
+  const was = await record('engine')
+  const engine = was.shown ?? was.version
+  return [`🍕 d9r ${mine ?? version}`, ...(engine ? [`🐝 engine ${engine}`] : [])]
 }
 
 /** Says at the right end of the line under Claude Code's prompt which Deliverator this session runs, and which engine is installed. */
@@ -17,7 +23,7 @@ export const register: Register = on => {
   let shown: string[] | undefined // of this session: what is installed later does not change it
 
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
-    shown ??= [`d9r ${JSON.parse(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)).version}`, ...(await engine($))]
+    shown ??= await installed($)
     return next({ ...e, props: { ...e.props, modes: [...e.props.modes, ...shown] } })
   })
 }

@@ -61,7 +61,7 @@ class Programs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             env = {**os.environ, "HOME": home, "USERPROFILE": home}
             ask = lambda: subprocess.run([sys.executable, script], input=b'{"cwd": "shop"}', capture_output=True, check=True, env=env).stdout.decode("utf-8")
-            self.assertEqual(ask(), f"d9r {version}\n")
+            self.assertEqual(ask(), f"🍕 d9r {version}\n")
             own = pathlib.Path(home) / "own.py"
             own.write_text("import json, sys\nprint(json.load(sys.stdin)['cwd'])", encoding="utf-8")
             (pathlib.Path(home) / ".d9r").mkdir()
@@ -69,18 +69,24 @@ class Programs(unittest.TestCase):
             said = ask()
         self.assertTrue(said.startswith("shop") and said.endswith(f"d9r {version}\n"), said)
 
-    def test_the_engine_comes_after_the_version(self):
+    def test_the_line_says_what_the_installs_recorded(self):
         script = ROOT / "scripts" / "copilot_status.py"
+        version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
         with tempfile.TemporaryDirectory() as home:
             env = {**os.environ, "HOME": home, "USERPROFILE": home}
-            record = pathlib.Path(home) / ".d9r" / "engine.json"
-            record.parent.mkdir()
-            for held, said in (('{"version": "0.1.0", "commit": "abc1234+"}', " · engine 0.1.0 abc1234+"),
-                               ('{"version": "0.1.0", "commit": null, "state": "commit abc1234 on main"}', " · engine 0.1.0"),
-                               ('{"source": "x"}', ""), ("not json", "")):
-                record.write_text(held, encoding="utf-8")
+            folder = pathlib.Path(home) / ".d9r"
+            folder.mkdir()
+            for plugin, engine, said in (
+                    ({"now": {"version": version, "shown": "main"}}, {"version": "0.1.0", "shown": "abc1234+"}, "🍕 d9r main · 🐝 engine abc1234+"),
+                    ({"now": {"version": version}}, {"version": "0.1.0"}, f"🍕 d9r {version} · 🐝 engine 0.1.0"),  # from before it was recorded
+                    ({"now": {"version": "0.0.1", "shown": "main"}}, {}, f"🍕 d9r {version}")):  # installed in another way since
+                (folder / "plugin.json").write_text(json.dumps(plugin), encoding="utf-8")
+                (folder / "engine.json").write_text(json.dumps(engine), encoding="utf-8")
                 out = subprocess.run([sys.executable, script], input=b"{}", capture_output=True, check=True, env=env).stdout.decode("utf-8")
-                self.assertRegex(out, rf"^d9r [\d.]+{re.escape(said)}\n$", held)
+                self.assertEqual(out, said + "\n")
+            (folder / "engine.json").write_text("not json", encoding="utf-8")
+            out = subprocess.run([sys.executable, script], input=b"{}", capture_output=True, check=True, env=env).stdout.decode("utf-8")
+            self.assertEqual(out, f"🍕 d9r {version}\n")
 
     def test_copilot_is_told_where_the_command_is(self):
         hook = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))["hooks"]["sessionStart"][0]

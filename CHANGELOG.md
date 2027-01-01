@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The line under the prompt says for the Deliverator and for the engine the same three things: the version when it is exactly
+  a release, `main` when it was what is on main when it was installed, else the commit. 🍕 is the Deliverator, 🐝 the engine.
+
 ## 0.5.2 - 2026-12-31
 
 - The engine's commit is under the prompt only when what is installed is not exactly a release, with a `+` when the clone
