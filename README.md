@@ -566,8 +566,9 @@ order, each with its `step` and its `status`: `done`, `next` or `later`. A step 
 | `run` | the run that is at work, or else the last one, or `null` when there never was one. The same fields whatever its `state`: `running`, `ended`, or `dead`, which is stopped without ending |
 
 A run has `name`, the engine's own id of it; `started_at`; `last_sign_at`; `minutes_left`, while it runs;
-`tokens`, in finished turns; `agents`, each with `name`, `state` (the engine's own word), `turns`, `tokens`
-and `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
+`tokens`, what was used so far, as the engine's record had it when an agent last began or ended a turn; `agents`, each with
+`name`, `state` (the engine's own word), `turns`, those that were finished, `tokens`, its own part of them, and
+`last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
 
 ### The timings of a run
 

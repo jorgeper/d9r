@@ -393,7 +393,7 @@ class TeamStatus(Commands):
             (t - 3000, "lead", "turn_end", json.dumps({"tokens": 1840000})),
             (t - 1800, "dev-1", "turn_failed", None),
             (t - 600, "dev-1", "turn_end", json.dumps({"tokens": 3000000})),
-            (t - 500, "dev-1", "turn_end", json.dumps({"tokens": 360000})),
+            (t - 500, "dev-1", "turn_end", json.dumps({"tokens": 3360000})),      # the total so far, as the engine writes it
             (t - 60, None, "environment_state", json.dumps({"state": {"minutes_left": 154}})),
         ], status={"lead": {"state": "idle"}, "dev-1": {"state": "working"}, "dev-2": {"state": "asleep"}})
         doc, code = self.json("status", "--json", team=True)
@@ -415,7 +415,22 @@ class TeamStatus(Commands):
                                       "  lead         idle           1      1.8M  50 min ago",
                                       "  dev-1        working        2      3.4M  8 min ago"])
         self.assertEqual(lines[4], "  dev-2        asleep         0      0.0M  never woken")
-        self.assertRegex(lines[5], r"^  in all 5\.2M tokens in finished turns\. Trouble: \d\d:\d\d dev-1: turn_failed$")
+        self.assertRegex(lines[5], r"^  in all 5\.2M tokens used so far\. Trouble: \d\d:\d\d dev-1: turn_failed$")
+
+    def test_the_tokens_are_what_the_engines_record_says(self):
+        t = time.time()
+        events = [(t - 900 + at, agent, "turn_end", json.dumps({"tokens": tokens})) for at, (agent, tokens) in enumerate(
+            [("lead", 300000), ("dev-1", 1000000), ("lead", 800000), ("dev-1", 2900000)])]
+        agents = {"lead": {"state": "idle"}, "dev-1": {"state": "working"}, "dev-2": {"state": "asleep"}}
+        record = {"lead": {"tokens": 800000}, "dev-1": {"tokens": 3300000}, "dev-2": {"tokens": 0}}     # dev-1 is in a turn
+        for name, ending, alive in (("running", [], True), ("ended", [(t - 10, None, "run_done", "{}")], True), ("dead", [], False)):
+            for saved, used in ((record, [800000, 3300000, 0]), (None, [800000, 2900000, 0])):      # without it, the last total said
+                with self.subTest(name, saved=bool(saved)):
+                    folder = self.run_of_the_team(f"{name}-{bool(saved)}", events + ending, alive=alive, status=agents)
+                    if saved:
+                        (folder / "state.json").write_text(json.dumps({"agents": saved}), encoding="utf-8")
+                    run = running.run_facts(folder, name)
+                    self.assertEqual(([agent["tokens"] for agent in run["agents"]], run["tokens"]), (used, sum(used)))
 
     def test_a_run_that_ended_and_one_that_died_have_the_same_fields(self):
         t = time.time()
