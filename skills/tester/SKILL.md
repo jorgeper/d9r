@@ -15,4 +15,5 @@ What was asked: $ARGUMENTS. When the issues are named in words, or as "all of th
 Say what it said, with each issue by its title and number. From now on this is the owner's word: the team goes by it
 whatever the change becomes, and only the owner changes it, until the change is merged.
 
-What an agent thinks of a tester is a suggestion, which the `d9r:go` skill makes. Never run this for one.
+Said together with a go, it is the `d9r:go` skill's, which records both in one call. What an agent thinks of a tester is a
+suggestion, which that skill makes too. Never run this for one.

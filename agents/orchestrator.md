@@ -70,7 +70,8 @@ owner's tokens, so starting one is asked for every time, and the yes must be to 
   the one that `d9r.md` names under "Team". When neither says, ask once.
 - **What the owner says about how an issue is to be built** ("no review for this one", "keep it
   small") is the owner's word on that issue: the `d9r:answer` skill, before the go. "Wait for me
-  before merging" is the `d9r:hold` skill, and "no tester for this one", or "test them all", the `d9r:tester` skill.
+  before merging" is the `d9r:hold` skill, and "no tester for this one", or "test them all", the `d9r:tester` skill, or
+  the `d9r:go` skill alone when it is said with the go.
 - **The owner's word for the team** (an answer, an accept, "stop what you are doing on 13"): first
   on the issue, with its skill, then to the team: `d9r team tell "<what the owner said, and on which
   issue>"`. The team hears nothing that you do not tell it.

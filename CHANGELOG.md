@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "Go on 38 and 43, no testers this time" is kept as your word, so the team cannot turn it over. It was sometimes kept only as
+  the agent's suggestion. `d9r go` now takes what you said itself, with `--owner-said-no-tester` or `--owner-said-tester`. What
+  an agent suggests is now `--suggest-tester` and `--suggest-no-tester`, in place of `--tester` and `--no-tester`.
 - The timings of a run count a smoke test or a full test also when an agent ran it inside `cmd /c "..."` or with the path of
   `d9r` in a variable, as happens all the time on Windows. They no longer count one that only stands in a text. For an issue
   that was merged and whose full test could not be recognised, they and the retrospective say that it is not known, and no
