@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-31
+
 - In the team `software-factory` a test stops at 15 minutes. Each line of "Done when" is tried once, by one tester, and a
   new "Done when" has about five. A line that was not tried does not hold up the merge: it is named on the pull request,
   and in what you are asked to accept. A project that has the team gets this with `d9r team update`.
