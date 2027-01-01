@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "Bring this project up to date" and designing a team no longer say that the file of the team `software-factory` fails when
+  nothing is wrong with it. They held it against the swarm engine's own limits, and now against those the team is started
+  with. A file that is broken is still reported. Under it is `d9r team check`, which checks a team's file and starts nothing.
 - The team `software-factory` has four developers in place of three, so a longer queue waits less. Its limits for a whole run
   stay as they are. A project that has the team gets this with `d9r team update`.
 - In the team `software-factory` only a big or a risky change gets a tester, and one that you want tested. A small one goes from
