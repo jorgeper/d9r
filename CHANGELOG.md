@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The smoke test has a time limit, 30 seconds unless a project's page names another, and `d9r check` measures it: it runs a
+  level of the project's tests, says how long it took, and warns. When an agent of a team ran it, the warning comes to you as
+  an issue that waits on you. `protocol.md`, "The levels of test", says once what smoke and full are and when each is run.
+- In the team `software-factory` the full test is run once for a change, by the developer, right before the merge. A project
+  that has the team gets this with `d9r team update`.
+- `d9r project` and `d9r team` say when a project's page or team is behind, and what brings it up to date, and the orchestrator
+  passes it on. A page that was filled in is brought up to its type with the `d9r:project` skill, and
+  `d9r project update --carried-over` records it.
 - In the team `software-factory`, when a tester drops out in the middle of a test, `lead` asks the other one and tells the
   developer, so that no pull request waits for nothing. A project that has the team gets this with `d9r team update`.
 

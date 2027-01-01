@@ -9,13 +9,18 @@ argument-hint: '[add <type> | update]'
     d9r project               # the types there are, and what this project's page still lacks
     d9r project add <type>    # copy that type's page and files into this project
     d9r project update        # bring what was not changed here up to the type
+    d9r project update --carried-over    # record that the rest was brought up to it by hand
 
 Copy or update only when the owner asks for it.
 
 What a model adds: after a copy, read the new `d9r.md` and fill in, with the owner, each part that
 still starts with `TODO:`: suggest what the repo itself shows (its package file, its scripts, its
-README), and ask only what it does not show. Say which parts are left. After an update that left
-files as they are, show the owner what differs in each and carry over what they say. Commit nothing.
+README), and ask only what it does not show. Say which parts are left. Commit nothing.
+
+**A page that is behind**, as `d9r project` says it ("bring our page up to date"): run the update. For each file it left as it
+is, show the owner what the type has that the file has not, and carry over what they say, keeping what is this project's own.
+Then `d9r project update --carried-over`. What is behind the protocol is done as its line says; the times under "Check it"
+are written by `d9r check <level> --write` and never by you. `d9r project` once more then says nothing of it.
 
 ## Making a project type
 

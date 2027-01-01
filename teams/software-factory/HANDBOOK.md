@@ -11,7 +11,9 @@ Two pages stand over this one. **The protocol** of the Deliverator says what the
 owner says go, approves a `P0`'s "Done when", and accepts a change that waits for it. The tools of this
 team keep those rules for you, and refuse what they forbid: a refusal is an answer, never something to
 work round. **`d9r.md`**, at the top of the project, says how this project is run, checked and looked
-at, what nobody may change, and what this machine cannot take. Obey both.
+at, what nobody may change, and what this machine cannot take. Obey both. What the **smoke test** and the **full test**
+are, and when each is run, is the protocol's too: that part of it, and how to call `d9r` here, comes with this page from the
+tool `handbook`.
 
 ## Who is who
 
@@ -115,7 +117,7 @@ if this machine dies. Aim to have the pull request open within 40 minutes; if it
 in one line.
 
 **3. The pull request.** Check yourself against every line of "Done when", and run the **smoke test**
-of "Check it" in `d9r.md`: it must pass, and you run it again after every fix. Then
+with `d9r check smoke --as <your name>`: it must pass. With your name on it, the owner hears of one that is over its limit. Then
 `gh pr create --base main --head <branch> --label needs-review --label needs-test --label <your name>`.
 Its body: `Refs #<issue>` (never `Closes` or `Fixes`), what changes for a person who uses the project,
 each line of "Done when" with yes or no and what you saw, and how to see it in one minute. Then ask
@@ -162,13 +164,13 @@ stays failed until it is tried again and holds. There is no second review: new f
 day, unless the fix itself broke something a person meets. If it is still not right after this, call `lead`.
 
 **7. Merged.** When the pull request has both `review-passed` and `test-passed`, the developer brings
-its branch up to `origin/main`, runs the **full test** once more, since `main` has moved on since the
-tester ran it, and only when it passes calls the tool **`merge`** with its number, and with what changed,
+its branch up to `origin/main`, runs the **full test** with `d9r check full`, for the first time and the only one, and only
+when it passes calls the tool **`merge`** with its number, and with what changed,
 how to see it in one minute and, on a `P0` or with `ask-before-merge`, each line that was not tried: the
 owner is asked to accept that text. Never `gh pr merge`. The tool marks the issue `ready`, and then one of two things happens:
 
 - **No gate:** it merges, closes the issue and tells `lead`. If it says the pull request conflicts with
-  `main`: merge `origin/main` into your branch, run the check again, push, call `merge` again.
+  `main`: merge `origin/main` into your branch, run the full test again, since the change was altered, push, call `merge` again.
 - **The issue waits for the owner's yes** (every `P0`, and an issue with `ask-before-merge`): nothing is
   merged. The owner is asked, with your text, so write it for somebody who was not here. Leave the pull
   request open and take other work. When the owner accepts, `lead` hears it from `operator` and tells

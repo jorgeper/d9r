@@ -9,6 +9,7 @@ true for every project of that type, and the files such a project needs. It name
     d9r project                 the types there are, and how this project's page stands
     d9r project add <type>      copy that type's page and files into this project
     d9r project update          bring the files that were not changed here up to the type
+    d9r project update --carried-over   what the type has new was brought by hand into the files that were
 
 A type's folder mirrors a repo: each file in it goes to the same place in the project. Its README.md
 is about the type, and is not copied. .d9r/type.json in the project says which type it came from.
@@ -21,6 +22,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+import check
 
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent
 TYPES = PLUGIN / "project-types"
@@ -87,6 +90,28 @@ def parts_of(text):
     return found
 
 
+def behind(text):
+    """What in a page's "Check it" does not follow protocol.md, "The levels of test"."""
+    part, found, said = parts_of(text).get("Check it"), check.levels(text), []
+    if part and not found:
+        return ["\"Check it\" has no table of the levels of test that d9r check can read"]
+    if re.search(r"^\|.*who runs it", part or "", re.I | re.M):
+        said.append("\"Check it\" has a column for who runs each level: the protocol says that now, and the column comes out")
+    for level, row in found.items():
+        name = check.LEVELS[level].lower()
+        try:
+            takes_files = any(map(check.OPEN.search, re.findall(r"`[^`]+`", row["command"])))
+            check.commands(text, level, ["x"] if takes_files else [])
+        except check.NotThere:
+            continue
+        except check.Refused:
+            said.append(f"d9r check cannot run the {name}: its cell holds more than commands in backticks")
+            continue
+        if "measured 2" not in row["takes"]:
+            said.append(f"the time of the {name} was not measured: d9r check {level}{' <files>' if takes_files else ''} --write")
+    return said
+
+
 def show(args):
     print("Project types, in the Deliverator:")
     for folder in types():
@@ -115,11 +140,19 @@ def show(args):
             moved = sorted(name for name, was in origin["files"].items() if name in now and now[name] != was)
             new = sorted(name for name in now if name not in origin["files"])
             here = sorted(name for name, was in origin["files"].items() if (root / name).is_file() and mark(root / name) != was)
-            if moved or new:
-                print(f"  The type has changed since: {', '.join(moved + new)}. d9r project update")
+            by_hand = sorted(set(moved) & set(here))
+            if set(moved + new) - set(by_hand):
+                print(f"  It is BEHIND: the type has changed since, in {', '.join(sorted(set(moved + new) - set(by_hand)))}. "
+                      "To bring it up to date: d9r project update")
+            if by_hand:
+                print(f"  It is BEHIND: the type has changed since, in {', '.join(by_hand)}, and so has this project's. What is "
+                      "new there is carried over by hand: say \"bring our page up to date\", the d9r:project skill")
             if here:
                 print(f"  Changed here, as it should be where the project differs: {', '.join(here)}.")
-    parts = parts_of(page.read_text(encoding="utf-8"))
+    text = page.read_text(encoding="utf-8")
+    for what in behind(text):
+        print(f"  It is BEHIND the protocol: {what}.")
+    parts = parts_of(text)
     open_parts = [name for name, body in parts.items() if re.search(r"^TODO:", body, re.M)]
     missing = [f"{name} ({why})" for name, why in NEEDED.items() if not parts.get(name)]
     if open_parts:
@@ -170,14 +203,19 @@ def update(args):
             shutil.copyfile(kind / name, target)
             origin["files"][name] = new
             done.append(name)
+        elif args.carried_over:
+            origin["files"][name] = new
+            done.append(f"{name} (by hand)")
         else:
             kept.append(name)
-    origin["d9r"] = plugin_version()
+    if not kept:
+        origin["d9r"] = plugin_version()
     (root / ORIGIN).write_text(json.dumps(origin, indent=2) + "\n", encoding="utf-8")
     print(f"Brought up to the type {origin['type']}: {', '.join(done) or 'nothing'}." + (f" {same} file(s) were up to date." if same else ""))
     if kept:
         print(f"Left as they are, because they were changed in this project and in the type: {', '.join(kept)}. "
-              f"Compare each with {(kind).as_posix()}/<file> and carry over by hand what the project wants.")
+              f"Compare each with {(kind).as_posix()}/<file> and carry over by hand what the project wants. "
+              "Then: d9r project update --carried-over")
 
 
 def main(argv=None):
@@ -186,7 +224,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="d9r project", description="A project's page, and the project types.")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("add", help="copy a type's page and files into this project").add_argument("type")
-    commands.add_parser("update", help="bring the files that were not changed here up to the type")
+    commands.add_parser("update", help="bring the files that were not changed here up to the type").add_argument(
+        "--carried-over", action="store_true", help="what is new in the type was brought by hand into the files that were changed here")
     args = parser.parse_args(argv)
     try:
         {"add": add, "update": update}.get(args.command, show)(args)

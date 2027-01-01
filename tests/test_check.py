@@ -1,0 +1,217 @@
+"""What `d9r check` runs, times, writes and tells the owner, and when a page or a team is said to be behind.
+
+    python -m unittest discover tests
+
+No test calls GitHub: what would be written there is caught here. Each project is a folder made for the test.
+"""
+import contextlib
+import io
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import board      # noqa: E402
+import check      # noqa: E402
+import project    # noqa: E402
+import team       # noqa: E402
+from test_factory import load    # noqa: E402
+
+TYPES = [folder.name for folder in project.types()]
+PAGE = """# How this project works
+
+## Run it
+| Command | It takes |
+|---|---|
+| `no level of test` | forever |
+
+## Check it
+| Level | Command | It takes |
+|---|---|---|
+| **Unit tests** | `python -c "import sys; print(sys.argv[1:])" <the test files>` | not measured yet |
+| **Smoke test** | `python -c "print('one')"`, then `python -c "print('two')"` | a guess |
+| **Full test** | `python -c "raise SystemExit(3)"`, then `python -c "print('never')"` | none |
+"""
+
+
+class Project(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.root = pathlib.Path(home.name).resolve()
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.addCleanup(os.chdir, os.getcwd())      # the last one added is the first one done: out of the folder, then it goes
+        os.chdir(self.root)
+        self.page(PAGE)
+
+    def page(self, text):
+        (self.root / "d9r.md").write_bytes(text.encode("utf-8"))
+
+    def run_it(self, command, *argv):
+        """(what the command printed, its exit code)"""
+        out, code = io.StringIO(), 0
+        with contextlib.redirect_stdout(out):
+            try:
+                command.main(list(argv))
+            except SystemExit as stop:
+                code = stop.code
+        return out.getvalue(), code or 0
+
+
+class Check(Project):
+    def over(self, *argv, issues=(), took=56.0, error=None):
+        """The smoke test takes that long. (what was printed, the exit code, each call that writes on GitHub)"""
+        wrote = []
+
+        def gh(*args, mutate=False, check=True):
+            if error:
+                raise error
+            if args[:2] == ("issue", "list"):
+                return json.dumps(list(issues))
+            if args[:2] == ("issue", "comment"):
+                args = (*args[:3], pathlib.Path(args[4]).read_text(encoding="utf-8"))
+            wrote.append(args)
+            return "https://github.com/acme/shop/issues/31\n" if args[:2] == ("issue", "create") else ""
+
+        with mock.patch.object(board, "gh", gh), mock.patch.object(check, "run", return_value=(True, took)):
+            return (*self.run_it(check, *argv), wrote)
+
+    def test_it_runs_the_commands_of_the_page_in_their_order(self):
+        with mock.patch.object(check.subprocess, "run", wraps=subprocess.run) as ran:
+            out, code = self.run_it(check)
+        self.assertEqual([call.args[0] for call in ran.call_args_list[1:]], ['python -c "print(\'one\')"', 'python -c "print(\'two\')"'])
+        self.assertRegex(out, r"Smoke test passed in \d+\.\d seconds\. Its limit is 30 seconds\.")
+        self.assertEqual(code, 0)
+
+    def test_a_failure_ends_it_and_is_told(self):
+        out, code = self.run_it(check, "full")
+        self.assertRegex(out, r"Full test FAILED after \d+\.\d seconds\.")
+        self.assertNotIn("never')", out)
+        self.assertEqual(code, 1)
+
+    def test_what_the_page_leaves_open_is_filled_in_or_asked_for(self):
+        quote = '"' if os.name == "nt" else "'"
+        self.assertTrue(check.commands(PAGE, "unit", ["a b.py", "c.py"])[0].endswith(f" {quote}a b.py{quote} c.py"))
+        for argv in (["unit"], ["smoke", "c.py"]):
+            self.assertEqual(self.run_it(check, *argv)[1], 2, argv)
+
+    def test_a_command_that_is_prose_or_missing_is_not_run(self):
+        for cell in ("TODO", "none yet", "the two above, one after the other", "`bun test` in the folder app"):
+            with self.assertRaises(check.Refused, msg=cell):
+                check.commands(PAGE.replace("`python -c \"print('one')\"`, then `python -c \"print('two')\"`", cell), "smoke")
+
+    def test_the_time_is_written_into_its_cell_and_nothing_else_changes(self):
+        before = PAGE.replace("\n", "\r\n")
+        self.page(before)
+        self.over("smoke", "--write", took=12.4)
+        after = (self.root / "d9r.md").read_bytes().decode("utf-8")
+        self.assertRegex(after, r"\| 12 seconds, measured \d{4}-\d\d-\d\d \|\r\n")
+        self.assertEqual(re.sub(r"12 seconds, measured [\d-]+", "a guess", after), before)
+
+    def test_over_the_limit_an_agent_puts_it_on_the_owners_list(self):
+        out, code, wrote = self.over("--as", "dev-1")
+        self.assertIn("WARNING", out)
+        self.assertEqual(code, 0)
+        (create, comment) = wrote
+        self.assertEqual([create[at + 1] for at, word in enumerate(create) if word == "--label"], ["P2", board.NEEDS_OWNER])
+        self.assertEqual(comment[2], "31")
+        by, kind, text = board.said(comment[3])       # as `d9r waiting` reads it
+        self.assertEqual((by, kind), ("dev-1", "question"))
+        self.assertIn("It took 56 seconds, and its limit is 30 seconds.", text)
+
+    def test_the_owner_is_told_once(self):
+        out, _, wrote = self.over("--as", "dev-2", issues=[{"number": 31, "title": check.OVER}])
+        self.assertEqual(wrote, [])
+        self.assertIn("#31", out)
+
+    def test_without_a_name_it_warns_here_and_writes_nothing(self):
+        out, _, wrote = self.over()
+        self.assertIn("WARNING", out)
+        self.assertEqual(wrote, [])
+
+    def test_when_github_does_not_answer_it_says_that_the_owner_was_not_told(self):
+        out, code, _ = self.over("--as", "dev-1", error=RuntimeError("no network"))
+        self.assertIn("could NOT be put on the owner's list (no network)", out)
+        self.assertEqual(code, 0)
+
+    def test_the_limit_is_the_protocols_or_the_pages_own(self):
+        protocol = (ROOT / "protocol.md").read_text(encoding="utf-8")
+        self.assertIn(f"**It has a limit: {check.LIMIT} seconds**", protocol)
+        for line, limit in (("Smoke limit: 45 seconds", 45), ("**Smoke limit:** 1 minute", 60)):
+            self.page(f"{PAGE}\n{line}\n")
+            self.assertEqual(check.limit_of((self.root / "d9r.md").read_text(encoding="utf-8")), limit)
+            self.assertNotIn("WARNING", self.over("--as", "dev-1", took=limit - 1.0)[0])
+            self.assertIn("WARNING", self.over("--as", "dev-1", took=limit + 1.0)[0])
+
+
+class Behind(Project):
+    def test_a_new_page_of_any_type_follows_the_protocol(self):
+        for kind in TYPES:
+            text = (project.TYPES / kind / "d9r.md").read_text(encoding="utf-8")
+            self.assertEqual(set(check.levels(text)), set(check.LEVELS), kind)
+            self.assertEqual([what for what in project.behind(text) if "was not measured" not in what], [], kind)
+
+    def test_an_older_page_is_told_what_is_behind(self):
+        self.page(PAGE.replace("| It takes |\n|---|---|---|\n| **U", "| It takes | Who runs it, and when |\n|---|---|---|---|\n| **U")
+                  .replace("not measured yet |", "seconds | the developer |").replace("a guess |", "5 seconds | the developer |")
+                  .replace("none |", "a minute | the tester |"))
+        said = self.run_it(project)[0]
+        self.assertIn("a column for who runs each level", said)
+        for line in ("d9r check unit <files> --write", "d9r check smoke --write", "d9r check full --write"):
+            self.assertIn(line, said)
+
+    def test_a_page_that_was_filled_in_is_brought_up_to_its_type_by_hand_and_that_is_recorded(self):
+        (self.root / "d9r.md").unlink()
+        types = self.root / "types"
+        (types / "plain").mkdir(parents=True)
+        (types / "plain" / "d9r.md").write_text("# The type\n", encoding="utf-8")
+        with mock.patch.object(project, "TYPES", types):
+            self.run_it(project, "add", "plain")
+            (types / "plain" / "d9r.md").write_text("# The type, and more\n", encoding="utf-8")
+            self.assertRegex(self.run_it(project)[0], r"BEHIND.* d9r\.md\. .*d9r project update\n")
+            self.page("# Filled in\n")
+            self.assertRegex(self.run_it(project)[0], r"BEHIND.* d9r\.md, and so has this project's.*d9r:project skill")
+            self.assertIn("Left as they are", self.run_it(project, "update")[0])
+            self.assertIn("BEHIND", self.run_it(project)[0])
+            self.run_it(project, "update", "--carried-over")
+            self.assertNotIn("BEHIND", self.run_it(project)[0])
+        self.assertEqual((self.root / "d9r.md").read_text(encoding="utf-8"), "# Filled in\n")
+
+    def test_a_team_that_is_behind_is_told_how_it_is_brought_up_to_date(self):
+        references = self.root / "references"
+        (references / "crew").mkdir(parents=True)
+        page = references / "crew" / "HANDBOOK.md"
+        page.write_text("one", encoding="utf-8")
+        with mock.patch.object(team, "REFERENCES", references):
+            self.run_it(team, "add", "crew")
+            self.assertNotIn("BEHIND", self.run_it(team)[0])
+            page.write_text("two", encoding="utf-8")
+            self.assertIn("BEHIND. To bring it up to date: d9r team update crew", self.run_it(team)[0])
+            (self.root / "team" / "crew" / "HANDBOOK.md").write_text("ours", encoding="utf-8")
+            self.assertRegex(self.run_it(team)[0], "BEHIND. .*d9r:team-design skill")
+
+
+class Handbook(unittest.TestCase):
+    def test_it_brings_the_levels_of_test_and_the_way_to_call_d9r(self):
+        with tempfile.TemporaryDirectory() as home:
+            factory = load(pathlib.Path(home))
+            with mock.patch.object(factory, "PLUGIN", ROOT):
+                said, failed = factory.call("dev-1", "handbook", {})
+        self.assertFalse(failed)
+        self.assertIn(f'python "{(ROOT / "scripts" / "d9r.py").as_posix()}" check', said.splitlines()[0])
+        part = said.split("# From the protocol")[1]
+        self.assertIn("## The levels of test", part)
+        self.assertNotIn("## Teams and their handbooks", part)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,20 +8,22 @@ such thing. `d9r project` lists the ones that are left.
 TODO: the command that starts it, and where it is then seen. What a fresh copy of the repo needs first.
 
 ## Check it
-Three levels. Each is one command, and each prints clearly whether it passed.
+Three levels. What each is, when it is run and the limit of the smoke test: the Deliverator's `protocol.md`, "The levels
+of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
-| Level | Command | It takes | Who runs it, and when |
-|---|---|---|---|
-| **Unit tests** | TODO | seconds | the developer, all the time while building |
-| **Smoke test**: does it still start | TODO | under half a minute | the developer, before asking for a review and after every fix |
-| **Full test**: everything | TODO | a few minutes at most | the tester, and the developer again right before the merge |
+| Level | Command | It takes |
+|---|---|---|
+| **Unit tests** | TODO | not measured yet |
+| **Smoke test** | TODO | not measured yet |
+| **Full test** | TODO | not measured yet |
 
 Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
 be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
 a test to make a change pass. A level this project has not got yet is written "none yet": making it is
 an issue, and until then the next level down counts for it.
 
-TODO: the three commands, and how long each takes on this machine.
+TODO: the three commands. How this project's suite is made faster when it is over the limit: the option that runs its test
+files in parallel. And only when it is still over: how the tests around a change are picked.
 
 ## Try a change
 TODO: how a person sees one change in a minute, without touching what they use every day.

@@ -303,17 +303,21 @@ def setup(args=None):
     print(f"The {len(LABELS)} labels of the protocol are in this repo" + (f": made {', '.join(made)}." if made else ", and none was missing."))
 
 
-def file(args):
-    body = text_of(args) if (args.body or args.body_file) else ""
-    cmd = ["issue", "create", "--title", args.title, "--body", body, "--label", args.priority]
+def new_issue(title, body, labels):
+    """A new issue with these labels. Its address, or nothing with --dry-run."""
+    cmd = ["issue", "create", "--title", title, "--body", body, *(part for name in labels for part in ("--label", name))]
     try:
-        out = gh(*cmd, mutate=True)
+        return gh(*cmd, mutate=True).strip()
     except RuntimeError as error:
         if "not found" not in str(error).lower():
             raise
         setup()
-        out = gh(*cmd, mutate=True)
-    print(out.strip() or f"would file: {args.title} ({args.priority})")
+        return gh(*cmd, mutate=True).strip()
+
+
+def file(args):
+    body = text_of(args) if (args.body or args.body_file) else ""
+    print(new_issue(args.title, body, [args.priority]) or f"would file: {args.title} ({args.priority})")
     print("It is backlog: nobody's work until the owner says go.")
 
 

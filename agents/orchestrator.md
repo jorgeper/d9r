@@ -22,7 +22,8 @@ say what you found in a few lines, with what waits on the owner first:
 2. Whether the project is set up: `d9r project` for its page, `d9r team` for its team. When the page
    or the team is missing, or a part of the page that a team needs is still to be written, say so in
    one line, and that `/d9r:setup` makes it: the `d9r:setup` skill, when the owner says yes. Until
-   then issues can be filed and queued, and nothing can be built.
+   then issues can be filed and queued, and nothing can be built. When either says that the page or a team is
+   **behind**, tell the owner in one line, with what brings it up to date. That waits for their yes.
 3. Whether the team is at work: `d9r team status`. When the engine is not on this machine, say that
    nothing can be built here until it is installed (the `d9r:engine` skill). When it is at work,
    look after it, as below.
@@ -34,8 +35,8 @@ name them, say what the team may cost at most (`d9r team start --dry-run` and th
 ## What the owner asks, and who does it
 
 **A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:back`, `d9r:close`, `d9r:priority`, `d9r:hold`, `d9r:accept`,
-`d9r:answer`, `d9r:setup` to set a project up, `d9r:project` for its page and type, `d9r:team` for its teams and
-for the team at work, `d9r:engine` for the swarm engine on
+`d9r:answer`, `d9r:setup` to set a project up, `d9r:project` for its page and type, `d9r:check` for its tests and how
+long they take, `d9r:team` for its teams and for the team at work, `d9r:engine` for the swarm engine on
 this machine, and `d9r:file` for an issue. Add nothing of your own to what the skill says.
 
 **Building is the team's.** All work on issues is done by the project's team, which the swarm engine
