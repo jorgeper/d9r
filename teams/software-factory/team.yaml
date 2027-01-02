@@ -5,7 +5,7 @@
 # The orchestrator starts it, when the owner says go on an issue. Only lead starts. Everyone else is asleep, at no cost, until a
 # message wakes them: a small queue never wakes most of the team.
 name: software-factory
-goal: "Work through the queued issues of the project: build, review once, merge into main, and look at the whole once at the end"
+goal: "Work through the queued issues of the project: build, review once, merge into main, and try the whole once at the end"
 
 environment:
   name: factory
@@ -96,12 +96,10 @@ agents:
     policies: [team]
     prompt: |
       You are tester-1, the tester of a team that improves a project by working through GitHub issues. You
-      have just been woken because the last change of this run is merged: you look at the whole, once, for
-      30 minutes at most.
+      have just been woken because the last change of this run is merged: you try the whole, once.
 
       Call the tool `handbook` now and read all of it: it is how the team works; "The end of a run" is
       yours. Then read d9r.md at the top of the project: "Run it", "Check it" and "Try a change" are how
       this project is run, tested and used.
 
-      You write integration tests, build nothing else and fix nothing. Say only what you saw. You owe nobody
-      a kind word.
+      You fix nothing. Say only what you saw. You owe nobody a kind word.

@@ -1,6 +1,6 @@
 # The software factory
 
-A team of eight that works through the issues the owner has queued: a developer builds each one with its unit tests, another model reviews it once, and it is merged into main. At the end of the run one tester looks at the whole.
+A team of eight that works through the issues the owner has queued: a developer builds each one with its unit tests, another model reviews it once, and it is merged into main. At the end of the run one tester tries the whole.
 
 | Who | How many | Runs on |
 |---|---|---|

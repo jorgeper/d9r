@@ -175,8 +175,8 @@ The first holds 14 back until 13 is merged or closed, and a project has one such
 what must wait. How long each waited because of it is in the run's retrospective, and never counts against the team. Commands:
 `d9r go 13 14 --in-a-row` and `d9r go 14 --at-once`.
 
-Each change is built with its unit tests and reviewed once. When the last one of a run is merged, one tester looks at all of them
-together, for 30 minutes at most.
+Each change is built with its unit tests and reviewed once. When the last one of a run is merged, one tester tries all of them
+together. The rules about tests are in [`protocol.md`](protocol.md), "The levels of test".
 
 ### See where things stand
 
@@ -316,7 +316,7 @@ the same version can be compared. The rules are in [`scripts/score.py`](scripts/
 
 It runs the smoke test, says how long it took, and warns when that is over its limit: 30 seconds, unless the project's page names
 another. The team runs it the same way, and when it is over the limit you are told: an issue waits on you, once. Other levels:
-"run the integration tests", "run the full test". What the levels are is in [`protocol.md`](protocol.md), "The levels of test". Command: `d9r check`,
+"run the full test", and "run the integration tests" where the page names them. What the levels are is in [`protocol.md`](protocol.md), "The levels of test". Command: `d9r check`,
 `d9r check full`.
 
 Each check leaves a small record in the git folder of the repo on this machine, `.git/d9r-checks`: the level, the agent, which code, when
@@ -485,7 +485,7 @@ flowchart LR
     lead["lead<br/>plans, orders, unblocks"]
     dev["developer<br/>builds one issue,<br/>opens a pull request"]
     rev["reviewer<br/>another model,<br/>reads it once"]
-    test["tester<br/>looks at the whole once,<br/>after the last merge"]
+    test["tester<br/>tries the whole once,<br/>after the last merge"]
     main[("main")]
 
     lead -->|assigns| dev
@@ -552,7 +552,7 @@ A project may have several teams, a folder each. There are two references:
 
 | Reference | What it is | Works from |
 |---|---|---|
-| [`software-factory`](teams/software-factory/README.md) | Eight agents that work through queued issues: build test first, review once, merge, and look at the whole once at the end | GitHub issues, by the protocol |
+| [`software-factory`](teams/software-factory/README.md) | Eight agents that work through queued issues: build, review once, merge, and try the whole once at the end | GitHub issues, by the protocol |
 | [`game-builder`](teams/game-builder/README.md) | Ten agents that build a whole game from its script in one sitting, against a clock, with a grader that plays it | a script. No git and no GitHub while it runs |
 
 The game builder is a different kind of team: nothing in it is approved or accepted on the way. It
@@ -564,7 +564,7 @@ direction and its cast open, and is not started before they are written.
 The Deliverator knows nothing about any project. How a project is run, checked, tried, released and
 installed differs from one to the next, so each project says it in one page at the top of its repo:
 **`d9r.md`**. Wherever a skill or a team needs such a thing, it reads that page. Releasing reads
-"Release", installing runs the one command under "Install", an integration test starts what "Try a change" names.
+"Release", installing runs the one command under "Install", the tester follows "Try a change".
 
 "Try a change" also names what it takes to try one, so that no agent makes its own: the command that starts a **test copy**
 with sample data, the one that cleans up after it, what the copy is kept apart from (your real data and your logins) and what

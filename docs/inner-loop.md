@@ -11,7 +11,7 @@ back at. It is a picture of one day and sets no rules: where it differs from [`p
 
 | Piece | The question it answers | Where it is | Same in every project? |
 |---|---|---|---|
-| **The protocol**, `protocol.md` | What can you ask for, where does an issue stand, and when is your yes needed? Also what the levels of test are, and how a test is written | The plugin | Yes |
+| **The protocol**, `protocol.md` | What can you ask for, where does an issue stand, and when is your yes needed? Also the levels of test, and the rules about tests | The plugin | Yes |
 | **The handbook**, `HANDBOOK.md` | Who does what between your go and the merge? | The project, in `team/<name>/` | It starts as a copy of a reference team's, and the project can change it |
 | **The team's file**, `team.yaml` | Who is on the team, what is each agent told, on which model, and what may a run cost? | Beside the handbook | The same as the handbook |
 | **The project's page**, `d9r.md` | How is this project run, tested, released and installed, and what must nobody touch? | The project | No, each has its own |
@@ -38,20 +38,20 @@ flowchart LR
     review --> full["Developer<br/>full test"]
     review -.->|must fix| build
     full --> merge(["Merged"])
-    merge -->|once, after the<br/>last one of the run| test["Tester<br/>looks at the whole"]
+    merge -->|once, after the<br/>last one of the run| test["Tester<br/>tries the whole"]
 ```
 
 | Step | Who | What happens |
 |---|---|---|
 | 1. **Go** | You | The issue is queued. A go does not start the team: that needs a yes of its own |
 | 2. **Hand out** | Lead | Gives the issue to a developer. One without a "Done when" list stays in the queue |
-| 3. **Build** | Developer | Makes the smallest change that does it, with its unit tests, written first. Then runs the smoke test, and opens a pull request that says which test proves each "Done when" line |
+| 3. **Build** | Developer | Makes the smallest change that does it, with its unit tests. Then runs the smoke test, and opens a pull request that says which test proves each "Done when" line |
 | 4. **Review** | Reviewer | Reads the change and its tests once, and runs nothing. At most three things must be fixed; the rest goes into a follow-up issue |
 | 5. **Fix** | Developer | Fixes what was found, in one go. Only the fixes are looked at again |
 | 6. **Merge** | Developer | Brings in the latest `main`, runs the full test, and merges with the team's tool |
 
-When the queue is empty and the last change is merged, the one tester looks at all that was merged together, once and for 30
-minutes at most: it writes the integration tests that are missing, uses the project by hand, and runs all the integration tests.
+When the queue is empty and the last change is merged, the one tester tries all that was merged together, by hand and once. It also
+writes and runs the integration tests, in a project that asks for them.
 Then the lead writes its report in the issue labelled `team-log`, and the team stops by itself.
 
 **Where the loop waits for you:**
@@ -65,26 +65,27 @@ Then the lead writes its report in the issue labelled `team-log`, and the team s
 
 There are two types of test:
 
-- **Automated:** a script runs them and says pass or fail. A **unit** test checks one function, command or module. An
-  **integration** test starts the whole and uses it as its user does. **Smoke** is the quick set, 30 seconds at most unless the
+- **Automated:** a script runs them and says pass or fail. **Unit** tests are those nearest to the change.
+  **Integration** tests start the whole and use it, and only some projects have them. **Smoke** is the quick set, 30 seconds at most unless the
   project's page says otherwise. **Full** is everything.
 - **Manual:** somebody really uses the thing and looks at what happens. Mostly that is the tester, and sometimes you.
 
 | Type | Test | Who | When |
 |---|---|---|---|
-| Automated | The **unit** tests near the change | Developer | All the time while building |
-| Automated | **Smoke** | Developer | Before the review, and after every fix |
+| Automated | **Unit** | Developer | While building, as often as it wants |
+| Automated | **Smoke** | Developer | While building, before the review, and after every fix |
 | Automated | **Full** | Developer | Once, right before the merge. Again only when it failed, or when the change was altered after it |
-| Automated | **Integration**, new ones and all there are | Tester | Once, at the end of the run |
-| Manual | **Use it**, looking for what the tests miss | Tester | In the same 30 minutes |
+| Automated | **Integration**, where the project has them | Tester | At the end of the run |
+| Manual | **Use it**, looking for what the tests miss | Tester | Once, at the end of the run |
 | Manual | **Try it yourself**, and accept it | You | Before the merge, for a `P0` or when you said "ask me first" |
 
-The reviewer is not in the table: a reviewer reads, and tests nothing.
+The reviewer is not in the table: a reviewer reads, and tests nothing. The nine rules that all of them go by are in
+[`protocol.md`](../protocol.md), "The levels of test".
 
 **What is in the smoke test:**
 
-1. All the unit tests, when they fit in the limit, and no integration test.
-2. When they do not fit, they are made faster first, for example by running them in parallel.
+1. When the full test fits in the limit, smoke is the full test.
+2. When it does not, the tests are made faster first, for example by running them in parallel.
 3. Only when that is not enough are some picked, best by a rule: "the tests that belong to the changed files".
 
 | Question about smoke | Who or what answers it |

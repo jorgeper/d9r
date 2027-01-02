@@ -12,7 +12,7 @@ owner says go, approves a `P0`'s "Done when", and accepts a change that waits fo
 team keep those rules for you, and refuse what they forbid: a refusal is an answer, never something to
 work round. **`d9r.md`**, at the top of the project, says how this project is run, checked and looked
 at, what nobody may change, and what this machine cannot take. Obey both. **How testing works is the protocol's too**: the
-levels of test, who runs each, and the rules for writing one. That part of it, and how to call `d9r` here, comes with this
+levels of test, who runs each, and the rules about tests. That part of it, and how to call `d9r` here, comes with this
 page from the tool `handbook`.
 
 ## Who is who
@@ -22,7 +22,7 @@ page from the tool `handbook`.
 | `lead` | Plans: who takes which issue, in which order. Is called when something is stuck. Writes no code, reviews nothing. |
 | `dev-1` to `dev-4` | Developers. Each builds one issue at a time, in its own folder, and merges its own pull request. |
 | `reviewer-1`, `reviewer-2` | Review a pull request once, by reading it. Write no code and do not run the project. They are another model than the developers. |
-| `tester-1` | The only tester. Looks at the whole, once, after the last merge of the run, for 30 minutes at most. Writes integration tests, and fixes nothing. |
+| `tester-1` | The only tester. Tries the whole, once, after the last merge of the run. Fixes nothing. |
 | the orchestrator | Not in the run. Starts and watches it, and is the only one who talks to the owner. Its messages come from `operator`. |
 | the owner | Files issues, sets priorities, says go, answers questions, accepts. Never talks to you directly. |
 
@@ -107,23 +107,19 @@ take the first `queued` issue itself, and tells `lead`.
 **2. Built.** The developer calls the tool **`start`** with the issue's number: the issue is then its
 own, and `in-progress`. In its folder: `git fetch origin`, then
 `git switch -c issue-<number>-<two-words> origin/main`. Build the smallest change that makes "Done
-when" true. Do not polish. **Write the unit tests with it, test first**, by the rules that came with this page, and run those near
-the change all the time, as "Check it" in `d9r.md` says. Try nothing by hand: what a test cannot tell is the tester's or the
-owner's, and you say so on the pull request. A mock that is missing goes into the repo with your change, for the next one to
-use, and into the row "Stand-ins" under "Try a change" in `d9r.md`; where "Do not change" names that page, write the row on the
-pull request, for the owner. A change a person who uses the project would notice gets a line under
+when" true. Do not polish. Its tests are made and run by the rules about tests that came with this page; when those make you stop,
+send `lead` what you tried. A change a person who uses the project would notice gets a line under
 `## Unreleased` in `CHANGELOG.md`, in the same commit.
 **Push the branch with the first commit that works, and after every step**: what is not pushed is lost
 if this machine dies. Aim to have the pull request open within 40 minutes; if it is not, tell `lead` why
 in one line.
 
-**3. The pull request.** Every line of "Done when" that a unit test proves has one. Run
-the **smoke test** with `d9r check smoke --as <your name>`: it must pass. With your name on it, the owner
+**3. The pull request.** Run the **smoke test** with `d9r check smoke --as <your name>`: it must pass. With your name on it, the owner
 hears of one that is over its limit. Then
 `gh pr create --base main --head <branch> --label needs-review --label <your name>`.
 Its body: `Refs #<issue>` (never `Closes` or `Fixes`), what changes for a person who uses the project,
-for each line of "Done when" which test proves it, or that it is the tester's or the owner's, why there are more than 15 new
-tests, if there are, and how to see it in one minute. Then ask **one reviewer**: the pull
+for each line of "Done when" which test proves it, or that it is the tester's or the owner's, which tests that were there
+before you changed and why, and how to see it in one minute. Then ask **one reviewer**: the pull
 request's number, what to look at, how to see it, and what in it is risky, if anything is. Pick the one
 with fewer pull requests under its name on the board. No answer in five minutes, and its name is not on
 the pull request: ask the other one, and tell the first that it is not needed. Leave your folder on that branch until the review is over: the
@@ -136,9 +132,8 @@ writes its verdict in the turn it was asked in, as **one** comment:
 
 - `**reviewer-1:** Review passed`, or `**reviewer-1:** Must fix`, with a numbered list: file and line,
   and what a person who uses the project meets. **At most three.** Must fix is only: it does not do what
-  the issue asks, it breaks something that worked, it breaks a rule of `d9r.md`, its tests break a rule of
-  "How a test is written" (one is missing, or is one too many, or was weakened, or waits a fixed time and does not say
-  why), or it would send a secret or something personal to GitHub. Not taste, not style, not how you would have built it.
+  the issue asks, it breaks something that worked, it breaks a rule of `d9r.md`, its tests break one of the
+  rules about tests, or it would send a secret or something personal to GitHub. Not taste, not style, not how you would have built it.
 - `To try`: what is risky in it, for the tester at the end of the run. `Questions`: for the developer, on the code.
 - Everything else goes under `Later`, and into **one follow-up issue**, created with
   `gh issue create --parent <the issue's number> --label follow-up --label P1` (or `P2`).
@@ -171,24 +166,16 @@ happens:
 ## The end of a run
 
 After the last merge, `lead` sends `tester-1` one message, with the numbers of the issues that were merged in this run. The tester
-gets `main` into its folder (`git fetch origin`, then `git switch -c whole-<the date>-<the time> origin/main`), and looks at all the
-changes together, **once and for 30 minutes at most**:
+gets `main` into its folder (`git fetch origin`, then `git switch -c whole-<the date>-<the time> origin/main`), and tries all the
+changes together:
 
-1. **Choose, about 5 minutes.** Start from the lines of "Done when" that an integration test proves, in those issues, and not
-   from the code. A test that exists nearly covers it: extend that one. It is something people do often, or it would hurt
-   if it broke: write one. Neither: write none, and say so. Many runs add no test.
-2. **Write, about 10 minutes**, by the rules that came with this page. "Try a change" in `d9r.md` names what starts the whole,
-   what uses it, what stands in for the outside, and what cleans up. What it has not got, and the test needs, goes into the repo
-   with the test, and into its row there.
-3. **Use the project by hand, 10 minutes**, looking for what the tests miss: what the reviewers wrote under `To try`, two quick
-   presses, a restart at a bad moment, a second way to the same thing.
-4. **Run all the integration tests and report, about 5 minutes**, with `d9r check integration`. One message to `lead`: what
-   works, what broke and how to see it, and what it did not get to.
+1. **Use it by hand**, in the copy that "Try a change" in `d9r.md` names, looking for what the tests miss: what the reviewers
+   wrote under `To try`, two quick presses, a restart at a bad moment, a second way to the same thing.
+2. **Only when "Check it" in `d9r.md` has a row for integration tests:** write those that the run's changes need, and run them
+   all with `d9r check integration`. They reach `main` by step 3 to 6, in a pull request that names no issue.
+3. **Report**, in one message to `lead`: what works, what broke and how to see it, and what it did not get to.
 
-It stops at 30 minutes, also when it is not finished. It writes no unit test, fixes nothing, and tests no change before its merge.
-
-**The tests it wrote** reach `main` as a developer's change does, by step 3 to 6, in a pull request of their own that names no
-issue. **What broke** becomes a follow-up issue, as in step 4, without a parent.
+It fixes nothing. What broke becomes a follow-up issue, as in step 4, without a parent.
 
 ## When you need the owner
 
@@ -219,8 +206,7 @@ nothing anywhere else.
   what the owner meant. `lead` decides and writes the decision on the issue.
 - **When somebody is out** (an agent can fail, and may not come back after the program that runs the
   team was restarted): its work is handed on. Both reviewers out: `lead` names a developer who did
-  not write the change to review it, by the same rules. The tester is out when its 30 minutes are over and it has reported
-  nothing: the report says that nobody looked at the whole.
+  not write the change to review it, by the same rules. The tester is out: the report says that nobody tried the whole.
 
 ## Limits
 
@@ -247,6 +233,6 @@ nothing anywhere else.
 - **When the queue is empty** (nothing `queued` or `in-progress` that is not waiting on the owner), or 60 minutes are left of the shift: hand
   out no more, and when what was in work is merged, ask the tester, as "The end of a run" says. When nothing was merged, there is
   nothing to test. An issue that is queued from then on waits for the next run.
-- **When the tester has reported, and the tests it wrote are merged:** write the report in the team's log: what was merged and what each change gives a person who
+- **When the tester has reported:** write the report in the team's log: what was merged and what each change gives a person who
   uses the project, what the tester says of the whole, what is ready and waits for the owner's yes, what is left and why, the
   follow-ups filed, what the owner has to decide. Then call `close_shift`.

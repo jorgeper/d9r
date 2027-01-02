@@ -11,27 +11,25 @@ TODO: the package manager and its install line for a fresh copy (`bun install --
 the machine, and where the app is then seen: a window, the tray, the menu bar.
 
 ## Check it
-Four levels. What each is, who runs it when, its limit, and how a test is written: the Deliverator's `protocol.md`, "The levels
+Three levels. What each is, when it is run, the limit of the smoke test and the rules about tests: the Deliverator's `protocol.md`, "The levels
 of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
 | Level | Command | It takes |
 |---|---|---|
 | **Unit tests** | TODO | not measured yet |
 | **Smoke test** | TODO | not measured yet |
-| **Integration tests** | TODO | not measured yet |
 | **Full test** | TODO | not measured yet |
 
-How a test starts the whole, uses it and stands in for what is outside it is in "Try a change", below. A level this project has
-not got yet is written "none yet": making it is an issue, and until then the next level down counts for it.
+A level this project has not got yet is written "none yet": making it is an issue, and until then the next level down counts
+for it.
 
-The smoke test is the unit tests of both sides, without the release build: that alone is over the limit. An integration test starts
-the app under an identifier of its own, as below, and uses its window as a person does. To make the unit tests faster, before any test is
+The smoke test leaves the release build out: that alone is over the limit. To make the suite faster, before any test is
 left out: the page's test files in parallel (`bun test --parallel`; Vitest and Jest do it by themselves), and for the Rust side
 `cargo nextest run`, which runs the tests of all its crates at once, where `cargo test` takes one test program after the other.
 If it is still over the limit, the smoke test is the tests around the change: `cargo test -p <the crate that changed>`, and the
 page's test files by name.
 
-TODO: the four commands, in order where one needs another. Say what must
+TODO: the three commands, in order where one needs another. Say what must
 not run at the same time as a check.
 
 ## Try a change
@@ -61,8 +59,7 @@ changed. If this app cannot be run beside the installed one, say so, and say wha
 - What is generated: change its source and run the command that makes it.
 
 TODO: which files and folders are generated here, and the command for each (the page's bundled parts,
-the icons, the notices of other people's licences). And what is the owner's: specifications, existing
-tests that may not be weakened.
+the icons, the notices of other people's licences). And what is the owner's, such as specifications.
 
 ## Limits
 A release build is heavy: one at a time on a machine, and never beside the check.

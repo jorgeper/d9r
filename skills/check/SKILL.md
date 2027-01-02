@@ -7,7 +7,7 @@ argument-hint: '[unit <files> | smoke | integration | full] [--write]'
 # The project's tests, run and timed
 
     d9r check                  # the smoke test
-    d9r check integration      # the whole, used from outside
+    d9r check integration      # only where the project's page names them
     d9r check full             # everything
     d9r check unit <files>     # the files go where the page's command leaves them open
     d9r check smoke --write    # also write the time into the project's page

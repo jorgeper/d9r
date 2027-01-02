@@ -13,10 +13,8 @@ from test_factory import ROOT, TEAM, load
 PAGES = [ROOT / "protocol.md", ROOT / "README.md", ROOT / "docs" / "inner-loop.md", *(ROOT / "agents").glob("*.md"), *(ROOT / "skills").rglob("*.md"),
          *(ROOT / "project-types").rglob("*.md"), *(path for path in TEAM.iterdir() if path.suffix in (".md", ".yaml", ".py"))]
 # A few words of each rule, in their order, as the owner decided them in issue #99
-RULES = ("no real account", "never for a length of time", "own folder, port", "not how the code got there", "never weakened, skipped or removed",
-         "test first", "the whole is never started", "each bug fixed", "the same case twice", "3 to 10", "one mock for each outside thing", "30 seconds",
-         "on made-up data", "from start to end", "the parts working together", "never the inner parts", "only a person can", "at most three new", "2 minutes",
-         "10 of its 30 minutes", "no throwaway scripts", "sends back missing ones and extra ones", "which mocks there are")
+RULES = ("decide which, how many and when", "the way its callers do", "fails without the fix", "never for a length of time", "to get to green",
+         "after three tries", "until all tests pass", "for 15 minutes at most", "integration tests are optional")
 
 
 def text_of(page):
@@ -30,8 +28,8 @@ class Testing(unittest.TestCase):
             with mock.patch.object(factory, "PLUGIN", ROOT):
                 given = {factory.call(who, "handbook", {})[0].split("# From the protocol")[1] for who in ("lead", "dev-1", "reviewer-1", "tester-1")}
         (said,) = given
-        rules = re.findall(r"^(\d+)\. (.+?)(?=^\d+\. |^\*\*|^#|\n\n)", said.split("### How a test is written")[1], re.S | re.M)
-        self.assertEqual([int(number) for number, _ in rules], list(range(1, 24)))
+        rules = re.findall(r"^(\d+)\. (.+?)(?=^\d+\. |^\*\*|^#|\n\n)", said.split("### The rules about tests")[1], re.S | re.M)
+        self.assertEqual([int(number) for number, _ in rules], list(range(1, 10)))
         for words, (number, rule) in zip(RULES, rules):
             rule = " ".join(rule.split())
             self.assertIn(words.lower(), rule.lower(), number)

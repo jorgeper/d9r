@@ -2,14 +2,12 @@
 
 ## Unreleased
 
-- A run of the software factory has one tester, who looks at the whole once, after the last merge and for 30 minutes at most. There is
-  no tester for a single issue any more, so a go asks and suggests nothing about one: `d9r tester`, its skill, and what `d9r go` took
-  about a tester are gone. `protocol.md`, "The levels of test", now says in one place how a test is written, and every agent of the
-  team gets those rules. **Update the team of a project before its next run** ("Bring this project up to date"): an older copy asks for
-  what is gone.
-- There is a fourth level of test, the **integration tests**: they start the whole and use it from outside, as its user does.
-  `d9r check integration` runs them, with a limit of 2 minutes. A project's page names their command, and a page without that row is
-  behind.
+- **The rules about tests are nine, and they are the same in every project**: `protocol.md`, "The levels of test". Every agent of the
+  software factory gets them, and no other page says them again. A project's page that says its own rules about tests can take them out.
+- A run of the software factory has one tester, who tries the whole once, after the last merge. There is no tester for a single issue
+  any more, so a go asks and suggests nothing about one: `d9r tester`, its skill, and what `d9r go` took about a tester are gone.
+  **Update the team of a project before its next run** ("Bring this project up to date"): an older copy asks for what is gone.
+- A project can have **integration tests**, and needs none: where its page names a command for them, `d9r check integration` runs it.
 - For another program: the JSON documents are schema 2, since an issue has no `tester` any more. The timings and retrospectives of
   earlier runs can still be read.
 - The Deliverator works on a Mac too, where there is no `python` but only `python3`. A project's tests and its team can go on saying

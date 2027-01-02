@@ -18,28 +18,23 @@ TODO: what this app needs beyond that to be of use: a sign-in to another service
 home folder, data to load. Take the line out when it needs nothing.
 
 ## Check it
-Four levels. What each is, who runs it when, its limit, and how a test is written: the Deliverator's `protocol.md`, "The levels
+Three levels. What each is, when it is run, the limit of the smoke test and the rules about tests: the Deliverator's `protocol.md`, "The levels
 of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
 | Level | Command | It takes |
 |---|---|---|
 | **Unit tests** | `bun run typecheck`, then `bun test <the test files nearest to the change>` | not measured yet |
 | **Smoke test** | `bun test --parallel` | not measured yet |
-| **Integration tests** | TODO | not measured yet |
 | **Full test** | `bun run typecheck`, then `bun test --parallel`, then `bun run standard` | not measured yet |
 
-How a test starts the whole, uses it and stands in for what is outside it is in "Try a change", below. A level this project has
-not got yet is written "none yet": making it is an issue, and until then the next level down counts for it.
+A level this project has not got yet is written "none yet": making it is an issue, and until then the next level down counts
+for it.
 
-The smoke test is all the unit tests, with their files run in parallel. An integration test starts the app as its user does, with a
-home folder and ports of its own, and uses only its page, its command or its API. These are in a folder of their own, and once
-there are some, the smoke test names the folder of the others, so that it leaves them out. When the smoke test outgrows the limit, look first at the few
+The smoke test is the whole suite, with its test files run in parallel. When it outgrows the limit, look first at the few
 test files that take most of the time. Only when it is still over are tests picked: the smoke test is then
 `bun test --parallel <the test files of the change>`, where a changed file brings the test file of its name, and the developer adds
 those of anything else the change could affect. `bun test --parallel --changed=origin/main` finds them by following the
 code, which helps little where most tests load the whole app.
-
-TODO: the command of the integration tests.
 
 The last command of the full test checks the app against the kit's standard, and says nothing when
 nothing departs from it.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""One level of a project's tests, run and timed. What the levels are, and the limits of two of them, is in
+"""One level of a project's tests, run and timed. What the levels are, and the limit of the smoke test, is in
 protocol.md, "The levels of test". The commands are the project's own, in "Check it" of its page, d9r.md.
 
     d9r check                       the smoke test: run it, say how long it took, warn when it is over its limit
@@ -36,7 +36,7 @@ import time
 
 PAGE, PART = "d9r.md", "Check it"
 LEVELS = {"unit": "Unit tests", "smoke": "Smoke test", "integration": "Integration tests", "full": "Full test"}
-LIMITS = {"smoke": 30, "integration": 120}      # seconds, where the page names no other. protocol.md says them too
+LIMIT = 30                  # seconds, for the smoke test, where the page names no other. protocol.md says it too
 OVER = "The smoke test is over its time limit"      # the title of the one issue that tells the owner
 RESULT = re.compile(r"(?:\b|(?<=\\[nr]))(Unit|Smoke|Integration|Full) tests? (passed in|FAILED after) ([\d.]+) seconds\.(?: Its limit is (\d+) seconds\.)?"
                     r"(?: Code: ([0-9a-f]{12})\.)?(?: Failed:((?: <[^<>]*>)+))?")
@@ -84,10 +84,10 @@ def levels(text):
     return found
 
 
-def limit_of(text, level):
-    """A level's limit in seconds: the page's own, or the protocol's. None for a level that has none."""
-    said = re.search(rf"^\W*{level} limit\W+(\d+) *(second|minute)", text, re.I | re.M)
-    return int(said.group(1)) * (60 if said.group(2).lower() == "minute" else 1) if said and level in LIMITS else LIMITS.get(level)
+def limit_of(text):
+    """The smoke test's limit in seconds: the page's own, or the protocol's."""
+    said = re.search(r"^\W*smoke limit\W+(\d+) *(second|minute)", text, re.I | re.M)
+    return int(said.group(1)) * (60 if said.group(2).lower() == "minute" else 1) if said else LIMIT
 
 
 def commands(text, level, words=()):
@@ -280,7 +280,7 @@ def check(args):
     failed = [] if passed else failures(printed.decode("utf-8", "replace"))
     if record:
         noted(record, ended_at=time.time(), passed=passed, seconds=round(took, 1), failed_tests=failed[:NAMES] or None)
-    limit = limit_of(text, args.level)
+    limit = limit_of(text) if args.level == "smoke" else None
     about = (f" Its limit is {limit} seconds." if limit else "") + (f" Code: {code}." if code else "")
     if not passed:
         about += " Failed:" + "".join(f" <{one}>" for one in failed[:NAMES]) if failed else ""
@@ -293,10 +293,8 @@ def check(args):
         write(page, args.level, took)
         print(f"The time is in {PAGE}. It is not committed.")
     if limit and took > limit:
-        whose = "the smoke test is over its" if args.level == "smoke" else f"the {name.lower()} are over their"
-        print(f"WARNING: {whose} limit, by {took - limit:.1f} seconds. What to do is in protocol.md, \"The levels of test\".")
-        if args.level != "smoke":      # the tester says it in its report
-            return 0
+        print(f"WARNING: the smoke test is over its limit, by {took - limit:.1f} seconds. What to do, and in which order, is in "
+              "protocol.md, \"The levels of test\".")
         if not args.name:
             print("The owner has to hear this. An agent that runs it while the owner is not there adds --as <its name>.")
             return 0

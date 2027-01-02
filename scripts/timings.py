@@ -755,7 +755,7 @@ def recorded(record, kept, going):
     return runs, set(of)
 
 
-def suites(record, have, worked, merged=(), limit=check.LIMITS["smoke"], kept=(), going=False):
+def suites(record, have, worked, merged=(), limit=check.LIMIT, kept=(), going=False):
     """How often the smoke test and the full test ran, and how long. What `d9r check` kept a record of is counted from that.
     The rest is found in the calls of the agents, where one call counts at the highest level it holds; where both levels have
     the same command, as the smoke test. An issue that was merged without a full test that could be recognised is named: it is
@@ -1000,7 +1000,7 @@ def whole(folder, db, how, root):
 
     merged = [it["number"] for it in sorted(listed, key=lambda it: it["merged_at"] or 0) if it["merged_at"]]
     last = last_of(listed, worked, begin) if how != "running" else None
-    tests = suites(record, tests, worked, merged, check.limit_of(page or "", "smoke"), check.records(root, begin - AROUND, end + AROUND), how == "running")
+    tests = suites(record, tests, worked, merged, check.limit_of(page or ""), check.records(root, begin - AROUND, end + AROUND), how == "running")
     team = team_of(swarm, root, begin)
     agents = []
     for name, facts in record["agents"].items():

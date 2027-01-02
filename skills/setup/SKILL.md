@@ -33,20 +33,20 @@ change" are what a team needs; "Release" and "Install" can wait until the first 
 
 Never ask about a part by its heading alone: the owner has not read the page. Say first, in a sentence
 or two, what the part is for and who uses it, then ask. For "Check it": it is how an agent knows that
-a change did not break the project, at four levels. What they are, and the limits of two, is in `protocol.md`, "The
+a change did not break the project, at three levels. What they are, and the limit of the smoke test, is in `protocol.md`, "The
 levels of test", in the folder that `d9r where` prints: read it, and say it in your own words. A project that has none of them yet
 gets the smallest version of each now (propose what, from what the repo holds, and make it on the
 owner's yes), since a team cannot work safely without them.
 
 **Ask for the smoke command, and measure it.** Suggest the whole suite. Write the command into the page, then run `d9r check
-smoke --write`, which runs it and writes the time down; then the same with `integration` and `full`, and with `unit` and a test file. No time is
+smoke --write`, which runs it and writes the time down; then the same with `full`, and with `unit` and a test file. No time is
 ever written by hand. **A smoke test over its limit is never passed over:** tell the owner how long it took and what the limit
 is, and go through what `protocol.md` says, in its order: try the suite in parallel and measure again, name the slowest
 tests, and only then pick tests. The owner may also keep it as it is, or give this project another limit: do that only when
 they said so, after hearing the time.
 
-**Ask for the test copy**, for "Try a change". Say first what it is for: the integration tests start it, and the tester uses it by hand: a copy that runs apart from the
-real one. Without one in the repo each of them makes its own, again in every run. `protocol.md`, "The test copy", has
+**Ask for the test copy**, for "Try a change". Say first what it is for: the tester tries the project in a copy that runs apart from the
+real one, and without one in the repo it makes its own, again in every run. `protocol.md`, "The test copy", has
 the rows. Look in the repo for what is there already, then ask for each that it does not show: the command that starts a copy, the one
 that cleans up after it, where the stand-ins for outside programs and services are, and the script that drives the page. Ask by
 name how the copy is kept from the owner's real data and from their logins, and write down what it cannot be kept from. What is not there is
