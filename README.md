@@ -322,6 +322,9 @@ another. The team runs it the same way, and when it is over the limit you are to
 "run the full test". What the levels are is in [`protocol.md`](protocol.md), "The levels of test". Command: `d9r check`,
 `d9r check full`.
 
+Each check leaves a small record in the git folder of the repo on this machine, `.git/d9r-checks`: the level, the agent, which code, when
+it began and ended, whether it passed, and the tests that failed. Nothing of it is committed or pushed. The timings of a run are made from it.
+
 ### Cut a release, and install it
 
 > Cut a release.
@@ -684,8 +687,8 @@ agent typed.
 | `began_at`, `ended_at`, `seconds`, `down_seconds`, `stretches` | a run that was brought back has several stretches, each with `from`, `to` and how it `ended`. `seconds` is without the time in between, `down_seconds`. A run that died ended at its last sign of life |
 | `merged` | the numbers of the issues it merged, in that order |
 | `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, or since this run began when it was `started_before` or its start is not known, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
-| `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times` and `seconds`; the totals `times` and `seconds`; and `seconds_not_known_for`: how many of the runs went on in the background. A test is counted also inside `cmd /c "..."`, and with the path of `d9r` in a variable. `full` has `not_seen_for` too: the issues that were merged and for which no command could be told to be the full test, which does not mean that it was not run. Its `times` is then the least there were, and `null` when none was seen for any. What `d9r check` printed says more, next row |
-| in `suites`, by `d9r check` | each of `runs` has `passed`; `test_seconds`; `code`, a name for the files it ran on, the same for two runs on the same files; and `failed_tests`, the names of those that failed. `smoke` has `limit_seconds`; `middle_seconds`, the middle one of the runs that passed; and `over_limit`, how many of those took longer than the limit. Each run of `full` has `smoke_passed_before`, when the smoke test last passed for that issue before it, and `smoke_let_it_through`: `true` when this one failed and the smoke test had passed on the same code. All are `null` when they cannot be told, as in a run from before `d9r check` said them |
+| `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times`, `seconds`, `by_hand`, how many of its `times` were the page's command typed by hand and not `d9r check`, and `cut_off`, `true` when it was stopped before it ended, and `null` when that is not known or it still goes on; the totals `times`, `seconds`, `by_hand` and `cut_off`; and `seconds_not_known_for`: how many of the runs have no known time, as one that went on in the background. A test is counted also inside `cmd /c "..."`, and with the path of `d9r` in a variable. `full` has `not_seen_for` too: the issues that were merged and for which no command could be told to be the full test, which does not mean that it was not run. Its `times` is then the least there were, and `null` when none was seen for any. What `d9r check` itself says is more, next row. What was typed by hand is only found in the agents' commands, so it is a rough count |
+| in `suites`, by `d9r check` | from the record that each check keeps, or for an older run from what it printed: each of `runs` has `passed`; `test_seconds`; `code`, a name for the files it ran on, the same for two runs on the same files; and `failed_tests`, the names of those that failed. `smoke` has `limit_seconds`; `middle_seconds`, the middle one of the runs that passed; and `over_limit`, how many of those took longer than the limit. Each run of `full` has `smoke_passed_before`, when the smoke test last passed for that issue before it, and `smoke_let_it_through`: `true` when this one failed and the smoke test had passed on the same code. All are `null` when they cannot be told, as in a run from before `d9r check` said them |
 | `joint_tests` | each time a tester tried several merged changes together: `who`, `asked_at`, `ended_at`, `issues` and `working_seconds` |
 | `filed` | the follow-ups filed in the run: `number`, `title`, `priority`, `state`, `at`, `by`, the `check` that found it (`review`, `test` or `joint test`) and the `issue` that was checked. The last three are `null` when they are not known |
 | `activity_seconds`, `activities_are` | what all agents together did while they worked, and that this is worked out. "What an agent did", below |
@@ -769,7 +772,7 @@ something, and then has `answer`, `yes` or `no`, the owner's `words`, `at`, and 
 
 **One of `smoke`** has the `run`; `limit_seconds`, `middle_seconds` and `over_limit`, as in the timings; `missed`, each with the
 `issue` and the `tests` that failed in the full test after the smoke test had passed on the same code; `perhaps_missed`, the
-same where the code had changed or is not known; and `full_not_known`, how many full tests have no known result.
+same where the code had changed or is not known; and `full_not_known`, how many full tests have no known result, without those that were cut off.
 
 **One of `return`**, added up over the runs:
 
@@ -778,6 +781,7 @@ same where the code had changed or is not known; and `full_not_known`, how many 
 | `check` | `review`, `test`, `joint test`, `smoke test` or `full test` |
 | `group` | `automated`, `manual` or `review` |
 | `ran`, `seconds`, `tokens` | how often, and what it cost |
+| `by_hand`, `cut_off` | of a smoke test or a full test: how many of those were typed by hand and not as `d9r check`, and how many were stopped before they ended |
 | `why_not_run` | why it did not run, as `my order`, or `null` when it did |
 | `found`, `at_least` | how many faults it found, and whether there may have been more |
 | `issues` | those in which it found them |

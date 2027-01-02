@@ -13,9 +13,14 @@ protocol.md, "The levels of test". The commands are the project's own, in "Check
 over the limit, with 1 when they failed, and with 2 when the page names no command that can be run.
 
 The line with the result also has the code it was of, the same for the same files however they were committed, and the tests
-that failed, as far as their runner names them. The timings of a team's run are read from that line: scripts/timings.py.
+that failed, as far as their runner names them.
+
+Every check but one with --dry-run also leaves a small record in the git folder of the repo, which outlives an agent's own folder:
+what was checked, by whom, and how it ended. One that was cut off has no end there. The timings of a team's run are made from
+these records, since the log of an agent keeps only the beginning of what was printed: scripts/timings.py.
 """
 import argparse
+import contextlib
 import datetime
 import json
 import os
@@ -35,7 +40,8 @@ LIMIT = 30                  # seconds, for the smoke test, where the page names 
 OVER = "The smoke test is over its time limit"      # the title of the one issue that tells the owner
 RESULT = re.compile(r"(?:\b|(?<=\\[nr]))(Unit|Smoke|Full) tests? (passed in|FAILED after) ([\d.]+) seconds\.(?: Its limit is (\d+) seconds\.)?"
                     r"(?: Code: ([0-9a-f]{12})\.)?(?: Failed:((?: <[^<>]*>)+))?")
-NAMES, LONGEST = 12, 110    # of the tests that failed: an agent's record keeps only the end of what was printed
+NAMES, LONGEST = 12, 110    # of the tests that failed, in the line and in the record
+RECORDS = "d9r-checks"      # in the repo's git folder, one file for each check
 # How a runner names a test that failed: unittest, pytest, bun, node, vitest and jest, playwright, go, cargo, dotnet
 FAILED = re.compile(r"""^\s*(?:
     (?:FAIL|ERROR):\ (?P<name>\w+)\ \((?P<where>[\w.]+)\)
@@ -171,6 +177,45 @@ def code_of(root):
         return None
 
 
+# The record of a check. One file for each, so that several at once never write into the same one. Its first line is written before
+# the tests run and its second after them: where there is no second, the check was cut off, or goes on.
+
+def records_of(root):
+    """The folder with the records of a project, the same for all its worktrees. None when git cannot say."""
+    try:
+        done = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return pathlib.Path(root) / done.stdout.strip() / RECORDS
+
+
+def noted(path, **fields):
+    """Add a line to a record. It never stands in the way of a check: without a record, the timings go by the agent's log."""
+    with contextlib.suppress(OSError):
+        path.parent.mkdir(exist_ok=True)
+        with path.open("a", encoding="utf-8") as file:
+            file.write(json.dumps(fields) + "\n")
+
+
+def records(root, begin, end):
+    """The checks of a project that began between two times, in their order. What cannot be read of one is left out."""
+    folder, found = records_of(root), []
+    for path in folder.glob("*.jsonl") if folder else []:
+        try:
+            if not begin <= int(path.name.split("-")[0]) / 1000 <= end:
+                continue
+            first, *rest = path.read_text(encoding="utf-8").splitlines()
+            one = {"ended_at": None, "passed": None, "seconds": None, "failed_tests": None, **json.loads(first)}
+            for line in rest:
+                with contextlib.suppress(ValueError):      # an end that is only half there is none
+                    one.update(json.loads(line))
+            found += [one] if {"level", "agent", "code", "pid", "started_at"} <= set(one) else []
+        except (OSError, ValueError, TypeError):
+            continue
+    return sorted(found, key=lambda one: one["started_at"])
+
+
 def in_words(seconds):
     seconds = max(1, round(seconds))
     if seconds < 90:
@@ -227,12 +272,17 @@ def check(args):
     text = page.read_text(encoding="utf-8")
     lines = commands(text, args.level, args.files)
     print(f"{name} of {root}")
-    code = code_of(root)
+    code, started, folder = code_of(root), time.time(), None if args.dry_run else records_of(root)
+    record = folder and folder / f"{int(started * 1000)}-{os.getpid()}.jsonl"
+    if record:      # an agent's own folder, .work/<name>, tells who it is. Only --as puts something on the owner's list
+        noted(record, level=args.level, agent=args.name or (root.name if root.parent.name == ".work" else None), code=code, pid=os.getpid(), started_at=started)
     passed, took, printed = run(root, lines)
+    failed = [] if passed else failures(printed.decode("utf-8", "replace"))
+    if record:
+        noted(record, ended_at=time.time(), passed=passed, seconds=round(took, 1), failed_tests=failed[:NAMES] or None)
     limit = limit_of(text) if args.level == "smoke" else None
     about = (f" Its limit is {limit} seconds." if limit else "") + (f" Code: {code}." if code else "")
     if not passed:
-        failed = failures(printed.decode("utf-8", "replace"))
         about += " Failed:" + "".join(f" <{one}>" for one in failed[:NAMES]) if failed else ""
         print(f"{name} FAILED after {took:.1f} seconds." + about + (f" And {len(failed) - NAMES} more." if len(failed) > NAMES else ""))
         return 1

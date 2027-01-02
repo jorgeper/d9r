@@ -133,6 +133,8 @@
         "nothing": 0
       },
       "let_through": 0,
+      "by_hand": null,
+      "cut_off": null,
       "verdict": "worth it",
       "why": "It found 5 of the 11 bugs, before the merge"
     },
@@ -156,6 +158,8 @@
         "nothing": 0
       },
       "let_through": 0,
+      "by_hand": null,
+      "cut_off": null,
       "verdict": "worth it",
       "why": "2 bugs that the review had not seen"
     },
@@ -193,6 +197,8 @@
         "nothing": 0
       },
       "let_through": 0,
+      "by_hand": null,
+      "cut_off": null,
       "verdict": "worth it",
       "why": "3 bugs that no other check saw"
     },
@@ -214,6 +220,8 @@
         "nothing": 0
       },
       "let_through": 0,
+      "by_hand": 0,
+      "cut_off": 0,
       "verdict": "too little to tell",
       "why": "How some of its runs ended is not known"
     },
@@ -237,6 +245,8 @@
         "nothing": 0
       },
       "let_through": 0,
+      "by_hand": 0,
+      "cut_off": 0,
       "verdict": "worth it",
       "why": "1 bug that the smoke test did not show"
     }
