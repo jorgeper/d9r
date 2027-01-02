@@ -8,7 +8,7 @@
     "run",
     "smoke"
   ],
-  "by_itself": true,
+  "by_itself": false,
   "took_seconds": 248,
   "where_it_went": "Most of the time went into building. No tester was woken, as the owner had ordered.",
   "since_last": "",

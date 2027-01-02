@@ -111,14 +111,14 @@ was run.
 
 ## The retrospective
 
-After every run you get one page on it, without asking: how good it was, what it gave and cost, and what to do differently next
-time. The score is worked out by a command, by fixed rules. A helper that had no part in the work writes the rest, and suggests
-**four things at most**, or none.
+After a run you are offered one page on it, which is made only when you say yes: how good the run was, what it gave and cost, and
+what to do differently next time. The score is worked out by a command, by fixed rules. A helper that had no part in the work
+writes the rest, and suggests **four things at most**, or none.
 
 | Question | Answer |
 |---|---|
-| Who starts it? | The orchestrator, when a run is over, and gives it to you with the report. Or you, at any time: say "what should we do differently next time?", or type `/d9r:retro` |
-| How do you turn it off? | For one run: "no retrospective this time". For a project: the line `Retrospective after a run: no` on its page |
+| Who starts it? | You. The orchestrator offers it at the end of its report, and makes it on your yes. Or ask at any time: say "what should we do differently next time?", or type `/d9r:retro` |
+| How do you turn the offer off? | For a project: the line `Retrospective after a run: no` on its page |
 | What is on the page? | Five sections: the scorecard; what you got and paid; what the tests got you; what held it back; what to change, fastest first |
 | What is the score? | From 0 to 10: the share of the issues that were merged, times the average of quality, value, speed and tests. What you ordered never counts against the team. The rules are in the README, "The score of a run" |
 | What can hold a run back? | Your orders, the handbook, the project's page, the team, the protocol. Each always gets a yes, maybe or no |

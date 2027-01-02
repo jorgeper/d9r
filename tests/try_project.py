@@ -3,6 +3,7 @@
     python tests/try_project.py start                                make one, and print its folder
     python tests/try_project.py run <folder> [--ends-in 60]          a made-up run of its team that is over, or that will be then
     python tests/try_project.py say <folder> copilot "Go on 38"      a new session there says this to the orchestrator
+    python tests/try_project.py say <folder> claude "Hi" "Yes"       the same, and what is said next in that session, once it answered
     python tests/try_project.py clean <folder>                       delete it. --all in its place: every one, also one in use
 
 `say` loads this folder as the plugin, for that session only, and asks a small model, which costs the owner a little.
@@ -24,6 +25,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -102,7 +104,10 @@ def run(args):
 def told(lines):
     """What was said in a session, and every command that ran d9r, in order. The two programs write it differently."""
     for line in lines.splitlines():
-        event = json.loads(line) if line.startswith("{") else {}
+        if not line.startswith("{"):      # an error of the program's own
+            yield line
+            continue
+        event = json.loads(line)
         if event.get("type") == "assistant.message":
             said, calls = event["data"].get("content"), [call.get("arguments") for call in event["data"].get("toolRequests") or []]
         elif event.get("type") == "assistant":
@@ -115,19 +120,49 @@ def told(lines):
         yield from ("  $ " + call["command"] for call in calls if isinstance(call, dict) and "d9r" in call.get("command", ""))
 
 
+def talk(args, folder, cmd, words=()):
+    """All that one program printed. Each of words is given to it once it has answered the one before."""
+    words, out = list(words), []
+    with subprocess.Popen(cmd, cwd=folder / "shop", env=around(folder), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace") as program:
+        late = threading.Timer(args.timeout, program.kill)
+        late.start()
+
+        def next_one():
+            if words:
+                program.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": words.pop(0)}}) + "\n")
+                program.stdin.flush()
+            else:
+                program.stdin.close()
+
+        next_one()
+        for line in program.stdout:
+            out.append(line)
+            if line.startswith("{") and json.loads(line).get("type") == "result" and not program.stdin.closed:
+                next_one()
+        late.cancel()
+    return "".join(out)
+
+
 def say(args):
     folder = pathlib.Path(args.folder).resolve()
     cmd = [shutil.which(args.program) or sys.exit(f"{args.program} is not on this machine"), "--plugin-dir", str(ROOT),
-           "--agent", f"d9r:{args.agent}", "--model", args.model or MODELS[args.program], "-p", args.words]
+           "--agent", f"d9r:{args.agent}", "--model", args.model or MODELS[args.program], "-p"]
     if args.program == "copilot":
-        cmd += ["--allow-all-tools", "--allow-all-paths", "--disable-builtin-mcps", "--output-format", "json"]
+        flags = ["--allow-all-tools", "--allow-all-paths", "--disable-builtin-mcps", "--output-format", "json"]
+        if len(args.words) > 1:      # a session that goes on finds nothing of --plugin-dir, but does find what is in its home
+            home = folder / "copilot"
+            shutil.copytree(ROOT / "skills", home / "skills", dirs_exist_ok=True)
+            (home / "agents").mkdir(exist_ok=True)
+            shutil.copy(ROOT / "agents" / f"{args.agent}.md", home / "agents" / f"{args.agent}.agent.md")
+            cmd[cmd.index("--agent") + 1] = args.agent
+        said = "".join(talk(args, folder, [*cmd, words, *flags, *["--continue"] * bool(at)]) for at, words in enumerate(args.words))
     else:      # without the owner's own settings, and so without the plugin that is installed
         cmd += ["--dangerously-skip-permissions", "--setting-sources", "project", "--no-session-persistence",
-                "--strict-mcp-config", "--verbose", "--output-format", "stream-json"]
-    done = subprocess.run(cmd, cwd=folder / "shop", env=around(folder), stdin=subprocess.DEVNULL, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace", timeout=args.timeout)
-    (folder / f"said-{len(list(folder.glob('said-*'))) + 1}.jsonl").write_text(done.stdout + done.stderr, encoding="utf-8")
-    print("\n".join(told(done.stdout)), done.stderr, sep="\n")
+                "--strict-mcp-config", "--verbose", "--output-format", "stream-json", "--input-format", "stream-json"]
+        said = talk(args, folder, cmd, args.words)
+    (folder / f"said-{len(list(folder.glob('said-*'))) + 1}.jsonl").write_text(said, encoding="utf-8")
+    print("\n".join(told(said)))
     for it in json.loads((folder / "issues.json").read_text(encoding="utf-8")):
         print(f"#{it['number']}: {', '.join(label['name'] for label in it['labels']['nodes'])}")
 
@@ -152,7 +187,7 @@ if __name__ == "__main__":
     sub.set_defaults(run=say)
     sub.add_argument("folder")
     sub.add_argument("program", choices=MODELS)
-    sub.add_argument("words")
+    sub.add_argument("words", nargs="+")
     sub.add_argument("--agent", default="orchestrator")
     sub.add_argument("--model")
     sub.add_argument("--timeout", type=int, default=600)
