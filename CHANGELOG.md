@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0 - 2027-01-01
+
 - The result of a smoke test or a full test is no longer lost when the tests print a lot. `d9r check` keeps a small record of each
   check in the git folder of the repo, which is never pushed, and the timings and the retrospective of a run read that: whether it
   passed, how long it took, on which code, and which tests failed. A check that was stopped before it ended is said to be cut off.
