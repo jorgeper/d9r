@@ -200,7 +200,7 @@ class Check(Project):
         labels.discard(board.QUEUED)
         type_it(answer)
         self.assertNotIn("still waits", type_it(go))
-        self.assertEqual(labels, {"P2", board.QUEUED, board.TESTER})
+        self.assertEqual(labels, {"P2", board.QUEUED})
         labels.update({board.NEEDS_OWNER})
         labels.discard(board.QUEUED)
         self.assertIn("closed without being built", type_it(close))      # the second way, from where the question was asked
@@ -223,12 +223,22 @@ class Check(Project):
 
     def test_the_limit_is_the_protocols_or_the_pages_own(self):
         protocol = (ROOT / "protocol.md").read_text(encoding="utf-8")
-        self.assertIn(f"**It has a limit: {check.LIMIT} seconds**", protocol)
+        self.assertIn(f"**It has a limit: {check.LIMITS['smoke']} seconds**", protocol)
+        self.assertIn(f"**They have a limit: {check.LIMITS['integration'] // 60} minutes**", protocol)
         for line, limit in (("Smoke limit: 45 seconds", 45), ("**Smoke limit:** 1 minute", 60)):
             self.page(f"{PAGE}\n{line}\n")
-            self.assertEqual(check.limit_of((self.root / "d9r.md").read_text(encoding="utf-8")), limit)
+            self.assertEqual(check.limit_of((self.root / "d9r.md").read_text(encoding="utf-8"), "smoke"), limit)
             self.assertNotIn("WARNING", self.over("--as", "dev-1", took=limit - 1.0)[0])
             self.assertIn("WARNING", self.over("--as", "dev-1", took=limit + 1.0)[0])
+
+    def test_the_integration_tests_have_a_limit_of_their_own_which_is_said_and_not_put_to_the_owner(self):
+        whole = PAGE + "| **Integration tests** | `python -c \"print('whole')\"` | none |\n"
+        for line, limit in (("", 120), ("Integration limit: 3 minutes", 180)):
+            self.page(f"{whole}\n{line}\n")
+            self.assertNotIn("WARNING", self.over("integration", "--as", "tester-1", took=limit - 1.0)[0])
+            out, code, wrote = self.over("integration", "--as", "tester-1", took=limit + 9.0)
+            self.assertRegex(out, rf"Integration tests passed in {limit + 9}\.0 seconds\. Its limit is {limit} seconds\..*(?s:.*)WARNING: the integration tests are over their limit, by 9\.0")
+            self.assertEqual((code, wrote), (0, []))
 
 
 class Records(Project):
@@ -243,7 +253,7 @@ class Records(Project):
             subprocess.run([*git, *line], cwd=self.root, check=True, capture_output=True)
         os.chdir(self.root / ".work" / "dev-3")
         before = check.code_of(pathlib.Path.cwd())
-        with mock.patch.object(check, "tell_owner") as told, mock.patch.object(check, "LIMIT", 0):
+        with mock.patch.object(check, "tell_owner") as told, mock.patch.dict(check.LIMITS, smoke=0):
             self.assertEqual(self.run_it(check)[1], 0)
         told.assert_not_called()      # its folder says who it is, and only --as asks for the owner
         self.assertEqual(check.code_of(pathlib.Path.cwd()), before)
@@ -297,7 +307,7 @@ class Behind(Project):
                   .replace("none |", "a minute | the tester |"))
         said = self.run_it(project)[0]
         self.assertIn("a column for who runs each level", said)
-        for line in ("d9r check unit <files> --write", "d9r check smoke --write", "d9r check full --write"):
+        for line in ("d9r check unit <files> --write", "d9r check smoke --write", "d9r check full --write", "no row for: Integration tests."):
             self.assertIn(line, said)
 
     def test_a_page_that_does_not_say_how_a_change_is_tried_is_behind_and_none_yet_says_it(self):

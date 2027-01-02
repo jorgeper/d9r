@@ -90,8 +90,8 @@ def checked(words, output):
         words = words[1:]
     if words[1:2] != ["check"] or not re.fullmatch(r"d9r(?:\.py)?|\$.+", words[0] if words[0][:1] == "$" else shell.name(words[0])):
         return None
-    ran = [level for level in ("full", "smoke", "unit") if re.search(rf"{level} test(?:s)? (?:passed in|FAILED after) ", output, re.I)]
-    named = next((word for word in words[2:] if word in ("unit", "smoke", "full") or word[:1] == "$"), "smoke")
+    ran = [level for level in ("full", "integration", "smoke", "unit") if re.search(rf"{level} test(?:s)? (?:passed in|FAILED after) ", output, re.I)]
+    named = next((word for word in words[2:] if word in ("unit", "smoke", "integration", "full") or word[:1] == "$"), "smoke")
     if named[0] == "$":
         named = next(iter(ran), None)
     if {"--help", "-h", "--dry-run"} & set(words) or "Refused:" in output and named not in ran:

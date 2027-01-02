@@ -1,8 +1,8 @@
 # The Deliverator
 
 The Deliverator (`d9r`) is a bundle of skills and a protocol for running a software factory with
-agents. I file issues on GitHub and say go. A team of agents builds each one, reviews it, tests it when it is
-big or risky, and merges it, and comes back to me only for what is mine to decide. It is a plugin for
+agents. I file issues on GitHub and say go. A team of agents builds each one, reviews it and merges it, looks at the
+whole at the end, and comes back to me only for what is mine to decide. It is a plugin for
 [Claude Code](https://claude.com/claude-code) and for
 [GitHub Copilot CLI](https://github.com/features/copilot/cli), and its teams are run by a swarm engine,
 [neural-swarms](https://github.com/jorgeper/neural-swarms).
@@ -29,7 +29,7 @@ flowchart TB
     gh[("GitHub<br/>issues, labels, comments,<br/>pull requests")]
 
     subgraph engine["neural-swarms, the swarm engine"]
-        team["The team at work<br/>lead, developers,<br/>reviewers, testers"]
+        team["The team at work<br/>lead, developers,<br/>reviewers, a tester"]
     end
 
     owner -->|talks to| orch
@@ -175,15 +175,8 @@ The first holds 14 back until 13 is merged or closed, and a project has one such
 what must wait. How long each waited because of it is in the run's retrospective, and never counts against the team. Commands:
 `d9r go 13 14 --in-a-row` and `d9r go 14 --at-once`.
 
-The answer also says for each issue whether its change gets a tester, and why. A big or risky one does, and a small one goes
-from its review to the merge. That is a suggestion, and nothing waits for it:
-
-> No tester for 13. &nbsp;·&nbsp; Test them all. &nbsp;·&nbsp; Go, use your judgement.
-
-Your word stands until you change it, and you can until the merge. Where you said nothing and a change turns out big or risky,
-the team calls a tester, and you are told. Where you wanted none, it gets none, and the team's report says how big or what was
-risky. Command: `d9r tester 13`, or `d9r tester 13 --off` for none. Said with the go, it is your word just as much:
-`d9r go 13 --owner-said-no-tester 13`.
+Each change is built with its unit tests and reviewed once. When the last one of a run is merged, one tester looks at all of them
+together, for 30 minutes at most.
 
 ### See where things stand
 
@@ -252,7 +245,7 @@ It is one page:
 1. **The scorecard**: a score from 0 to 10 for the run, and for what was delivered, its quality, its value, the speed and the
    tests. A command works them out by fixed rules, so that two runs can be compared: "The score of a run", below.
 2. **What you got, and what you paid**: issues, lines, time and tokens.
-3. **What the tests got you**: for the smoke test, the full test, the test of an issue, the joint test and the review, what each
+3. **What the tests got you**: for the smoke test, the full test, the tester's look at the whole and the review, what each
    cost, what it found, what became of that, and whether it was worth it. When the smoke test is over its limit, or let something
    through that the full test caught, there is a recommendation for it.
 4. **What held it back**: your orders, the handbook, `d9r.md`, the team and the protocol, each with yes, maybe or no.
@@ -296,9 +289,9 @@ that cannot be told drops out, and the others share its weight.
 | Speed | 10 x (1 - 2 x the share of time lost). Lost is building again after a failed review or test, and waiting, also for you. The share is of the working and waiting time of all merged issues, added up |
 | Tests | 7 x 1M / tokens of review and manual tests for each bug they found. With fewer than 3 bugs it cannot be told |
 
-- **A serious bug**, a `P0` or `P1` found after a merge, limits the overall score to 5. Found after a merge is what the joint test
-  filed, and what was filed in the run about an issue that was merged by then.
-- **When no tester tried any change**, before or after the merge, or nobody knows whether one did, Quality cannot be told and there
+- **A serious bug**, a `P0` or `P1` found after a merge, limits the overall score to 5. Found after a merge is what the tester
+  filed when it tried the whole, and what was filed in the run about an issue that was merged by then.
+- **When no tester tried the changes**, or nobody knows whether one did, Quality cannot be told and there
   is no overall score. The other parts keep theirs.
 - **What you ordered never counts against the team.** A wait for an issue before it in a row comes out of the lost time and out of
   the time it is a share of. So does the time in which the team was down. Section 4 still says what an order cost.
@@ -323,7 +316,7 @@ the same version can be compared. The rules are in [`scripts/score.py`](scripts/
 
 It runs the smoke test, says how long it took, and warns when that is over its limit: 30 seconds, unless the project's page names
 another. The team runs it the same way, and when it is over the limit you are told: an issue waits on you, once. Other levels:
-"run the full test". What the levels are is in [`protocol.md`](protocol.md), "The levels of test". Command: `d9r check`,
+"run the integration tests", "run the full test". What the levels are is in [`protocol.md`](protocol.md), "The levels of test". Command: `d9r check`,
 `d9r check full`.
 
 Each check leaves a small record in the git folder of the repo on this machine, `.git/d9r-checks`: the level, the agent, which code, when
@@ -372,7 +365,7 @@ stateDiagram-v2
     [*] --> backlog: file
     backlog --> queued: go
     queued --> in_progress: a developer starts
-    in_progress --> ready: built, reviewed, tested if big or risky
+    in_progress --> ready: built, reviewed
     ready --> merged: merge
     merged --> [*]
 
@@ -387,7 +380,7 @@ stateDiagram-v2
     end note
 ```
 
-**Primitives.** On an issue: file, go, grade, answer, hold, tester, accept and merge, and the two that leave
+**Primitives.** On an issue: file, go, grade, answer, hold, accept and merge, and the two that leave
 the straight path, back and close. On a project: release,
 install, set up, give it a team. Each one says whose word it needs, how it is done and how it is
 recorded.
@@ -468,7 +461,7 @@ They are two different sets of rules, and it helps to keep them apart.
 The protocol holds over every handbook. A team may organise itself as it likes, and still cannot
 start a `P0` you have not approved or merge one you have not accepted: its tools refuse.
 
-[`docs/inner-loop.md`](docs/inner-loop.md) explains, as of January 1, 2027, how these pieces work together: what happens to an
+[`docs/inner-loop.md`](docs/inner-loop.md) explains, as of January 2, 2027, how these pieces work together: what happens to an
 issue from your go to its merge, who tests what and when, and the retrospective.
 
 ## Teams
@@ -483,7 +476,7 @@ is one folder:
   and the gate in front of `main`.
 
 The Deliverator comes with one team, the **software factory**: a lead who plans and orders the work,
-four developers, two reviewers on another model, and two testers. Only the lead starts. The others
+four developers, two reviewers on another model, and one tester. Only the lead starts. The others
 sleep, at no cost, until a message wakes them, so a small queue wakes few of them. It knows the
 protocol: its world writes the protocol's states through the `d9r` command and in no other way.
 
@@ -492,15 +485,15 @@ flowchart LR
     lead["lead<br/>plans, orders, unblocks"]
     dev["developer<br/>builds one issue,<br/>opens a pull request"]
     rev["reviewer<br/>another model,<br/>reads it once"]
-    test["tester<br/>really uses it,<br/>tries to break it"]
+    test["tester<br/>looks at the whole once,<br/>after the last merge"]
     main[("main")]
 
     lead -->|assigns| dev
     dev -->|asks first| rev
-    dev -->|asks for a big or risky change,<br/>when the review has passed| test
     rev -->|at most three must-fix| dev
-    test -->|what it tried, what broke,<br/>what it did not reach| dev
     dev -->|merge tool:<br/>the gates hold| main
+    main -->|all that was merged| test
+    test -->|what works, what broke,<br/>what it did not reach| lead
 ```
 
 ## neural-swarms
@@ -559,7 +552,7 @@ A project may have several teams, a folder each. There are two references:
 
 | Reference | What it is | Works from |
 |---|---|---|
-| [`software-factory`](teams/software-factory/README.md) | Nine agents that work through queued issues: build, review once, test what is big or risky, merge | GitHub issues, by the protocol |
+| [`software-factory`](teams/software-factory/README.md) | Eight agents that work through queued issues: build test first, review once, merge, and look at the whole once at the end | GitHub issues, by the protocol |
 | [`game-builder`](teams/game-builder/README.md) | Ten agents that build a whole game from its script in one sitting, against a clock, with a grader that plays it | a script. No git and no GitHub while it runs |
 
 The game builder is a different kind of team: nothing in it is approved or accepted on the way. It
@@ -571,7 +564,7 @@ direction and its cast open, and is not started before they are written.
 The Deliverator knows nothing about any project. How a project is run, checked, tried, released and
 installed differs from one to the next, so each project says it in one page at the top of its repo:
 **`d9r.md`**. Wherever a skill or a team needs such a thing, it reads that page. Releasing reads
-"Release", installing runs the one command under "Install", a tester follows "Try a change".
+"Release", installing runs the one command under "Install", an integration test starts what "Try a change" names.
 
 "Try a change" also names what it takes to try one, so that no agent makes its own: the command that starts a **test copy**
 with sample data, the one that cleans up after it, what the copy is kept apart from (your real data and your logins) and what
@@ -632,7 +625,7 @@ repo that is not on this computer. The last three are about the project of the f
 
 | Field | What it holds |
 |---|---|
-| `schema` | `1`. A field may be added within schema 1, so a reader ignores what it does not know. A field that is removed, or whose meaning changes, makes it schema 2 |
+| `schema` | `2`. A field may be added within schema 2, so a reader ignores what it does not know. A field that is removed, or whose meaning changes, makes it schema 3. Schema 1 had `tester` in an issue, which was removed: an issue has no tester of its own |
 | `command` | `board`, `waiting`, `gates`, `team status`, `team timings` or `retro show` |
 | `result` | `ok`; `refused`: the protocol does not allow it; `failed`: it could not be done, GitHub did not answer or the command line could not be read. The last two have a `message`, and nothing else |
 
@@ -648,7 +641,6 @@ cannot be read exits with 2 as well, so `result` says which it is, not the exit 
 | `priority` | `P0`, `P1`, `P2`, or `null` when it has none |
 | `state` | where it stands: `backlog`, `queued`, `in-progress` or `ready`; a closed one is `merged`, or `closed` when it was closed without being built |
 | `hold` | the owner wants to say yes to this one before it is merged |
-| `tester` | `null` when nobody has said, or whether its change gets a tester. `needed`: it does; `owner_chose`: that is the owner's word, and not a suggestion |
 | `in_a_row` | the owner wants it built one after the other with the others that have this, and not at the same time |
 | `gates` | `grade` and `accept`, each with `needed`: the issue waits for that yes of the owner's, and `passed`: the owner gave it |
 | `waits_on_owner` | `null`, or what it waits for. `for`: `answer`, `grade` or `accept`, and `null` when the last comment does not say which. `asked_by`, `asked_at`, and `text`: the whole of what is asked, without the name and the word in front |
@@ -699,7 +691,7 @@ agent typed.
 | `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, or since this run began when it was `started_before` or its start is not known, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
 | `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times`, `seconds`, `by_hand`, how many of its `times` were the page's command typed by hand and not `d9r check`, and `cut_off`, `true` when it was stopped before it ended, and `null` when that is not known or it still goes on; the totals `times`, `seconds`, `by_hand` and `cut_off`; and `seconds_not_known_for`: how many of the runs have no known time, as one that went on in the background. A test is counted also inside `cmd /c "..."`, and with the path of `d9r` in a variable. `full` has `not_seen_for` too: the issues that were merged and for which no command could be told to be the full test, which does not mean that it was not run. Its `times` is then the least there were, and `null` when none was seen for any. What `d9r check` itself says is more, next row. What was typed by hand is only found in the agents' commands, so it is a rough count |
 | in `suites`, by `d9r check` | from the record that each check keeps, or for an older run from what it printed: each of `runs` has `passed`; `test_seconds`; `code`, a name for the files it ran on, the same for two runs on the same files; and `failed_tests`, the names of those that failed. `smoke` has `limit_seconds`; `middle_seconds`, the middle one of the runs that passed; and `over_limit`, how many of those took longer than the limit. Each run of `full` has `smoke_passed_before`, when the smoke test last passed for that issue before it, and `smoke_let_it_through`: `true` when this one failed and the smoke test had passed on the same code. All are `null` when they cannot be told, as in a run from before `d9r check` said them |
-| `joint_tests` | each time a tester tried several merged changes together: `who`, `asked_at`, `ended_at`, `issues` and `working_seconds` |
+| `joint_tests` | each time the tester tried what was merged, as a whole: once at the end of a run. `who`, `asked_at`, `ended_at`, `issues` and `working_seconds` |
 | `filed` | the follow-ups filed in the run: `number`, `title`, `priority`, `state`, `at`, `by`, the `check` that found it (`review`, `test` or `joint test`) and the `issue` that was checked. The last three are `null` when they are not known |
 | `activity_seconds`, `activities_are` | what all agents together did while they worked, and that this is worked out. "What an agent did", below |
 | `issues`, `agents`, `missing` | below. Each of `missing` has `what` and `why` |
@@ -707,8 +699,8 @@ agent typed.
 An issue has `number`, `title`, `pull`, `developer`, and `started_before`: it was begun in an earlier run. An issue of
 two runs has in each the times of that run. Then its moments, `queued_at`, `started_at`, `ready_for_review_at`,
 `passed_at`, `accepted_at` and `merged_at`; `commit`, the one that was merged, and `merged_as`; `had_tester`,
-in this run or an earlier one; `no_tester_from`, whose word it was that it gets none: `owner`, `suggestion`, or `null` when it
-gets one or that is not known; `priority`; `lines`, `added` and `removed`; and its time, as below.
+a tester tried it by itself, in this run or an earlier one, which is so only in older runs, and `no_tester_from`, whose word it
+was there that it gets none: `owner`, `suggestion`, or `null`; `priority`; `lines`, `added` and `removed`; and its time, as below.
 
 **Its `rounds`** are each time it was built, reviewed, tested or merged, in order, also where two went on at once:
 
@@ -762,7 +754,7 @@ on. To list them all, look for that name in every run's folder. `d9r retro show 
 
 | Field | What it holds |
 |---|---|
-| `schema` | the version of these fields, now 1. It is raised when one is removed or changes its meaning, and not when one is added: an older file may lack some |
+| `schema` | the version of these fields, now 2, as in every document. The fields here are those of 1 as well: an older file may only lack some |
 | `made_at`, `took_seconds` | when it was made, and how long that took |
 | `runs` | the names of the runs it is about |
 | `looks_at` | `run`, `smoke`, or both |
@@ -788,7 +780,7 @@ same where the code had changed or is not known; and `full_not_known`, how many 
 
 | Field | What it holds |
 |---|---|
-| `check` | `review`, `test`, `joint test`, `smoke test` or `full test` |
+| `check` | `review`, `test`, which is a tester's of one issue, in older runs only, `joint test`, the tester's of the whole, `smoke test` or `full test` |
 | `group` | `automated`, `manual` or `review` |
 | `ran`, `seconds`, `tokens` | how often, and what it cost |
 | `by_hand`, `cut_off` | of a smoke test or a full test: how many of those were typed by hand and not as `d9r check`, and how many were stopped before they ended |
@@ -832,11 +824,10 @@ no tester tried.
 |---|---|---|
 | `d9r:setup` | Sets a project up, or brings it up to date: its type and page, its team, its labels | with you |
 | `d9r:file` | Files an issue, with a priority, into the backlog | with you |
-| `d9r:go` | Says go on issues, and for each whether its change gets a tester: what you said of it, or a suggestion. Also keeps your order to build some in a row | one command |
+| `d9r:go` | Says go on issues, and keeps your order to build some in a row | one command |
 | `d9r:grade` | Writes an issue's "Done when" with you, and records your yes | with you |
 | `d9r:answer` | Writes your answer, or your word on how to build it, on an issue | one command |
 | `d9r:hold` | Makes one issue wait for your yes before it is merged | one command |
-| `d9r:tester` | Says whether an issue's change gets a tester, by your word | one command |
 | `d9r:priority` | Changes how much an issue matters: `P0`, `P1` or `P2` | one command |
 | `d9r:accept` | Records that you tried a change and say yes | one command |
 | `d9r:back` | Moves an issue one step back: sends a change back, stops the building of one, or takes a go back | one command |
@@ -857,7 +848,7 @@ no tester tried.
 | Path | What it is |
 |---|---|
 | [`protocol.md`](protocol.md) | The primitives, the gates and the states, in full |
-| [`docs/inner-loop.md`](docs/inner-loop.md) | How an issue gets from your go to its merge, and who tests what when, as of January 1, 2027 |
+| [`docs/inner-loop.md`](docs/inner-loop.md) | How an issue gets from your go to its merge, and who tests what when, as of January 2, 2027 |
 | [`agents/`](agents/) | The orchestrator and the thinker |
 | [`skills/`](skills/) | The skills above |
 | [`bin/`](bin/), [`scripts/`](scripts/) | The `d9r` command: the board, teams, the timings of their runs and the retrospectives, project types, the tests of a project, the engine |

@@ -11,27 +11,27 @@ TODO: the package manager and its install line for a fresh copy (`bun install --
 the machine, and where the app is then seen: a window, the tray, the menu bar.
 
 ## Check it
-Three levels. What each is, when it is run and the limit of the smoke test: the Deliverator's `protocol.md`, "The levels
+Four levels. What each is, who runs it when, its limit, and how a test is written: the Deliverator's `protocol.md`, "The levels
 of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
 | Level | Command | It takes |
 |---|---|---|
 | **Unit tests** | TODO | not measured yet |
 | **Smoke test** | TODO | not measured yet |
+| **Integration tests** | TODO | not measured yet |
 | **Full test** | TODO | not measured yet |
 
-Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
-be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
-a test to make a change pass. A level this project has not got yet is written "none yet": making it is
-an issue, and until then the next level down counts for it.
+How a test starts the whole, uses it and stands in for what is outside it is in "Try a change", below. A level this project has
+not got yet is written "none yet": making it is an issue, and until then the next level down counts for it.
 
-The smoke test leaves the release build out: that alone is over the limit. To make the suite faster, before any test is
+The smoke test is the unit tests of both sides, without the release build: that alone is over the limit. An integration test starts
+the app under an identifier of its own, as below, and uses its window as a person does. To make the unit tests faster, before any test is
 left out: the page's test files in parallel (`bun test --parallel`; Vitest and Jest do it by themselves), and for the Rust side
 `cargo nextest run`, which runs the tests of all its crates at once, where `cargo test` takes one test program after the other.
 If it is still over the limit, the smoke test is the tests around the change: `cargo test -p <the crate that changed>`, and the
 page's test files by name.
 
-TODO: the three commands, in order where one needs another. Say what must
+TODO: the four commands, in order where one needs another. Say what must
 not run at the same time as a check.
 
 ## Try a change

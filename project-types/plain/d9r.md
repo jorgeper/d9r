@@ -8,21 +8,21 @@ such thing. `d9r project` lists the ones that are left.
 TODO: the command that starts it, and where it is then seen. What a fresh copy of the repo needs first.
 
 ## Check it
-Three levels. What each is, when it is run and the limit of the smoke test: the Deliverator's `protocol.md`, "The levels
+Four levels. What each is, who runs it when, its limit, and how a test is written: the Deliverator's `protocol.md`, "The levels
 of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
 | Level | Command | It takes |
 |---|---|---|
 | **Unit tests** | TODO | not measured yet |
 | **Smoke test** | TODO | not measured yet |
+| **Integration tests** | TODO | not measured yet |
 | **Full test** | TODO | not measured yet |
 
-Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
-be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
-a test to make a change pass. A level this project has not got yet is written "none yet": making it is
-an issue, and until then the next level down counts for it.
+How a test starts the whole, uses it and stands in for what is outside it is in "Try a change", below. A level this project has
+not got yet is written "none yet": making it is an issue, and until then the next level down counts for it.
 
-TODO: the three commands. How this project's suite is made faster when it is over the limit: the option that runs its test
+TODO: the four commands, and who the user is that an integration test plays: a person at a page or a command, or a program that calls
+it. How the unit tests are made faster when they are over the limit: the option that runs the test
 files in parallel. And only when it is still over: how the tests around a change are picked.
 
 ## Try a change

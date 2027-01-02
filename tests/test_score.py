@@ -34,7 +34,7 @@ Everything got merged, at a slightly high price, no serious bug known.
 | What       | How much                                                                  |
 |:-----------|:--------------------------------------------------------------------------|
 | Got        | 6 issues merged: 2 P1, 4 P2; 3,000 lines changed                          |
-| Paid       | 2 h 30 min, 42M tokens: developers 62%, review 14%, testers 14%, lead 10% |
+| Paid       | 2 h 30 min, 42M tokens: developers 62%, review 14%, testing 14%, lead 10% |
 | Each issue | 25 min and 7M tokens                                                      |
 
 ## 3. What the tests got me: 5.8
@@ -44,15 +44,15 @@ Everything got merged, at a slightly high price, no serious bug known.
 | Got  | 11 bugs found: 8 fixed before merge, 3 small ones filed for later  |
 | Paid | 51 min; 12M tokens for review and manual tests, the rest not known |
 
-| Check            | Min | Tokens | Found                    | Worth it?  |
-|:-----------------|----:|-------:|:-------------------------|:-----------|
-| **Automated**    |  10 |      ? | 1                        |            |
-| Smoke test       |   1 |      ? | nothing known            | can't tell |
-| Full test        |   9 |      ? | 1, fixed before merge    | yes        |
-| **Manual**       |  23 |   6.0M | 5                        |            |
-| Test of an issue |  12 |   2.5M | 2, fixed before merge    | yes        |
-| Joint test       |  11 |   3.5M | 3 small, filed for later | yes        |
-| **Review**       |  18 |   6.0M | 5, fixed before merge    | yes        |
+| Check             | Min | Tokens | Found                    | Worth it?  |
+|:------------------|----:|-------:|:-------------------------|:-----------|
+| **Automated**     |  10 |      ? | 1                        |            |
+| Smoke test        |   1 |      ? | nothing known            | can't tell |
+| Full test         |   9 |      ? | 1, fixed before merge    | yes        |
+| **Manual**        |  23 |   6.0M | 5                        |            |
+| Test of an issue  |  12 |   2.5M | 2, fixed before merge    | yes        |
+| Test of the whole |  11 |   3.5M | 3 small, filed for later | yes        |
+| **Review**        |  18 |   6.0M | 5, fixed before merge    | yes        |
 
 ## 4. What held it back
 
@@ -207,10 +207,16 @@ class Page(unittest.TestCase):
 
     def test_it_says_why_a_check_did_not_run_and_keeps_every_row(self):
         lines = page.page(sample("no-score"))
-        self.assertTrue(any(line.startswith("| Test of an issue |   - |      - | did not run: my order") for line in lines), lines)
+        self.assertTrue(any(line.startswith("| Test of an issue  |   - |      - | did not run: my order") for line in lines), lines)
         names = [line.split("|")[1].strip() for line in lines if line.startswith("|")]
         at = names.index("**Automated**")
-        self.assertEqual(names[at:at + 7], ["**Automated**", "Smoke test", "Full test", "**Manual**", "Test of an issue", "Joint test", "**Review**"])
+        self.assertEqual(names[at:at + 7], ["**Automated**", "Smoke test", "Full test", "**Manual**", "Test of an issue", "Test of the whole", "**Review**"])
+
+    def test_a_run_with_one_tester_has_no_row_for_the_test_of_an_issue(self):
+        doc = copy.deepcopy(sample("no-score"))
+        next(its for its in doc["return"] if its["check"] == "test")["why_not_run"] = "one tester tries the whole"
+        names = [line.split("|")[1].strip() for line in page.page(doc) if line.startswith("|")]
+        self.assertEqual(names[names.index("**Manual**"):][:3], ["**Manual**", "Test of the whole", "**Review**"])
 
     def test_no_line_is_too_wide_however_long_the_texts_are(self):
         doc, long = copy.deepcopy(sample("scored")), "a|b " * 90
@@ -258,7 +264,7 @@ class Page(unittest.TestCase):
     def test_two_checks_together_found_at_least_as_much_when_one_of_them_did(self):
         doc = sample("scored")
         next(its for its in doc["return"] if its["check"] == "full test")["at_least"] = True
-        self.assertIn("| **Automated**    |  10 |      ? | at least 1 ", "\n".join(page.page(doc)))
+        self.assertIn("| **Automated**     |  10 |      ? | at least 1 ", "\n".join(page.page(doc)))
 
 
 if __name__ == "__main__":

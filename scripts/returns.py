@@ -13,6 +13,7 @@ from timings import added, long, role
 CHECKS = ("review", "test", timings.JOINT, "smoke test", "full test")
 GROUPS = {"review": "review", "test": "manual", timings.JOINT: "manual", "smoke test": "automated", "full test": "automated"}
 BAD = ("P0", "P1")
+WHOLE = "one tester tries the whole"      # why no issue had a tester of its own
 
 
 def total(values):
@@ -121,10 +122,12 @@ def why_not(doc, check):
     if GROUPS[check] == "automated":
         return "nobody ran it"
     if check == timings.JOINT:
-        return "the team asked for none" if sum(bool(it["merged_at"]) for it in doc["issues"]) > 1 else "fewer than two changes were merged"
+        return "the team asked for none" if any(it["merged_at"] for it in doc["issues"]) else "nothing was merged"
     chose = {it.get("no_tester_from") for it in doc["issues"] if it["merged_at"] or it.get("ready_for_review_at")}
     if check == "test" and chose and chose <= {"owner", "suggestion"}:
         return "my order" if chose == {"owner"} else "no change was big or risky" if chose == {"suggestion"} else "my order, or no change was big or risky"
+    if check == "test" and any(it["merged_at"] for it in doc["issues"]):
+        return WHOLE
     return f"no change got as far as a {check}"
 
 

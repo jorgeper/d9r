@@ -286,7 +286,7 @@ class Timings(unittest.TestCase):
                 ("no-end", story().until(32), "died", 31), ("no-tokens-left", story().until(32).add(32, None, "run_done", outcome="out of budget"), "out of budget", 32)):
             with self.subTest(name):
                 doc = self.count(record, name)
-                self.assertEqual((doc["state"], doc["ended_at"], doc["seconds"], doc["schema"]), (state, at(minutes), minutes * 60, 1))
+                self.assertEqual((doc["state"], doc["ended_at"], doc["seconds"], doc["schema"]), (state, at(minutes), minutes * 60, 2))
                 self.assertEqual(doc["issues"][0]["merged_at"], at(34) if state == "finished" else None)
 
     def test_a_run_that_died_and_was_brought_back_was_down_in_between(self):
@@ -362,13 +362,26 @@ class Timings(unittest.TestCase):
     def test_an_issue_without_a_tester_waits_for_its_merge_once_it_is_reviewed(self):
         def label(minutes, name):
             return {"__typename": "LabeledEvent", "createdAt": at(minutes), "label": {"name": name}}
-        hub = GitHub()
-        hub.issue["events"].insert(0, label(-60, "no-tester"))
-        hub.pull["events"] = [label(5, "needs-review"), label(8, "review-passed"), {"__typename": "MergedEvent", "createdAt": at(34)}]
-        with mock.patch.object(board, "gh", hub):
-            issue, = self.count(Record().add(36, None, "run_done", outcome="quiescent"))["issues"]
-        self.assertEqual([(span["to"], span["for"]) for span in issue["spans"]][-2:], [(at(8), "review"), (at(34), "merge")])
-        self.assertEqual((issue["passed_at"], issue["had_tester"]), (at(8), False))
+        for name, said in (("an older run", [label(-60, "no-tester")]), ("one tester for the run", [])):
+            with self.subTest(name):
+                hub = GitHub()
+                hub.issue["events"] = said + hub.issue["events"]
+                hub.pull["events"] = [label(5, "needs-review"), label(8, "review-passed"), {"__typename": "MergedEvent", "createdAt": at(34)}]
+                with mock.patch.object(board, "gh", hub):
+                    issue, = self.count(Record().add(36, None, "run_done", outcome="quiescent"), name.replace(" ", "-"))["issues"]
+                self.assertEqual([(span["to"], span["for"]) for span in issue["spans"]][-2:], [(at(8), "review"), (at(34), "merge")])
+                self.assertEqual((issue["passed_at"], issue["had_tester"]), (at(8), False))
+
+    def test_the_one_tester_of_a_run_is_counted_when_only_one_change_was_merged(self):
+        hub = GitHub(more=[issue(8, -50, "The sum")])
+        hub.pull["events"] = [{"__typename": "MergedEvent", "createdAt": at(34)}]
+        for text, tried in (("Please look at the whole. Merged in this run: #7.", [[7]]), ("#7 is merged. Please test #8 now.", [])):
+            record = Record()
+            record.turn("tester-1", 38, 60, record.say(38, "lead", "tester-1", text))
+            with self.subTest(text), mock.patch.object(board, "gh", hub):
+                doc = self.count(record.add(61, None, "run_done", outcome="quiescent"), f"run-{len(tried)}")
+                self.assertEqual([one["issues"] for one in doc["joint_tests"]], tried)
+                self.assertEqual([one["working_seconds"] for one in doc["joint_tests"]], [22 * 60] * len(tried))
 
     def test_which_waits_came_from_the_owners_order_to_build_in_a_row(self):
         def label(minutes, name, on=True):
@@ -771,7 +784,7 @@ class Timings(unittest.TestCase):
     def test_a_run_that_is_not_there(self):
         self.assertEqual(self.d9r("timings"), ("Refused: This project's team has not been at work on this machine: there is no run to count.\n", 2))
         out, code = self.d9r("timings", "nope", "--json")
-        self.assertEqual((json.loads(out), code), ({"schema": 1, "command": "team timings", "result": "refused", "message": "This project has no run nope."}, 2))
+        self.assertEqual((json.loads(out), code), ({"schema": 2, "command": "team timings", "result": "refused", "message": "This project has no run nope."}, 2))
 
     def test_whoever_sees_the_end_keeps_them_and_says_the_lines(self):
         ended, dead = story().add(36, None, "run_done", outcome="quiescent"), story().until(32)

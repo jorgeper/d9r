@@ -20,6 +20,7 @@ import page            # noqa: E402
 import retro           # noqa: E402
 import returns         # noqa: E402
 import running         # noqa: E402
+import score           # noqa: E402
 import test_timings    # noqa: E402
 
 T = test_timings.T
@@ -112,7 +113,7 @@ class Retro(unittest.TestCase):
         self.assertIsNone(kept["scorecard"]["paid"]["tokens"])      # this run's were never counted
         self.assertEqual(kept["scorecard"]["held_back"][0], {"where": "orders", "answer": "yes", "why": "in a row: #7 waited", "issues": [7]})
         shown = json.loads(self.d9r("show", "--json")[0])
-        self.assertEqual((shown["command"], shown["schema"], shown["scorecard"], shown["recommendations"]), ("retro show", 1, kept["scorecard"], kept["recommendations"]))
+        self.assertEqual((shown["command"], shown["schema"], shown["scorecard"], shown["recommendations"]), ("retro show", 2, kept["scorecard"], kept["recommendations"]))
 
     def test_what_is_kept_has_the_fields_of_the_samples_that_another_program_is_built_against(self):
         folder = self.ended(record=checks(SMOKE, MISSED))
@@ -432,6 +433,26 @@ class Retro(unittest.TestCase):
         its = {row["check"]: row for row in returns.rows(doc(check="review"))}
         self.assertEqual((its["review"]["found"], its["review"]["noticed"], its["joint test"]["found"]), (0, 1, 0))
         self.assertEqual(returns.rows(doc(check="review", priority="P1"))[0]["found"], 1)
+
+    def test_one_tester_for_a_run_is_no_order_of_the_owners_and_no_test_of_an_issue_is_missed(self):
+        def row(check, **joint):
+            issue = {"number": 7, "merged_at": "3", "had_tester": False, "no_tester_from": None, "rounds": []}
+            doc = {"issues": [issue], "joint_tests": [{"who": "tester-1", "asked_at": "3", "issues": [7], "working_seconds": 1320}][:joint["ran"]],
+                   "agents": [{"name": "tester-1", "tokens": 9, "turns": 2}], "suites": {"smoke": {"runs": None}, "full": {"runs": None}}}
+            self.assertEqual(score.tested(doc), bool(joint["ran"]))
+            return next(its for its in returns.rows(doc) if its["check"] == check)
+        self.assertEqual([row("joint test", ran=1)[key] for key in ("ran", "seconds", "tokens")], [1, 1320, 9])
+        self.assertEqual((row("test", ran=1)["why_not_run"], row("joint test", ran=0)["why_not_run"]), ("one tester tries the whole", "the team asked for none"))
+
+    def test_the_timings_of_an_older_run_are_read_and_not_counted_again(self):
+        folder = self.ended()
+        running.counted(self.root, folder)
+        path = folder / "timings.json"
+        path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "schema": 1}), encoding="utf-8")
+        with mock.patch.object(running, "counted", side_effect=AssertionError("counted again")):
+            out, code = self.d9r("numbers")
+        self.assertEqual(code, 0, out)
+        self.assertIn("- delivered: 10. 1 of 1 issue merged", out)
 
     def test_a_check_that_found_nothing_once_is_not_called_useless(self):
         useless = verdicts(smoke_test="not worth it", full_test="worth it")

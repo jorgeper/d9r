@@ -57,13 +57,12 @@ gates", below). `build`, `ready` and `merge` are the team's own steps.
 | Primitive | What it means | Whose word it needs | How it is done | How it is recorded |
 |---|---|---|---|---|
 | **file** | Something is wrong or missing, and must not be lost. It goes to the backlog: nobody's work | anyone's: the owner's, or an agent's that found something | skill `d9r:file`, which writes the issue's text | a new issue with a priority, `P0`, `P1` or `P2` |
-| **go** | The owner wants this issue worked on now | the owner's only | command `d9r go` | the label `queued`, and `tester` or `no-tester` as a suggestion, or as the owner's word when they said it with the go |
+| **go** | The owner wants this issue worked on now | the owner's only | command `d9r go` | the label `queued` |
 | **grade** | The owner agrees to the checks that say the issue is resolved: its "Done when" | the owner's only | skill `d9r:grade`, an interview | a part "Done when" in the issue's text, and the label `grades-approved` |
 | **build** | The issue is built, checked, and brought to a pull request | the owner's go, and nothing more | the project's team, as its handbook says | the labels `in-progress`, then `ready` with a comment: what changed, and how to see it in one minute |
 | **answer** | The owner's reply to something an agent asked | the owner's only | command `d9r answer` | a comment on the issue, and `needs-owner` comes off |
 | **hold** | The owner wants to say yes to this one issue before it is merged, whatever its priority | the owner's only | command `d9r hold` | the label `ask-before-merge`. `d9r hold <number> --off` takes it off again |
 | **in a row** | The owner wants some issues built one after the other, and not at the same time. One of them is begun when no other one of the row is in work, in the order the owner named. A project has one row at a time | the owner's only | command `d9r go`, with `--in-a-row`, and `--at-once` to take issues out of the row again | the label `in-a-row` on each, and a comment with the order, but not on one that waits on the owner: its last comment stays what is asked. When all of them wait, it is on the first, and what is asked there is written again after it. The timings tell from it which waits the owner ordered |
-| **tester** | The owner wants a tester to try this one issue's change before it is merged, or wants none. It can be changed until the merge, and nothing waits for it | the owner's only. An agent may suggest, and the owner's word stands over that | command `d9r tester`, and with `--off` for none. Said with a go: `d9r go`, with `--owner-said-tester` or `--owner-said-no-tester` | the label `tester` or `no-tester`, and `owner-chose` |
 | **priority** | How much the issue matters is changed: `P0`, `P1` or `P2`. A `P0` has both gates from then on | the owner's only | command `d9r priority <number> <P0, P1 or P2>` | the priority label |
 | **accept** | The owner tried the change and says yes to it | the owner's only | command `d9r accept` | the label `accepted` |
 | **merge** | The change goes into `main`, and the issue is done | nobody's, when no gate holds it back | the project's team: its own merge gate | the issue is closed, and nothing of it is left behind: its branch is gone, here and on GitHub, and no folder is kept for it. The change brought its line under `## Unreleased` in `CHANGELOG.md` |
@@ -149,28 +148,74 @@ before, also a team that is at work already; only a team is not started.
 
 ## The levels of test
 
-What each level is, and when it is run, is the same in every project. The command of each is on the project's page,
-under "Check it".
+**Developers write and run unit tests, and try nothing by hand. One tester looks at the whole, once, at the end of a run. What
+only a person can judge is the owner's, before they install.** That, each level, and who runs it when, is the same in every project. The command of
+each is on the project's page, under "Check it".
 
-| Level | What it is | When whoever builds runs it |
+| Level | What it is | Who runs it, and when |
 |---|---|---|
-| **Unit tests** | The tests nearest to the change | All the time while building |
-| **Smoke test** | The quick check that the change has broken nothing. Where the app can be started in the time, it checks that too. **It has a limit: 30 seconds**, unless the page names another | While building, before a review is asked for, and after every fix |
-| **Full test** | Everything. It catches what the smoke test missed | **Once for a change, right before the merge**, on the branch as it will be merged. Again only when it failed, or when the change was altered after it |
+| **Unit tests** | The tests of one part, those nearest to the change | Whoever builds, all the time while building |
+| **Smoke test** | All the unit tests together, and what else is quick and starts nothing, such as the types or a build. **It has a limit: 30 seconds**, unless the page names another | Whoever builds, before a review is asked for and after every fix |
+| **Integration tests** | The tests of the whole project, used the way it is really used. **They have a limit: 2 minutes**, unless the page names another | The tester, at the end of a run |
+| **Full test** | Everything, the integration tests too | Whoever builds, **once for a change, right before the merge**, on the branch as it will be merged. Again only when it failed, or when the change was altered after it |
 
-**What the smoke test is** follows from how long the whole suite takes:
+**What the smoke test is** follows from how long the unit tests take:
 
-1. **The whole suite fits in the limit: it is the smoke test.** Nothing is picked, so nothing is missed by picking.
-2. **It does not: it is made faster first.** The test files are run in parallel, where the language has that, and the
+1. **All of them fit in the limit: they are the smoke test.** Nothing is picked, so nothing is missed by picking.
+2. **They do not: they are made faster first.** The test files are run in parallel, where the language has that, and the
    few tests that take most of the time are looked at.
-3. **Only when it is still over the limit are tests picked**, and the page says how: by name, where a changed file runs
+3. **Only when they are still over the limit are tests picked**, and the page says how: by name, where a changed file runs
    the test file that belongs to it, or by following the code, where a tool finds the tests that use what changed. The
    developer always adds the tests of anything else the change could affect.
 
 **`d9r check` measures it.** It runs the page's command of a level and says how long it took. The times on a page are
 written by it, with `--write`, and are never a guess. A page that needs another limit has a line of its own under
-"Check it": `Smoke limit: 45 seconds`. A smoke test over its limit is the owner's to hear of: an agent that runs it while
-the owner is not there adds `--as <its name>`, and the command puts it on the list of what waits on the owner, once.
+"Check it": `Smoke limit: 45 seconds`, or `Integration limit: 3 minutes`. A smoke test over its limit is the owner's to hear of: an agent
+that runs it while the owner is not there adds `--as <its name>`, and the command puts it on the list of what waits on the owner, once.
+
+### How a test is written
+
+**Every test**
+
+1. Uses no real account, no internet and none of the owner's files.
+2. Waits for a thing, never for a length of time. If time itself matters, it uses a clock the test can move. Looking again and
+   again until the thing is there is right; sleeping once and then checking is not.
+3. Has its own folder, port and made-up data, and cleans up after itself, also when it fails.
+4. Checks the result, not how the code got there.
+5. Is never weakened, skipped or removed to get to green.
+
+**Unit tests, by the developer**
+
+6. Are written with the code, test first, starting from the lines of "Done when" that a unit test proves.
+7. Test one part of the project, with everything outside the project mocked. The whole is never started.
+8. Cover each of those lines, each case where the code acts differently (normal, empty, at the limit, failing), and each bug
+   fixed. A bug's test fails without the fix.
+9. Don't cover how something looks, what a library does, or the same case twice.
+10. Are usually 3 to 10 for a change. Above 15, the developer says why.
+11. Share one mock for each outside thing, kept in the repo.
+12. All run together within 30 seconds.
+
+**Integration tests, by the tester**
+
+13. Run the whole project the way it is really used, on made-up data.
+14. Each follow one thing its user does with it, from start to end. The user can be a person or another program.
+15. Cover only what a unit test can't: the parts working together.
+16. Use only what that user can reach: a screen, a command, an API. Never the inner parts.
+17. Don't judge what only a person can, like how something looks, sounds or feels.
+18. Are about 10 in all, at most three new ones in a run. Extending one that exists comes first.
+19. All run together within 2 minutes.
+
+**Trying by hand**
+
+20. Only the tester does, for 10 of its 30 minutes, once in a run.
+21. There are no throwaway scripts. A check worth scripting becomes a test in the repo.
+
+**Who checks, and what a project says**
+
+22. The reviewer checks a change's tests against these rules, and sends back missing ones and extra ones. A new fixed wait with
+    no good reason beside it is sent back.
+23. The project's page, `d9r.md`, says how the whole is started for a test, how a test uses it, which mocks there are ("The test
+    copy", below), and which commands run the tests. It can set other limits than those in 12, 18 and 19.
 
 ## The retrospective after a run
 
@@ -189,7 +234,7 @@ It files nothing: each recommendation waits for the owner's yes to that very one
 
 ## The test copy
 
-To try a change, an agent needs a copy of the project that runs apart from the real one. How it is made is the project's,
+An integration test, and whoever tries the project by hand, needs a copy of the whole that runs apart from the real one. How it is made is the project's,
 and is kept in its repo, so that it is made once and not by every agent again. Its page says where, in a table under "Try a
 change":
 
@@ -198,8 +243,8 @@ change":
 | **Start a test copy** | one command: it makes the copy with sample data, starts it, and prints where it is seen. Two copies can run at once |
 | **Clean up after it** | one command: it stops what the first one started and deletes the copy's data, also after a crash |
 | **Kept apart from** | the owner's real data, and the owner's logins: how each is kept away. **What cannot be kept apart is named here**, so that nobody takes it for safe |
-| **Stand-ins** | the folder with what plays an outside program or service |
-| **Page driver** | the script that opens the page and uses it |
+| **Stand-ins** | the mocks: the folder with what plays an outside program or service, for the unit tests and for this copy |
+| **Page driver** | how a test uses the copy as its user does: the script that opens the page and uses it, or, where there is no page, the one that calls its command or its API |
 
 Every row is there. What the project has not got yet is "none yet", and what it has no use for is "not needed", with the
 reason. A home folder of its own does not keep a copy from the logins: a program that it starts can still find those of
@@ -233,8 +278,7 @@ own work with. They are not primitives: the owner never asks for them.
 | `d9r ready` | the team's agent that built it | `ready`, and the comment that says what changed |
 | `d9r ask` | an agent that cannot go on without the owner | a comment that starts `Question:`, with the options and what it will do without an answer, and `needs-owner` |
 | `d9r note` | an agent that adds something to an issue, as the thinker does after a conversation | a comment signed with its name. Nothing waits, and no label changes |
-| `d9r tester --suggested` | a team's agent, when a change turns out otherwise than was suggested | `tester` or `no-tester`, and a comment that says why. Refused when the owner chose |
-| `d9r grades` | the `d9r:grade` skill, and a team's tester | the part "Done when", and with `--approved` the label `grades-approved` |
+| `d9r grades` | the `d9r:grade` skill | the part "Done when", and with `--approved` the label `grades-approved` |
 | `d9r merged` | the team's merge gate | the issue is closed. Refused while a gate holds it back |
 | `d9r where` | anyone | nothing: it prints the folder this page and the reference teams are in |
 | `d9r gates` | anyone | nothing: it says which gates an issue has, and with `--json` which steps it goes through |

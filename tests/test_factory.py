@@ -57,12 +57,12 @@ class Labels(unittest.TestCase):
         return labels, wrote
 
     def test_a_label_that_exists_gets_todays_description_and_keeps_its_colour(self):
-        labels, _ = self.prepared({"test-passed": ("Every line of Done when holds", "00ff00")})
-        self.assertEqual(labels["test-passed"], [self.factory.OWN["test-passed"], "00ff00"])
+        labels, _ = self.prepared({"review-passed": ("Every line of Done when holds", "00ff00")})
+        self.assertEqual(labels["review-passed"], [self.factory.OWN["review-passed"], "00ff00"])
 
     def test_a_label_that_is_missing_is_created(self):
-        labels, _ = self.prepared({"test-passed": ("Every line of Done when holds", "00ff00")})
-        self.assertEqual(labels["test-failed"], [self.factory.OWN["test-failed"], "D4C5F9"])
+        labels, _ = self.prepared({"review-passed": ("Every line of Done when holds", "00ff00")})
+        self.assertEqual(labels["review-failed"], [self.factory.OWN["review-failed"], "D4C5F9"])
         self.assertEqual(labels["dev-1"], ["Whose it is", "D4C5F9"])
 
     def test_a_label_that_is_not_the_teams_own_is_left_alone(self):
@@ -73,21 +73,7 @@ class Labels(unittest.TestCase):
 
 
 class Gate(unittest.TestCase):
-    def test_a_change_that_went_back_to_review_or_test_is_not_merged_on_its_old_result(self):
-        for again in ("needs-review", "needs-test"):
-            pull = {"title": "A change", "state": "OPEN", "baseRefName": "main", "headRefName": "issue-7-a-change",
-                    "mergeable": "MERGEABLE", "body": "Refs #7",
-                    "labels": [{"name": name} for name in ("dev-1", "review-passed", "test-passed", again)]}
-            with self.subTest(again), tempfile.TemporaryDirectory() as home:
-                factory = load(pathlib.Path(home))
-                with mock.patch.object(factory, "gh", return_value=pull) as gh:
-                    said, refused = factory.merge("dev-1", 12, "what changed")
-                self.assertEqual((said, refused), (f"Pull request #12 is not merged: it has the label `{again}`.", True))
-                gh.assert_called_once()
-
-
-class WhoGetsATester(unittest.TestCase):
-    """One pull request, #12 for issue #7, before the tools `tester` and `merge`. What they write is kept, not sent."""
+    """One pull request, #12 for issue #7, before the tool `merge`. What it writes is kept, not sent."""
 
     def setUp(self):
         home = tempfile.TemporaryDirectory()
@@ -99,13 +85,12 @@ class WhoGetsATester(unittest.TestCase):
             patch = mock.patch.object(factory, name, stand_in, create=True)
             patch.start()
             self.addCleanup(patch.stop)
-        self.small, self.big = factory.BIG - 1, factory.BIG
+        self.change("dev-1", "review-passed")
 
-    def change(self, lines, *issue, pull=("dev-1", "review-passed")):
-        self.issue = {"P1", "in-progress", *issue}
+    def change(self, *labels, body="Refs #7"):
+        self.issue = {"P1", "in-progress"}
         self.pull = {"number": 12, "title": "A change", "state": "OPEN", "baseRefName": "main", "headRefName": "issue-7-a-change",
-                     "mergeable": "MERGEABLE", "body": "Refs #7", "additions": lines - 1, "deletions": 1,
-                     "labels": [{"name": name} for name in pull]}
+                     "mergeable": "MERGEABLE", "body": body, "labels": [{"name": name} for name in labels]}
 
     def gh(self, *parts, read=True):
         if parts[:2] == ("pr", "merge"):
@@ -114,61 +99,32 @@ class WhoGetsATester(unittest.TestCase):
 
     def step(self, *parts, text=None):
         self.steps.append(parts[0])
-        if parts[0] == "tester":
-            self.issue = self.issue - {"no-tester"} | {"tester"}
         if parts[0] == "ready":
             self.issue = self.issue - {"in-progress"} | {"ready"}
         return "done", False
 
-    def test_the_number_for_big_is_read_from_the_handbook_which_says_it_once(self):
-        page = (TEAM / "HANDBOOK.md").read_text(encoding="utf-8")
-        self.assertGreater(self.factory.BIG, 0)
-        self.assertEqual(page.count(str(self.factory.BIG)), 1)
+    def merge(self, caller="dev-1"):
+        return self.factory.merge(caller, 12, "what changed")
 
-    def test_a_small_change_without_a_tester_is_merged_after_its_review(self):
-        for issue in (["no-tester"], ["no-tester", "owner-chose"]):
-            with self.subTest(issue):
-                self.steps.clear(), self.merged.clear()
-                self.change(self.small, *issue)
-                self.assertIn("gets no tester", self.factory.tester("dev-1", 12, "")[0])
-                self.assertFalse(self.factory.merge("dev-1", 12, "what changed")[1])
-                self.assertEqual((self.merged, self.steps), ([12], ["ready", "merged"]))
+    def test_a_reviewed_change_is_merged_and_nothing_asks_for_a_tester(self):
+        self.assertFalse(self.merge()[1])
+        self.assertEqual((self.merged, self.steps), ([12], ["ready", "merged"]))
+        self.assertEqual({tool["name"] for tool in self.factory.TOOLS} & {"tester", "grades"}, set())
+        self.assertFalse([name for name in self.factory.OWN if "test" in name])
 
-    def test_one_that_gets_a_tester_is_not_merged_before_its_test(self):
-        for issue in (["tester"], ["tester", "owner-chose"], []):
-            with self.subTest(issue):
-                self.change(self.small, *issue)
-                said, refused = self.factory.merge("dev-1", 12, "what changed")
-                self.assertTrue(refused)
-                self.assertIn("has no label `test-passed`", said)
+    def test_a_change_that_went_back_to_review_is_not_merged_on_its_old_result(self):
+        self.change("dev-1", "review-passed", "needs-review")
+        self.assertEqual(self.merge(), ("Pull request #12 is not merged: it has the label `needs-review`.", True))
         self.assertEqual((self.merged, self.steps), ([], []))
-        self.change(self.big, "tester", pull=("dev-1", "review-passed", "test-passed"))
-        self.assertFalse(self.factory.merge("dev-1", 12, "what changed")[1])
 
-    def test_a_change_that_outgrew_a_suggestion_gets_a_tester_and_it_is_said_once(self):
-        for lines, risk, why in ((self.big, "", f"{self.big} lines"), (self.small, "it changes how people sign in", "sign in")):
-            with self.subTest(why):
-                self.steps.clear(), self.told.clear()
-                self.change(lines, "no-tester")
-                for _ in range(2):
-                    self.assertIn("gets a tester", self.factory.tester("reviewer-1", 12, risk)[0])
-                self.assertTrue(self.factory.merge("dev-1", 12, "what changed")[1])
-                self.assertEqual((self.steps, [to for to, _ in self.told], self.merged), (["tester"], ["lead"], []))
-                self.assertIn(why, self.told[0][1])
-
-    def test_a_developer_that_did_not_ask_is_stopped_at_the_merge(self):
-        self.change(self.big, "no-tester")
-        self.assertTrue(self.factory.merge("dev-1", 12, "what changed")[1])
-        self.assertEqual((self.steps, self.merged), (["tester"], []))
-
-    def test_the_owners_no_stands_and_the_size_and_the_risk_are_reported_once_each(self):
-        self.change(self.big, "no-tester", "owner-chose")
-        self.assertIn("gets no tester", self.factory.tester("dev-1", 12, "")[0])
-        self.assertIn("gets no tester", self.factory.tester("reviewer-1", 12, "it can lose data")[0])
-        self.pull["additions"] += 5
-        self.assertFalse(self.factory.merge("dev-1", 12, "what changed")[1])
-        self.assertEqual((self.steps, self.merged), (["note", "note", "ready", "merged"], [12]))
-        self.assertIn("lose data", self.told[1][1])
+    def test_the_testers_own_tests_are_merged_once_reviewed_and_belong_to_no_issue(self):
+        self.change("tester-1", "needs-review", body="A test of a whole order.")
+        self.assertTrue(self.merge("tester-1")[1])
+        self.change("tester-1", "review-passed", body="A test of a whole order.")
+        self.assertFalse(self.merge("tester-1")[1])
+        self.assertEqual((self.merged, self.steps, [to for to, _ in self.told]), ([12], [], ["lead"]))
+        self.change("dev-1", "review-passed", body="No issue.")
+        self.assertIn("names no issue", self.merge()[0])
 
 
 if __name__ == "__main__":

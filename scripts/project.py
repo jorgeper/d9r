@@ -36,7 +36,7 @@ ORIGIN = pathlib.Path(".d9r") / "type.json"
 PARTS = ("Run it", "Check it", "Try a change", "Do not change", "Limits", "Team", "Release", "Install")
 TEST_COPY = ("Start a test copy", "Clean up after it", "Kept apart from", "Stand-ins", "Page driver")    # protocol.md, "The test copy"
 NEEDED = {"Run it": "a team cannot start the project", "Check it": "nobody can tell whether a change is ready",
-          "Try a change": "a tester cannot look at a change", "Release": "no version can be cut",
+          "Try a change": "nobody can try the whole, by a test or by hand", "Release": "no version can be cut",
           "Install": "nothing can be installed"}
 
 
@@ -118,6 +118,10 @@ def behind(text):
         return [*said, "\"Check it\" has no table of the levels of test that d9r check can read"]
     if re.search(r"^\|.*who runs it", part or "", re.I | re.M):
         said.append("\"Check it\" has a column for who runs each level: the protocol says that now, and the column comes out")
+    missing = [name for level, name in check.LEVELS.items() if level not in found]
+    if part and missing:
+        said.append(f"\"Check it\" has no row for: {', '.join(missing)}. What each level is, is in protocol.md, \"The levels of test\", and "
+                    "one that the project has not got yet is written \"none yet\"")
     for level, row in found.items():
         name = check.LEVELS[level].lower()
         try:
