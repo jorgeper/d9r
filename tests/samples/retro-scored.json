@@ -8,7 +8,7 @@
     "run",
     "smoke"
   ],
-  "by_itself": true,
+  "by_itself": false,
   "took_seconds": 312,
   "where_it_went": "Most of the time went into building, and 41 minutes of it into waiting for the issue before.",
   "since_last": "",

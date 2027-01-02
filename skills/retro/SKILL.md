@@ -1,6 +1,6 @@
 ---
 name: retro
-description: Make the retrospective of a team's run that is over, or of several - one page with its score, what it gave and cost, what each kind of check was worth, what held it back, and at most four recommendations - or show the last one, or the details of a recommendation, or keep the owner's yes or no to one of them, or their "no retrospective this time". It takes at most 10 minutes and 400,000 tokens, which is said to the owner before it is started. Use when the owner asks "what should we do differently", "make a retrospective of the last run", "how good was that run", "tell me more about 2", "how could the team be faster", "look back at the last three runs", "is the smoke test still right", and for their word on a recommendation; and after a run, when the line `RETROSPECTIVE` says that it gets one.
+description: Make the retrospective of a team's run that is over, or of several - one page with its score, what it gave and cost, what each kind of check was worth, what held it back, and at most four recommendations - or show the last one, or the details of a recommendation, or keep the owner's yes or no to one of them. It takes at most 10 minutes and 400,000 tokens, which is said to the owner before it is started. Use when the owner asks "what should we do differently", "make a retrospective of the last run", "how good was that run", "tell me more about 2", "how could the team be faster", "look back at the last three runs", "is the smoke test still right", and for their word on a recommendation; and after a run, once they said yes to the offer of one. Never without their word.
 argument-hint: '[the runs by name, or "the last 3": the newest run that is over when none is named] [only the smoke test | only the run]'
 model: sonnet
 context: fork
@@ -18,8 +18,7 @@ you, and you file nothing.
 What you were asked: $ARGUMENTS
 
 **When it is the owner's word** on a recommendation ("yes to 2", "no to the first, the tests are worth
-it"), "no retrospective this time", or a question about the last one ("how good was it", "tell me more about 2"), this page's last
-part is all you do.
+it"), or a question about the last one ("how good was it", "tell me more about 2"), this page's last part is all you do.
 
 ## Making one
 
@@ -28,7 +27,6 @@ part is all you do.
        d9r retro numbers                   # the newest run that is over
        d9r retro numbers <run> <run>       # the ones that were named
        d9r retro numbers --last 3          # the last few
-       d9r retro numbers --after-run <run> # asked with "after the run <run>": nobody asked, a run has just ended
 
    With `--only smoke` when only the smoke test was asked for, and `--only run` when only the run was. Else it is both.
    It counts everything: do not count again, and explain a number only by other numbers that are there. When it refuses or
@@ -118,10 +116,9 @@ Plain words for the owner, short, an issue by its number. Every text is one line
     d9r retro show <run>                                # of an earlier run
     d9r retro show --details                            # every recommendation in full, and what the owner said to it
     d9r retro decide <n> yes|no "<the owner's words>"
-    d9r retro skip "<the owner's words>"                # none by itself after the run that is at work
 
 Asked about one of them, give its part of the details, as it is. An older one has no score: say so, and work none out.
 
-`decide` and `skip` only on the owner's own word, for each one by itself: a yes to one is not a yes to the next. Your answer is what the command
+`decide` only on the owner's own word, for each one by itself: a yes to one is not a yes to the next. Your answer is what the command
 printed, as it is. After a yes that is the text of the issue, which the owner sees before anybody files it, and how it goes
 on from there: with the `d9r:file` skill, in the session the owner is in. You do not file it.

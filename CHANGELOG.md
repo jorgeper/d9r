@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The page of a retrospective ends with how long it took to make, and whether that was within its limit of 10 minutes. Earlier ones
+  say it too when they are shown again.
+- After a run of a team the retrospective is only offered, in the last line of the report, with its limit. It is made when you say
+  yes, and not before. A run too short to learn from, and a project whose page says `Retrospective after a run: no`, get no offer.
+  "No retrospective this time" is no longer needed, and `d9r retro skip` is gone, as is `--after-run` of `d9r retro numbers`.
 - `d9r team revive`, given again while the run is already being brought back, is refused before it ends anything. It used to end
   the program that was just coming back, and the run could then stay down. A run whose earlier revive died on the way can be
   brought back again.

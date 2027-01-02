@@ -195,8 +195,15 @@ class Score(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_it_is_the_page_that_was_agreed(self):
         lines = page.page(sample("scored"))
-        self.assertEqual("\n".join(lines[:-2]) + "\n", PAGE)
-        self.assertIn("Nothing was changed or filed", lines[-1])
+        self.assertEqual("\n".join(lines[:-4]) + "\n", PAGE)
+        self.assertIn("Nothing was changed or filed", lines[-3])
+
+    def test_its_last_line_is_how_long_it_took_to_make_and_whether_that_was_over_its_limit(self):
+        for took, said in ((45, "45 s, within"), (248, "4 min 8 s, within"), (600, "10 min 0 s, within"), (601, "10 min 1 s, over"), (4000, "66 min 40 s, over")):
+            for name, change in (("scored", {}), ("no-score", {}), ("scored", {"scorecard": None, "looks_at": ["smoke"]})):
+                with self.subTest(took, name=name, **change):
+                    self.assertEqual(page.page({**sample(name), **change, "took_seconds": took})[-1],
+                                     f"Making this retrospective took {said} its limit of 10 minutes.")
 
     def test_it_says_why_a_check_did_not_run_and_keeps_every_row(self):
         lines = page.page(sample("no-score"))
