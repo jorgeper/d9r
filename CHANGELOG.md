@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `d9r team revive`, given again while the run is already being brought back, is refused before it ends anything. It used to end
+  the program that was just coming back, and the run could then stay down. A run whose earlier revive died on the way can be
+  brought back again.
+
 ## 0.11.0 - 2027-01-01
 
 - The result of a smoke test or a full test is no longer lost when the tests print a lot. `d9r check` keeps a small record of each
