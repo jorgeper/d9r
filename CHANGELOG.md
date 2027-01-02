@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.12.0 - 2027-01-02
+
 - **The rules about tests are nine, and they are the same in every project**: `protocol.md`, "The levels of test". Every agent of the
   software factory gets them, and no other page says them again. A project's page that says its own rules about tests can take them out.
 - **A run of the software factory has no tester, unless you ask for one**, in words: "I want a tester this time". It then tries
