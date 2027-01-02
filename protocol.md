@@ -84,7 +84,7 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 | **project** | See the project types, and what this project's page, `d9r.md`, still lacks | nobody's | command `d9r project` | nothing: it only reads |
 | **set a project up** | The page and the files of a project type are copied into the project | the owner's | command `d9r project add` | `d9r.md` and the type's files in the repo, and `.d9r/type.json`: which type, and of which version |
 | **update a project** | The project's files are brought up to their type, and what was changed in the project is kept. Where both changed the same place the project's words stay, until it is settled and recorded with `--carried-over`, which is refused when the update did not name that place against the version installed now. A file that was taken out here and changed in the type is such a place | the owner's | command `d9r project update` | the same files |
-| **check** | One level of the project's tests is run and timed, the smoke test unless another is named, and a smoke test over its limit is said ("The levels of test", below) | nobody's | command `d9r check` | a small record of the check, in the repo's git folder on this machine, for the timings of a run; with `--write` the time on the project's page; and with `--as <agent>` a smoke test over its limit as an issue that waits on the owner |
+| **check** | One level of the project's tests is run and timed, the smoke test unless another is named, and a smoke test over its limit is said ("The levels of test", below) | nobody's | command `d9r check` | a small record of the check, in the repo's git folder on this machine, for the merge gate and the timings of a run; with `--write` the time on the project's page; and with `--as <agent>` a smoke test over its limit as an issue that waits on the owner |
 | **team** | See the reference teams, and the teams this project has | nobody's | command `d9r team` | nothing: it only reads |
 | **add a team** | A reference team is copied into the project, as it is | the owner's | command `d9r team add` | the folder `team/<name>/` in the repo, with `reference.json`: which reference it came from, and of which version |
 | **update a team** | A copy is brought up to its reference, in the same way | the owner's | command `d9r team update` | the same folder, and its `reference.json` |
@@ -156,7 +156,7 @@ under "Check it".
 | **Unit tests** | The tests nearest to the change | Whoever builds, while building |
 | **Smoke test** | The quick check that the change has broken nothing. Where the app can be started in the time, it checks that too. **It has a limit: 30 seconds**, unless the page names another | Whoever builds: while building, before a review is asked for, and after every fix |
 | **Integration tests** | The whole project, started and used as it really is. Optional: rule 9, below. The page of a project that has them gives their command a row of its own | The tester, at the end of a run |
-| **Full test** | Everything. It catches what the smoke test missed | Whoever builds: **once for a change, right before the merge**, on the branch as it will be merged. Again only when it failed, or when the change was altered after it |
+| **Full test** | Everything. It catches what the smoke test missed | Whoever builds: **once for a change, right before the merge**, on the branch as it will be merged. Again only when it failed, when the change was altered after it, or when `main` moved on |
 
 **What the smoke test is** follows from how long the whole suite takes:
 
@@ -248,6 +248,7 @@ own work with. They are not primitives: the owner never asks for them.
 | `d9r note` | an agent that adds something to an issue, as the thinker does after a conversation | a comment signed with its name. Nothing waits, and no label changes |
 | `d9r grades` | the `d9r:grade` skill | the part "Done when", and with `--approved` the label `grades-approved` |
 | `d9r merged` | the team's merge gate | the issue is closed. Refused while a gate holds it back |
+| `d9r requeue` | the team's merge gate, when the change was taken out of `main` again | the issue is open and `queued` again, with a comment that says what was found, and `accepted` is off. Refused for one that was not merged |
 | `d9r where` | anyone | nothing: it prints the folder this page and the reference teams are in |
 | `d9r gates` | anyone | nothing: it says which gates an issue has, and with `--json` which steps it goes through |
 

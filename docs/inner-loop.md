@@ -25,8 +25,8 @@ back at. It is a picture of one day and sets no rules: where it differs from [`p
   follow the handbook and have tools of their own.
 - The handbook says *when* the smoke test is run. The project's page says *which command* that is.
 - The protocol wins over the handbook. Your comment on an issue can change how that one issue is built.
-- The tools hold many of the rules by refusing: a change is not merged without a passed review, or without your yes where
-  that is needed.
+- The tools hold many of the rules by refusing: a change is not merged without a passed review, without a passed full test of
+  exactly that code, or without your yes where that is needed.
 
 ## The loop, for one issue
 
@@ -52,7 +52,14 @@ flowchart LR
 
 When the queue is empty and the last change is merged, the one tester tries all that was merged together, by hand and once. It also
 writes and runs the integration tests, in a project that asks for them.
-Then the lead writes its report in the issue labelled `team-log`, and the team stops by itself.
+
+| The tester finds | What happens |
+|---|---|
+| A serious bug | It is fixed in the same run, once. When that does not help, the change is taken out of `main` again and its issue is back in the queue |
+| Small bugs | They go into one new issue, which waits for your go |
+
+Then the lead writes its report in the issue labelled `team-log`, and the team stops by itself. The orchestrator tells you whether
+it ended green, and what to look at before you install.
 
 **Where the loop waits for you:**
 
@@ -74,7 +81,7 @@ There are two types of test:
 |---|---|---|---|
 | Automated | **Unit** | Developer | While building, as often as it wants |
 | Automated | **Smoke** | Developer | While building, before the review, and after every fix |
-| Automated | **Full** | Developer | Once, right before the merge. Again only when it failed, or when the change was altered after it |
+| Automated | **Full** | Developer | Once, right before the merge. Again only when it failed, when the change was altered after it, or when `main` moved on |
 | Automated | **Integration**, where the project has them | Tester | At the end of the run |
 | Manual | **Use it**, looking for what the tests miss | Tester | Once, at the end of the run |
 | Manual | **Try it yourself**, and accept it | You | Before the merge, for a `P0` or when you said "ask me first" |
@@ -94,9 +101,6 @@ The reviewer is not in the table: a reviewer reads, and tests nothing. The nine 
 | Which command is it, and what is in it? | The project's page, which is yours |
 | Is it fast enough? | `d9r check` measures it. When an agent of the team finds it over the limit, you get an issue |
 | Does it still catch what matters? | The retrospective: it names what the full test caught after smoke had passed |
-
-**Not held by a tool:** the handbook asks for the full test before each merge, but the merge tool does not check that it
-was run.
 
 ## The retrospective
 

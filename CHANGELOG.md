@@ -7,6 +7,12 @@
 - A run of the software factory has one tester, who tries the whole once, after the last merge. There is no tester for a single issue
   any more, so a go asks and suggests nothing about one: `d9r tester`, its skill, and what `d9r go` took about a tester are gone.
   **Update the team of a project before its next run** ("Bring this project up to date"): an older copy asks for what is gone.
+- **The software factory merges nothing before all its tests passed** on exactly that code: its tool `merge` looks for a passed full
+  test, or for a smoke test where the project's page has no full one, and merges nothing where the page names neither. A test that
+  fails once and then passes does not stop a merge: it is noted in one issue, "Tests that fail now and then".
+- **A run ends green.** A serious bug that the tester finds is fixed in the same run, once. When that does not help, the change is
+  taken out of `main` again and its issue is back in the queue, with what was found. Small bugs go into one new issue that waits for
+  your go. The report says whether the run ended green, and what to look at before you install.
 - A project can have **integration tests**, and needs none: where its page names a command for them, `d9r check integration` runs it.
 - For another program: the JSON documents are schema 2, since an issue has no `tester` any more. The timings and retrospectives of
   earlier runs can still be read.

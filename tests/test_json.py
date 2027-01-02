@@ -296,17 +296,20 @@ class Go(Commands):
     """The owner's go, and their order to build in a row. The labels of two issues, as the commands change them."""
 
     def setUp(self):
-        self.labels, self.comments = {7: {"P1"}, 9: {"P2"}}, []
+        self.labels, self.comments, self.state = {7: {"P1"}, 9: {"P2"}}, [], ("OPEN", "")
 
     def gh(self, *args, mutate=False, check=True):
         if args[:2] == ("issue", "view"):
-            return json.dumps({"number": int(args[2]), "title": "An issue", "body": "", "state": "OPEN", "url": "",
+            return json.dumps({"number": int(args[2]), "title": "An issue", "body": "", "url": "",
+                               "state": self.state[0], "stateReason": self.state[1],
                                "comments": [{"body": body} for number, body in self.comments if number == int(args[2])],
                                "labels": [{"name": name} for name in sorted(self.labels[int(args[2])])]})
         if args[:2] == ("issue", "edit"):
             mine = self.labels[int(args[2])]
             mine.update(name for flag, name in zip(args, args[1:]) if flag == "--add-label")
             mine.difference_update(name for flag, name in zip(args, args[1:]) if flag == "--remove-label")
+        if args[:2] == ("issue", "reopen"):
+            self.state = ("OPEN", "REOPENED")
         if args[:2] == ("issue", "comment"):
             self.comments.append((int(args[2]), pathlib.Path(args[-1]).read_text(encoding="utf-8")))
         return ""
@@ -322,6 +325,19 @@ class Go(Commands):
             with self.subTest(gone):
                 self.assertEqual(self.say(*gone)[1], 2)
         self.assertFalse([name for name in board.LABELS if "tester" in name or name == "owner-chose"])
+
+    def test_an_issue_whose_change_was_taken_out_of_main_is_open_and_queued_again_with_what_was_found(self):
+        self.labels[7], self.state = {"P0", "grades-approved", "accepted"}, ("CLOSED", "COMPLETED")
+        out, code = self.say("requeue", "7", "--as", "dev-1", "--body", "The cart lost an order.")
+        self.assertEqual((code, self.labels[7], self.state[0]), (0, {"P0", "grades-approved", "queued"}, "OPEN"), out)
+        self.assertEqual(self.comments, [(7, "**dev-1:** Back in the queue: The cart lost an order.")])
+
+    def test_an_agent_puts_nothing_in_the_queue_that_was_not_merged(self):
+        for state in (("OPEN", ""), ("CLOSED", "NOT_PLANNED")):
+            with self.subTest(state=state):
+                self.state = state
+                self.assertEqual(self.say("requeue", "7", "--as", "dev-1", "--body", "Why not.")[1], 2)
+                self.assertEqual((self.labels[7], self.comments), ({"P1"}, []))
 
     def test_the_owners_order_to_build_in_a_row_is_on_every_issue_until_it_is_taken_back(self):
         out, _ = self.say("go", "9", "7", "--in-a-row")

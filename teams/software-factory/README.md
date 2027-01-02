@@ -1,6 +1,6 @@
 # The software factory
 
-A team of eight that works through the issues the owner has queued: a developer builds each one with its unit tests, another model reviews it once, and it is merged into main. At the end of the run one tester tries the whole.
+A team of eight that works through the issues the owner has queued: a developer builds each one with its unit tests, another model reviews it once, and it is merged into main. At the end of the run one tester tries the whole, and what it finds broken is fixed once or taken out again.
 
 | Who | How many | Runs on |
 |---|---|---|
@@ -15,7 +15,8 @@ queue wakes few of them. The team stops by itself when the queue is empty, and a
 ## What it needs from a project
 
 - **`d9r.md`**, at the top of the repo, with "Run it", "Check it", "Try a change", "Do not change" and
-  "Limits" filled in. It is the only thing the team knows about the project.
+  "Limits" filled in. It is the only thing the team knows about the project. Where "Check it" names no command that runs all
+  the tests, nothing can be merged.
 - A `CHANGELOG.md` with a part `## Unreleased`.
 - On the machine: the swarm engine (`d9r engine`), `gh` signed in, and the agent programs this team
   file names: `claude` and `codex`.

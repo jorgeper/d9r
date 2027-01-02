@@ -8,6 +8,7 @@ import io
 import pathlib
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -16,6 +17,17 @@ TEAM = ROOT / "teams" / "software-factory"
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import board    # noqa: E402
+import check    # noqa: E402
+
+PAGE = """## Check it
+
+| What | Command |
+|---|---|
+| **Smoke test** | `python unit.py` |
+| **Integration tests** | `python whole.py` |
+| **Full test** | `python all.py` |
+"""
+CODE = "abcdef012345"
 
 
 def load(folder):
@@ -79,38 +91,115 @@ class Gate(unittest.TestCase):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.factory = factory = load(pathlib.Path(home.name))
-        self.steps, self.told, self.merged = [], [], []
-        for name, stand_in in {"rules": board, "gh": self.gh, "step": self.step, "tidy": lambda *_: "",
-                               "send": lambda to, text: self.told.append((to, text))}.items():
-            patch = mock.patch.object(factory, name, stand_in, create=True)
+        self.steps, self.told, self.merged, self.wrote, self.others = [], [], [], [], []
+        self.page, self.main_moved, self.records = PAGE, False, pathlib.Path(home.name) / "records"
+        for where, name, stand_in in ((factory, "rules", board), (factory, "checks", check), (factory, "gh", self.gh), (factory, "step", self.step),
+                                      (factory, "run", self.git), (factory, "tidy", lambda *_: ""), (factory, "PROJECT", pathlib.Path(home.name)),
+                                      (factory, "send", lambda to, text: self.told.append((to, text))), (check, "records_of", lambda root: self.records)):
+            patch = mock.patch.object(where, name, stand_in, create=True)
             patch.start()
             self.addCleanup(patch.stop)
         self.change("dev-1", "review-passed")
+        self.tested(True)
+
+    def tested(self, *ends, level="full", code=CODE):
+        """What `d9r check` kept of this code, and nothing else: for each run whether it passed."""
+        for path in self.records.glob("*.jsonl"):
+            path.unlink()
+        for at, passed in enumerate(ends, int(time.time())):
+            record = self.records / f"{at * 1000}-1.jsonl"
+            check.noted(record, level=level, agent="dev-1", code=code, pid=1, started_at=at)
+            check.noted(record, ended_at=at + 1, passed=passed, seconds=1.0, failed_tests=None if passed else ["test_cart.test_total"])
+
+    def git(self, *cmd, cwd=None):
+        return {("merge-base", "--is-ancestor"): (int(self.main_moved), "", ""), ("rev-parse", "feed12^{tree}"): (0, CODE + "6789" * 7, ""),
+                ("show", "feed12:d9r.md"): (0, self.page, ""), ("fetch", "-q"): (0, "", "")}[cmd[1:3]]
 
     def change(self, *labels, body="Refs #7"):
         self.issue = {"P1", "in-progress"}
-        self.pull = {"number": 12, "title": "A change", "state": "OPEN", "baseRefName": "main", "headRefName": "issue-7-a-change",
+        self.pull = {"number": 12, "title": "A change", "state": "OPEN", "baseRefName": "main", "headRefName": "issue-7-a-change", "headRefOid": "feed12",
                      "mergeable": "MERGEABLE", "body": body, "labels": [{"name": name} for name in labels]}
 
     def gh(self, *parts, read=True):
         if parts[:2] == ("pr", "merge"):
             self.merged.append(int(parts[2]))
+        elif parts[:2] == ("issue", "list"):
+            return self.others
+        elif parts[:2] in (("issue", "create"), ("issue", "comment")):
+            self.wrote.append((parts[1], parts[-1]))
         return self.pull if parts[0] == "pr" else {"labels": [{"name": name} for name in self.issue]}
 
     def step(self, *parts, text=None):
         self.steps.append(parts[0])
         if parts[0] == "ready":
             self.issue = self.issue - {"in-progress"} | {"ready"}
+        if parts[0] == "requeue":
+            self.assertIn("what changed", text)
         return "done", False
 
-    def merge(self, caller="dev-1"):
-        return self.factory.merge(caller, 12, "what changed")
+    def merge(self, caller="dev-1", **how):
+        return self.factory.merge(caller, 12, "what changed", **how)
+
+    def refused(self, *said):
+        out, failed = self.merge()
+        self.assertTrue(failed, out)
+        for part in said:
+            self.assertIn(part, out)
+        self.assertEqual((self.merged, self.steps), ([], []))
 
     def test_a_reviewed_change_is_merged_and_nothing_asks_for_a_tester(self):
         self.assertFalse(self.merge()[1])
         self.assertEqual((self.merged, self.steps), ([12], ["ready", "merged"]))
         self.assertEqual({tool["name"] for tool in self.factory.TOOLS} & {"tester", "grades"}, set())
         self.assertFalse([name for name in self.factory.OWN if "test" in name])
+        self.assertEqual(self.wrote, [])
+
+    def test_a_change_is_merged_only_when_all_tests_passed_on_exactly_its_code(self):
+        for what, ends, how in (("nothing ran", [], {}), ("other code", [True], {"code": "0" * 12}), ("the smoke test only", [True], {"level": "smoke"})):
+            with self.subTest(what):
+                self.tested(*ends, **how)
+                self.refused("full test", "exactly this code")
+        self.tested(True, False)
+        self.refused("full test failed", "once more")
+
+    def test_a_change_takes_in_a_main_that_moved_on_before_it_is_merged(self):
+        self.main_moved = True
+        self.refused("moved on", "origin/main")
+
+    def test_where_a_page_has_no_full_test_the_smoke_test_counts_and_no_page_is_asked_for_integration_tests(self):
+        self.page = PAGE.replace("`python all.py`", "none yet")
+        self.tested(True, level="smoke")
+        self.assertFalse(self.merge()[1])
+        self.assertEqual(self.merged, [12])
+
+    def test_nothing_is_merged_where_the_page_names_no_command_for_the_tests(self):
+        self.page = "## Check it\n"
+        self.refused("d9r.md", "names no command")
+
+    def test_a_test_that_failed_once_and_then_passed_stops_no_merge_and_is_noted_in_one_issue(self):
+        self.tested(False, True)
+        self.assertFalse(self.merge()[1])
+        self.others = [{"number": 31, "title": self.factory.UNSTEADY}]
+        self.change("dev-1", "review-passed")
+        self.assertFalse(self.merge()[1])
+        self.assertEqual([how for how, _ in self.wrote], ["create", "comment"])
+        for _, text in self.wrote + self.told:
+            self.assertIn("test_cart.test_total", text)
+
+    def test_what_broke_is_fixed_once_in_the_same_run_and_then_taken_out_and_queued_again(self):
+        self.assertIn("nothing to take out", self.merge(takes_out=True)[0])
+        self.merge()
+        for what, how, merges, steps in (("its fix", {}, True, []), ("a second fix", {}, False, []),
+                                         ("taken out", {"takes_out": True}, True, ["requeue"]), ("built again", {}, True, ["ready", "merged"])):
+            with self.subTest(what):
+                self.merged.clear()
+                self.steps.clear()
+                if what == "built again":
+                    self.issue = {"P1", "in-progress"}
+                out, failed = self.merge(**how)
+                self.assertEqual((failed, self.merged, self.steps), (not merges, [12] * merges, steps), out)
+                if not merges:
+                    self.assertIn("one round of fixing", out)
 
     def test_a_change_that_went_back_to_review_is_not_merged_on_its_old_result(self):
         self.change("dev-1", "review-passed", "needs-review")

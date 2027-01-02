@@ -113,7 +113,7 @@ The team needs nobody while it works. You are woken when it needs something:
 | The line | What you do |
 |---|---|
 | `NEEDS OWNER` | Tell the owner what is asked, with the `d9r:waiting` skill. Pass the answer on as above |
-| `TEAM FINISHED` | Read the team's report, in the issue labelled `team-log`, and tell the owner in a few lines: what was merged, what waits for their yes, what is left, and what the tester says of the whole. Then pass on the lines the watcher printed about where the time went, as they are, and do what its `RETROSPECTIVE` line says, as below |
+| `TEAM FINISHED` | Read the team's report, in the issue labelled `team-log`, and tell the owner in a few lines: green or not; what was merged; what was fixed, filed or taken out again; what waits for their yes and what is left; and what to look at before installing. Then pass on the lines the watcher printed about where the time went, as they are, and do what its `RETROSPECTIVE` line says, as below |
 | `TEAM STOPPED WITHOUT FINISHING` | The program that runs the team died. `d9r team revive` brings the team back with its memory. A minute later look with `d9r team status` who came back, and `d9r team tell` the lead who did not. Tell the owner that it happened. A second death within the hour: do not revive again, tell the owner, and offer the retrospective of that run, as below, unless `d9r.md` turns it off |
 | `AGENT FAILED` | `d9r team tell` the lead which agent is out, so that its work is handed on |
 | `SILENT` | Look with `d9r team status`. Agents that wait for the owner are silent rightly. Otherwise tell the owner |

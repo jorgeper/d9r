@@ -289,6 +289,13 @@ class Timings(unittest.TestCase):
                 self.assertEqual((doc["state"], doc["ended_at"], doc["seconds"], doc["schema"]), (state, at(minutes), minutes * 60, 2))
                 self.assertEqual(doc["issues"][0]["merged_at"], at(34) if state == "finished" else None)
 
+    def test_a_change_that_was_taken_out_again_is_not_told_as_merged(self):
+        hub = GitHub()
+        hub.issue["events"].append({"__typename": "ReopenedEvent", "createdAt": at(35)})
+        with mock.patch.object(board, "gh", hub):
+            doc = self.count(story().add(36, None, "run_done", outcome="quiescent"), "taken-out")
+        self.assertEqual((doc["issues"][0]["merged_at"], doc["merged"]), (None, []))
+
     def test_a_run_that_died_and_was_brought_back_was_down_in_between(self):
         doc = self.count(story().until(32).add(50, None, "run_done", outcome="stopped", stopped=True, ended="died", note="closed by d9r")
                          .add(51, None, "run_resumed").turn("dev-1", 52, 53).add(54, None, "run_done", outcome="quiescent"))

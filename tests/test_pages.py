@@ -41,6 +41,12 @@ class Testing(unittest.TestCase):
         self.assertIn("## The end of a run", handbook)
         self.assertNotIn("tester-2", handbook)
 
+    def test_the_handbook_says_when_each_tool_of_the_team_is_used(self):
+        with tempfile.TemporaryDirectory() as home:
+            tools = [tool["name"] for tool in load(pathlib.Path(home)).TOOLS]
+        handbook = (TEAM / "HANDBOOK.md").read_text(encoding="utf-8")
+        self.assertEqual([tool for tool in (*tools, "takes_out") if f"`{tool}`" not in handbook], [])
+
     def test_nothing_is_left_of_a_tester_for_one_issue(self):
         self.assertFalse((ROOT / "skills" / "tester").exists())
         for page in PAGES:

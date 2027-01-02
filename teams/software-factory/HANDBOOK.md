@@ -57,7 +57,7 @@ the tools change them:
 | Label | Meaning | What sets it |
 |---|---|---|
 | `P0`, `P1`, `P2` | must be fixed first / very important / fit and finish | the owner; on a follow-up, whoever files it |
-| `queued` | the owner said go; it waits for a developer | the owner's go |
+| `queued` | the owner said go; it waits for a developer | the owner's go; `merge`, when it took the change out again |
 | `grades-approved` | the owner said yes to its "Done when" | the owner's yes |
 | `in-progress` | a developer is building it | the tool `start` |
 | `ready` | built and reviewed; a pull request is open | the tool `merge` |
@@ -149,15 +149,15 @@ There is no second review: new findings wait for another day, unless the fix its
 person meets. If it is still not right after this, call `lead`.
 
 **6. Merged.** When the pull request has `review-passed`, the developer brings
-its branch up to `origin/main`, runs the **full test** with `d9r check full`, for the first time and the
-only one, and only when it passes calls the tool **`merge`** with its number, and with what changed, how
+its branch up to `origin/main`, commits everything, runs the **full test** with `d9r check full`, for the first time, and pushes.
+Where `d9r.md` has no full test, the smoke test is all there is. When it fails, run it once more: what fails again is yours to fix.
+Then call the tool **`merge`** with the pull request's number, and with what changed, how
 to see it in one minute and, on a `P0` or with `ask-before-merge`, what no test covers: the owner is asked
-to accept that text. Never `gh pr merge`. The tool marks the issue `ready`, and then one of two things
-happens:
+to accept that text. Never `gh pr merge`. The tool takes only the code that passed: when it says that `main` moved on, or that
+the two conflict, merge `origin/main` into your branch, run the full test again, push, and call `merge` again. A test that failed
+once and then passed it notes in an issue by itself. It marks the issue `ready`, and then one of two things happens:
 
-- **No gate:** it merges, closes the issue and tells `lead`. If it says the pull request conflicts with
-  `main`: merge `origin/main` into your branch, run the full test again, since the change was altered, push,
-  call `merge` again.
+- **No gate:** it merges, closes the issue and tells `lead`.
 - **The issue waits for the owner's yes** (every `P0`, and an issue with `ask-before-merge`): nothing is
   merged. The owner is asked, with your text, so write it for somebody who was not here. Leave the pull
   request open and take other work. When the owner accepts, `lead` hears it from `operator` and tells
@@ -173,9 +173,20 @@ changes together:
    wrote under `To try`, two quick presses, a restart at a bad moment, a second way to the same thing.
 2. **Only when "Check it" in `d9r.md` has a row for integration tests:** write those that the run's changes need, and run them
    all with `d9r check integration`. They reach `main` by step 3 to 6, in a pull request that names no issue.
-3. **Report**, in one message to `lead`: what works, what broke and how to see it, and what it did not get to.
+3. **File the small bugs**, all in **one** new issue, labelled as in step 4 and without a parent: it waits for the owner's go. A
+   serious bug that was there before this run gets an issue of its own.
+4. **Report**, in one message to `lead`: **green or red**; each serious bug this run made, and how to see it; the issues it filed; what
+   it did not get to.
 
-It fixes nothing. What broke becomes a follow-up issue, as in step 4, without a parent.
+**A bug is serious** when something people do is broken, when data can be lost, or when a line of "Done when" is not true.
+
+**It is fixed in the same run, once.** `lead` sends it to the developer who built that change, who fixes it with a test, on a branch
+`issue-<number>-fix`, by steps 2 to 6 without `start`. Then the tester looks again, only at what was broken, and runs the
+integration tests again where there are any.
+
+**Still broken, or no time left to fix it: the change is taken out.** The developer reverts its commit on `main`, and its fix's, on a
+branch `take-out-<number>`. The reviewer looks only whether all of it is out. `merge` with `takes_out`, and with what was found as
+`see`, puts the issue back in the queue. Nobody takes it again in this run.
 
 ## When you need the owner
 
@@ -230,9 +241,12 @@ nothing anywhere else.
   (plan it in); a pull request that has waited more than 15 minutes for a reviewer (message them); a developer with nothing to do; anything that has not moved
   for 30 minutes (ask why). An issue that waits on the owner needs nothing from you: the orchestrator has
   it. If there is nothing, end your turn without a message.
-- **When the queue is empty** (nothing `queued` or `in-progress` that is not waiting on the owner), or 60 minutes are left of the shift: hand
+- **When the queue is empty** (nothing `queued` or `in-progress` that is not waiting on the owner), or 90 minutes are left of the shift: hand
   out no more, and when what was in work is merged, ask the tester, as "The end of a run" says. When nothing was merged, there is
   nothing to test. An issue that is queued from then on waits for the next run.
-- **When the tester has reported:** write the report in the team's log: what was merged and what each change gives a person who
-  uses the project, what the tester says of the whole, what is ready and waits for the owner's yes, what is left and why, the
-  follow-ups filed, what the owner has to decide. Then call `close_shift`.
+- **When a developer stopped at a failing test:** read what it tried. Give it another way to do it, give the issue to another
+  developer, or `ask` the owner.
+- **When the tester has reported**, and what was serious is fixed or taken out: write the report in the team's log. Green or not; what
+  was merged and what each change gives a person who uses the project; what was fixed, filed or taken out again; what to look at
+  before installing, which is every line of "Done when" that only the owner can judge; what is ready and waits for the owner's yes;
+  what is left and why. Then call `close_shift`.

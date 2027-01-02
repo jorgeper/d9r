@@ -978,7 +978,8 @@ def whole(folder, db, how, root):
         happened, its = it["happenings"], time_of_issue(it, number, record, worked, before.get(number))
         labels = [label["name"] for label in from_hub["issues"].get(number, {}).get("labels", {}).get("nodes", [])]
         passed = {kind: max((entry["ended_at"] for entry in rounds[number] if entry["kind"] == kind and entry["result"] == "passed"), default=None) for kind in KINDS}
-        merged = first(happened, begin, end, "merged")
+        opened = max((what["at"] for what in happened if what["what"] == "reopened" and what["at"] <= end), default=begin)
+        merged = first(happened, max(begin, opened), end, "merged")      # not one that was taken out again
         if standing(happened, end)["untested"] and all(entry["kind"] != "test" for entry in rounds[number]):
             del passed["test"]
         queued = max((what["at"] for what in happened if what["what"] == "queued" and what["on"]), default=None)

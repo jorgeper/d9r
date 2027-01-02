@@ -175,8 +175,9 @@ The first holds 14 back until 13 is merged or closed, and a project has one such
 what must wait. How long each waited because of it is in the run's retrospective, and never counts against the team. Commands:
 `d9r go 13 14 --in-a-row` and `d9r go 14 --at-once`.
 
-Each change is built with its unit tests and reviewed once. When the last one of a run is merged, one tester tries all of them
-together. The rules about tests are in [`protocol.md`](protocol.md), "The levels of test".
+Each change is built with its unit tests and reviewed once. Nothing is merged before all its tests passed. When the last one of
+a run is merged, one tester tries all of them together. What it finds badly broken is fixed in the same run, or taken out again and
+back in the queue; the small things go into one new issue that waits for your go. The rules about tests are in [`protocol.md`](protocol.md), "The levels of test".
 
 ### See where things stand
 
@@ -444,7 +445,7 @@ sequenceDiagram
     O->>T: the owner answered on 13
     T->>G: ready, merged, closed
     T-->>O: finished, nothing queued
-    O-->>You: 13 is merged
+    O-->>You: green, 13 is merged, look at this before you install
 ```
 
 ## The protocol and the handbook
@@ -493,7 +494,7 @@ flowchart LR
     rev -->|at most three must-fix| dev
     dev -->|merge tool:<br/>the gates hold| main
     main -->|all that was merged| test
-    test -->|what works, what broke,<br/>what it did not reach| lead
+    test -->|green or red,<br/>what is badly broken| lead
 ```
 
 ## neural-swarms

@@ -17,6 +17,7 @@ name: it runs one of these commands, in the repo the issue belongs to. Needs the
     d9r accept 7                                the owner said yes to the change
     d9r hold 7                                  the owner wants to say yes before this one is merged
     d9r merged 7                                it is on main: close the issue
+    d9r requeue 7 --as dev-1 --body-file <file> its change was taken out of main again: open, and queued
     d9r gates 7                                 which steps of this issue wait for the owner
     d9r waiting [--everywhere] [--full]         what waits on the owner
     d9r board [--closed]                        where the work stands
@@ -86,7 +87,7 @@ def gh(*args, mutate=False, check=True):
 
 
 def issue(number):
-    data = json.loads(gh("issue", "view", str(number), "--json", "number,title,body,state,labels,comments,url"))
+    data = json.loads(gh("issue", "view", str(number), "--json", "number,title,body,state,stateReason,labels,comments,url"))
     data["labels"] = [label["name"] for label in data["labels"]]
     return data
 
@@ -485,6 +486,17 @@ def merged(args):
     print(f"#{args.number} {it['title']}: merged and closed.")
 
 
+def requeue(args):
+    """The change of a merged issue was taken out of main again. The owner's go holds: it was for the issue, not for one try at it."""
+    it = issue(args.number)
+    if it["state"] == "OPEN" or it["stateReason"] != "COMPLETED":
+        raise Refused(f"#{args.number} is not merged, so nothing of it was taken out. Only the owner says go.")
+    comment(args.number, f"**{args.name}:** Back in the queue: {text_of(args)}")
+    relabel(args.number, add=[QUEUED], remove=[ACCEPTED], have=it["labels"])
+    gh("issue", "reopen", str(args.number), mutate=True)      # last, so that the step can be done again when it broke off
+    print(f"#{args.number} {it['title']}: open and queued again.")
+
+
 def hold(args):
     it = open_issue(args.number)
     if args.off:
@@ -612,6 +624,7 @@ def main():
         "--as", dest="name", help="the agent that heard the answer. Left out when the owner types it")
     command("accept", accept, number=True)
     command("merged", merged, number=True)
+    command("requeue", requeue, number=True, text=True, name_needed=True)
     sub = command("back", back, number=True, text=True)
     sub.add_argument("--to-backlog", action="store_true", help="all the way back, not one step")
     sub.add_argument("--as", dest="name", help="the agent that heard the owner. Left out when the owner types it")
