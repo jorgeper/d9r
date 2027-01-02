@@ -1,0 +1,310 @@
+{
+  "schema": 1,
+  "made_at": "2026-11-22T09:40:00Z",
+  "runs": [
+    "software-factory-c3d4"
+  ],
+  "looks_at": [
+    "run",
+    "smoke"
+  ],
+  "by_itself": true,
+  "took_seconds": 248,
+  "where_it_went": "Most of the time went into building. No tester was woken, as the owner had ordered.",
+  "since_last": "",
+  "recommendations": [
+    {
+      "n": 1,
+      "about": "run",
+      "title": "Let a tester try the changes together",
+      "what": "6 changes were merged, and no tester tried any of them.",
+      "change": "The owner orders one joint test at the end of a run that had no tester.",
+      "saves": "Nothing: it costs about 11 minutes",
+      "loses": "About 3M tokens for each run.",
+      "why_sure": "What a tester would have found here is not known.",
+      "sure": "low",
+      "seen_in": [
+        "software-factory-c3d4"
+      ],
+      "belongs": "project",
+      "issue": "A run without a tester gets one joint test at its end.",
+      "where": "orders",
+      "saves_seconds": null,
+      "short": {
+        "change": "Order one joint test at the end",
+        "saves": "not known",
+        "loses": "3M tokens"
+      },
+      "decision": {
+        "answer": "no",
+        "words": "not for changes as small as these",
+        "at": "2026-11-22T10:02:00Z",
+        "filed": null
+      }
+    }
+  ],
+  "smoke": [
+    {
+      "run": "software-factory-c3d4",
+      "limit_seconds": 30,
+      "middle_seconds": 4.1,
+      "over_limit": 0,
+      "missed": [],
+      "perhaps_missed": [],
+      "full_not_known": 0
+    }
+  ],
+  "return": [
+    {
+      "check": "review",
+      "group": "review",
+      "why_not_run": null,
+      "ran": 7,
+      "seconds": 1500,
+      "tokens": 6000000,
+      "found": 4,
+      "at_least": false,
+      "issues": [
+        2,
+        5
+      ],
+      "filed": [],
+      "noticed": 0,
+      "became": {
+        "fixed": 4,
+        "filed": 0,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "worth it",
+      "why": "4 bugs, before the merge"
+    },
+    {
+      "check": "test",
+      "group": "manual",
+      "why_not_run": "my order",
+      "ran": 0,
+      "seconds": null,
+      "tokens": null,
+      "found": 0,
+      "at_least": false,
+      "issues": [],
+      "filed": [],
+      "noticed": 0,
+      "became": {
+        "fixed": 0,
+        "filed": 0,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "too little to tell",
+      "why": "It did not run"
+    },
+    {
+      "check": "joint test",
+      "group": "manual",
+      "why_not_run": "the team asked for none",
+      "ran": 0,
+      "seconds": null,
+      "tokens": null,
+      "found": 0,
+      "at_least": false,
+      "issues": [],
+      "filed": [],
+      "noticed": 0,
+      "became": {
+        "fixed": 0,
+        "filed": 0,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "too little to tell",
+      "why": "It did not run"
+    },
+    {
+      "check": "smoke test",
+      "group": "automated",
+      "why_not_run": null,
+      "ran": 9,
+      "seconds": 40,
+      "tokens": null,
+      "found": 0,
+      "at_least": false,
+      "issues": [],
+      "filed": [],
+      "noticed": 0,
+      "became": {
+        "fixed": 0,
+        "filed": 0,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "worth it",
+      "why": "It costs next to nothing"
+    },
+    {
+      "check": "full test",
+      "group": "automated",
+      "why_not_run": null,
+      "ran": 6,
+      "seconds": 420,
+      "tokens": null,
+      "found": 1,
+      "at_least": false,
+      "issues": [
+        3
+      ],
+      "filed": [],
+      "noticed": 0,
+      "became": {
+        "fixed": 1,
+        "filed": 0,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "worth it",
+      "why": "1 bug that no other check saw"
+    }
+  ],
+  "scorecard": {
+    "rules": 1,
+    "overall": {
+      "score": null,
+      "why_none": "no tester tried these changes",
+      "limited_to": null,
+      "summary": "Everything got merged, at a normal price, no tester tried these changes."
+    },
+    "parts": [
+      {
+        "part": "delivered",
+        "score": 10,
+        "why_none": null,
+        "why": "6 of 6 issues merged",
+        "numbers": {
+          "merged": 6,
+          "issues": 6
+        }
+      },
+      {
+        "part": "quality",
+        "score": null,
+        "why_none": "no tester tried these changes",
+        "why": "can't tell: no tester tried these changes",
+        "numbers": {
+          "serious_bugs": 0,
+          "small_bugs": 0,
+          "merged": 6
+        }
+      },
+      {
+        "part": "value",
+        "score": 7.0,
+        "why_none": null,
+        "why": "36M tokens; 36M is normal for this much work",
+        "numbers": {
+          "tokens": 36000000,
+          "normal_tokens": 36000000
+        }
+      },
+      {
+        "part": "speed",
+        "score": 7.0,
+        "why_none": null,
+        "why": "30 of 200 min lost: 22 redoing work, 8 waiting",
+        "numbers": {
+          "lost_seconds": 1800,
+          "redoing_seconds": 1320,
+          "waiting_seconds": 480,
+          "of_seconds": 12000,
+          "ordered_wait_seconds": 3660
+        }
+      },
+      {
+        "part": "tests",
+        "score": 4.7,
+        "why_none": null,
+        "why": "1.5M tokens per bug found; about 1M is normal",
+        "numbers": {
+          "tokens": 6000000,
+          "bugs": 4,
+          "tokens_per_bug": 1500000
+        }
+      }
+    ],
+    "got": {
+      "issues": 6,
+      "merged": 6,
+      "by_priority": {
+        "P0": 0,
+        "P1": 2,
+        "P2": 4
+      },
+      "lines_changed": 3000
+    },
+    "paid": {
+      "seconds": 9000,
+      "tokens": 36000000,
+      "by_role": [
+        {
+          "role": "developers",
+          "tokens": 26000000
+        },
+        {
+          "role": "review",
+          "tokens": 6000000
+        },
+        {
+          "role": "lead",
+          "tokens": 4000000
+        }
+      ]
+    },
+    "each_issue": {
+      "seconds": 1500,
+      "tokens": 6000000
+    },
+    "tests": {
+      "found": 5,
+      "fixed": 5,
+      "filed": 0,
+      "seconds": 1960,
+      "tokens": 6000000,
+      "tokens_not_known": [
+        "smoke test",
+        "full test"
+      ]
+    },
+    "held_back": [
+      {
+        "where": "orders",
+        "answer": "maybe",
+        "why": "no tester: what that let through is not known",
+        "issues": []
+      },
+      {
+        "where": "handbook",
+        "answer": "no",
+        "why": "nothing in the numbers points to it",
+        "issues": []
+      },
+      {
+        "where": "d9r.md",
+        "answer": "no",
+        "why": "every command on it worked",
+        "issues": []
+      },
+      {
+        "where": "team",
+        "answer": "no",
+        "why": "nobody was short of work or overloaded",
+        "issues": []
+      },
+      {
+        "where": "protocol",
+        "answer": "no",
+        "why": "nothing in the numbers points to it",
+        "issues": []
+      }
+    ]
+  }
+}

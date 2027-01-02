@@ -1,0 +1,389 @@
+{
+  "schema": 1,
+  "made_at": "2026-11-20T18:05:00Z",
+  "runs": [
+    "software-factory-a1b2"
+  ],
+  "looks_at": [
+    "run",
+    "smoke"
+  ],
+  "by_itself": true,
+  "took_seconds": 312,
+  "where_it_went": "Most of the time went into building, and 41 minutes of it into waiting for the issue before.",
+  "since_last": "",
+  "recommendations": [
+    {
+      "n": 1,
+      "about": "run",
+      "title": "Order in a row only what must wait",
+      "what": "2 issues waited 20 and 41 minutes for the one before them, and touched other files.",
+      "change": "Say \"in a row\" only for issues that change the same files.",
+      "saves": "20 to 40 minutes of a run like this one",
+      "loses": "Two changes may clash, and one of them is then merged again by hand.",
+      "why_sure": "Seen in one run, with 2 issues.",
+      "sure": "medium",
+      "seen_in": [
+        "software-factory-a1b2"
+      ],
+      "belongs": "project",
+      "issue": "Build issues at the same time unless they change the same files.",
+      "where": "orders",
+      "saves_seconds": {
+        "from": 1200,
+        "to": 2400
+      },
+      "short": {
+        "change": "Order only what must wait",
+        "saves": "20-40 min",
+        "loses": "maybe clashes"
+      },
+      "decision": null
+    },
+    {
+      "n": 2,
+      "about": "run",
+      "title": "Begin the next issue while a review goes on",
+      "what": "A developer waited for a review 8 times, 18 minutes in all.",
+      "change": "The handbook lets a developer begin its next issue while the review of the last one goes on.",
+      "saves": "10 to 20 minutes of a run like this one",
+      "loses": "Some work is done again when the review finds something.",
+      "why_sure": "How much is done again was never counted.",
+      "sure": "low",
+      "seen_in": [
+        "software-factory-a1b2"
+      ],
+      "belongs": "deliverator",
+      "issue": "A developer begins its next issue while a review goes on.",
+      "where": "handbook",
+      "saves_seconds": {
+        "from": 600,
+        "to": 1200
+      },
+      "short": {
+        "change": "Start next issue during review",
+        "saves": "10-20 min",
+        "loses": "work redone"
+      },
+      "decision": null
+    },
+    {
+      "n": 3,
+      "about": "run",
+      "title": "Name the test copy on the project's page",
+      "what": "3 agents looked for the test copy, which the project's page does not name.",
+      "change": "d9r.md says under \"Try a change\" how the test copy is opened.",
+      "saves": "Not known: the looking was not counted by itself",
+      "loses": "Nothing.",
+      "why_sure": "All 3 agents looked for it.",
+      "sure": "medium",
+      "seen_in": [
+        "software-factory-a1b2"
+      ],
+      "belongs": "project",
+      "issue": "d9r.md does not say how the test copy is opened.",
+      "where": "d9r.md",
+      "saves_seconds": null,
+      "short": {
+        "change": "Name the test copy",
+        "saves": "not known",
+        "loses": "nothing"
+      },
+      "decision": null
+    }
+  ],
+  "smoke": [
+    {
+      "run": "software-factory-a1b2",
+      "limit_seconds": 30,
+      "middle_seconds": 4.3,
+      "over_limit": 0,
+      "missed": [],
+      "perhaps_missed": [
+        {
+          "issue": 5,
+          "tests": [
+            "test_cart.Cart.test_total"
+          ]
+        }
+      ],
+      "full_not_known": 0
+    }
+  ],
+  "return": [
+    {
+      "check": "review",
+      "group": "review",
+      "why_not_run": null,
+      "ran": 8,
+      "seconds": 1080,
+      "tokens": 6000000,
+      "found": 5,
+      "at_least": false,
+      "issues": [
+        1,
+        3,
+        4
+      ],
+      "filed": [],
+      "noticed": 0,
+      "became": {
+        "fixed": 5,
+        "filed": 0,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "worth it",
+      "why": "It found 5 of the 11 bugs, before the merge"
+    },
+    {
+      "check": "test",
+      "group": "manual",
+      "why_not_run": null,
+      "ran": 3,
+      "seconds": 720,
+      "tokens": 2500000,
+      "found": 2,
+      "at_least": false,
+      "issues": [
+        1
+      ],
+      "filed": [],
+      "noticed": 0,
+      "became": {
+        "fixed": 2,
+        "filed": 0,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "worth it",
+      "why": "2 bugs that the review had not seen"
+    },
+    {
+      "check": "joint test",
+      "group": "manual",
+      "why_not_run": null,
+      "ran": 1,
+      "seconds": 660,
+      "tokens": 3500000,
+      "found": 3,
+      "at_least": false,
+      "issues": [],
+      "filed": [
+        {
+          "number": 20,
+          "priority": "P2",
+          "state": "open"
+        },
+        {
+          "number": 21,
+          "priority": "P2",
+          "state": "open"
+        },
+        {
+          "number": 22,
+          "priority": "P2",
+          "state": "open"
+        }
+      ],
+      "noticed": 0,
+      "became": {
+        "fixed": 0,
+        "filed": 3,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "worth it",
+      "why": "3 bugs that no other check saw"
+    },
+    {
+      "check": "smoke test",
+      "group": "automated",
+      "why_not_run": null,
+      "ran": 14,
+      "seconds": 60,
+      "tokens": null,
+      "found": 0,
+      "at_least": true,
+      "issues": [],
+      "filed": [],
+      "noticed": 0,
+      "became": {
+        "fixed": 0,
+        "filed": 0,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "too little to tell",
+      "why": "How some of its runs ended is not known"
+    },
+    {
+      "check": "full test",
+      "group": "automated",
+      "why_not_run": null,
+      "ran": 7,
+      "seconds": 540,
+      "tokens": null,
+      "found": 1,
+      "at_least": false,
+      "issues": [
+        5
+      ],
+      "filed": [],
+      "noticed": 0,
+      "became": {
+        "fixed": 1,
+        "filed": 0,
+        "nothing": 0
+      },
+      "let_through": 0,
+      "verdict": "worth it",
+      "why": "1 bug that the smoke test did not show"
+    }
+  ],
+  "scorecard": {
+    "rules": 1,
+    "overall": {
+      "score": 7.2,
+      "why_none": null,
+      "limited_to": null,
+      "summary": "Everything got merged, at a slightly high price, no serious bug known."
+    },
+    "parts": [
+      {
+        "part": "delivered",
+        "score": 10,
+        "why_none": null,
+        "why": "6 of 6 issues merged",
+        "numbers": {
+          "merged": 6,
+          "issues": 6
+        }
+      },
+      {
+        "part": "quality",
+        "score": 10,
+        "why_none": null,
+        "why": "no serious bug known after merge; 3 small ones",
+        "numbers": {
+          "serious_bugs": 0,
+          "small_bugs": 3,
+          "merged": 6
+        }
+      },
+      {
+        "part": "value",
+        "score": 6.0,
+        "why_none": null,
+        "why": "42M tokens; 36M is normal for this much work",
+        "numbers": {
+          "tokens": 42000000,
+          "normal_tokens": 36000000
+        }
+      },
+      {
+        "part": "speed",
+        "score": 7.0,
+        "why_none": null,
+        "why": "30 of 200 min lost: 22 redoing work, 8 waiting",
+        "numbers": {
+          "lost_seconds": 1800,
+          "redoing_seconds": 1320,
+          "waiting_seconds": 480,
+          "of_seconds": 12000,
+          "ordered_wait_seconds": 3660
+        }
+      },
+      {
+        "part": "tests",
+        "score": 5.8,
+        "why_none": null,
+        "why": "1.2M tokens per bug found; about 1M is normal",
+        "numbers": {
+          "tokens": 12000000,
+          "bugs": 10,
+          "tokens_per_bug": 1200000
+        }
+      }
+    ],
+    "got": {
+      "issues": 6,
+      "merged": 6,
+      "by_priority": {
+        "P0": 0,
+        "P1": 2,
+        "P2": 4
+      },
+      "lines_changed": 3000
+    },
+    "paid": {
+      "seconds": 9000,
+      "tokens": 42000000,
+      "by_role": [
+        {
+          "role": "developers",
+          "tokens": 26000000
+        },
+        {
+          "role": "review",
+          "tokens": 6000000
+        },
+        {
+          "role": "testers",
+          "tokens": 6000000
+        },
+        {
+          "role": "lead",
+          "tokens": 4000000
+        }
+      ]
+    },
+    "each_issue": {
+      "seconds": 1500,
+      "tokens": 7000000
+    },
+    "tests": {
+      "found": 11,
+      "fixed": 8,
+      "filed": 3,
+      "seconds": 3060,
+      "tokens": 12000000,
+      "tokens_not_known": [
+        "smoke test",
+        "full test"
+      ]
+    },
+    "held_back": [
+      {
+        "where": "orders",
+        "answer": "yes",
+        "why": "in a row: 2 issues waited 20 and 41 min",
+        "issues": []
+      },
+      {
+        "where": "handbook",
+        "answer": "maybe",
+        "why": "no rule for starting the next issue during a review",
+        "issues": []
+      },
+      {
+        "where": "d9r.md",
+        "answer": "yes",
+        "why": "does not name the test copy the project now has",
+        "issues": []
+      },
+      {
+        "where": "team",
+        "answer": "no",
+        "why": "nobody was short of work or overloaded",
+        "issues": []
+      },
+      {
+        "where": "protocol",
+        "answer": "no",
+        "why": "nothing in the numbers points to it",
+        "issues": []
+      }
+    ]
+  }
+}

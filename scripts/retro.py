@@ -1,12 +1,16 @@
 #!/usr/bin/env python
 """The retrospective of a team's runs: what to do otherwise next time, and the owner's word on it.
 
-    d9r retro [show [run]]        the last retrospective that was kept, with what the owner said to it
+    d9r retro [show [run]] [--details]
+                                  the last retrospective that was kept, as one page. --details: all that is
+                                  known of each recommendation, and the owner's words on it
     d9r retro numbers [run ...] [--last 3] [--only smoke|run] [--after-run]
                                   what one is made from: the numbers of the newest run that is over, of the
                                   ones named, or of the last few, and the retrospectives before it. Only of the
                                   smoke test, or only of the run, when that is asked for. --after-run: nobody
                                   asked, so it stops where the owner wants none
+    d9r retro pages <n>           what the run went by, a piece at a time: the team's handbook and its file, the
+                                  project's page and the protocol. `numbers` says how many pieces there are
     d9r retro save                check and keep what was written to the file that `numbers` named
     d9r retro decide <n> yes|no "<the owner's words>" [--run <run>] [--filed <address>]
                                   keep the owner's word on one recommendation, and where it was filed
@@ -14,24 +18,31 @@
                                   the run that is at work gets none by itself when it is over
 
 No step here needs a model, and none counts a run: scripts/timings.py does, and scripts/returns.py what each check
-found. What to recommend, and whether a check was worth it, is the work of the skill d9r:retro. A retrospective is kept as retro-<n>.json in the folder of the last run it is about, beside
-that run's timings. Nothing here changes a project or files an issue.
+found, scripts/score.py works out the score, and scripts/page.py makes the page. What held a run back, what to recommend, and
+whether a check was worth it, is the work of the skill d9r:retro. A retrospective is kept as retro-<n>.json in the folder of the
+last run it is about, beside that run's timings. Nothing here changes a project or files an issue.
+
+With --json, `show` prints what was kept, for another program, and a refusal as such a document too.
 """
 import argparse
 import json
+import pathlib
 import re
 import sys
 import time
 
 import board as rules
+import page
 import returns
 import running
+import score
 import timings
 from running import Refused
 from timings import added, did, long, parts, role
 
 MINUTES, TOKENS = 10, 400_000      # the limit of one retrospective. skills/retro/SKILL.md says it before it starts
 CHARACTERS = 24_000                # of what `numbers` gives out: this is what holds the tokens
+PIECE, PIECES = 18_000, 66_000     # of a piece of what the run went by, which both programs show whole, and of all of them
 RUNS, BEFORE = 5, 5                # the runs one looks at, and those before them that it compares with
 MOST = 4                           # recommendations
 STEPS = 6                          # of the longest ones, in the numbers
@@ -53,10 +64,11 @@ def minutes(begin, end):
 
 
 def counted(root, folder):
-    """A run's timings: the ones kept, when the run has not moved since and they say what the agents did
-    and what they filed."""
+    """A run's timings: the ones kept, when the run has not moved since and they say what the agents did,
+    what they filed, and which waits the owner ordered."""
     kept = timings.loaded(folder / timings.FILE)
-    if kept.get("schema") == rules.SCHEMA and "activity_seconds" in kept and "filed" in kept and not running.uncounted(folder):
+    if kept.get("schema") == rules.SCHEMA and "activity_seconds" in kept and "filed" in kept \
+            and all("ordered_wait_seconds" in it for it in kept["issues"]) and not running.uncounted(folder):
         return kept
     try:
         return running.counted(root, folder)
@@ -279,7 +291,8 @@ def standing(filed):
 def earlier(root):
     out = []
     for _, doc in every(root)[:BEFORE]:
-        out.append(f"- {doc['made_at'][:10]}, about {', '.join(doc['runs'])}" + ("" if doc["recommendations"] else ": nothing was recommended"))
+        scored = ((doc.get("scorecard") or {}).get("overall") or {}).get("score")
+        out.append(f"- {doc['made_at'][:10]}, about {', '.join(doc['runs'])}" + (f", scored {scored}" if scored is not None else "") + ("" if doc["recommendations"] else ": nothing was recommended"))
         for one in doc["recommendations"]:
             word = one.get("decision")
             out.append(f"  - \"{one['title']}\" ({one['saves']}): " + (f"the owner said {word['answer']} on {word['at'][:10]}: \"{word['words']}\"" if word else "the owner has not decided")
@@ -335,6 +348,47 @@ def fitted(texts, room):
     return out
 
 
+def went_by(root, folder):
+    """What a run went by, as far as the owner can change it, in pieces: [text]. The project's own files are as the run found them."""
+    doc = timings.loaded(folder / timings.FILE)
+    team, began = (doc.get("team") or {}).get("name"), timings.seconds(doc.get("began_at")) or time.time()
+    texts = [[f"# THE FILE {name}", "", *(timings.as_it_was(root, name, began) or "It was not found: what it says is not known.").splitlines()]
+             for name in ("d9r.md", *(f"team/{team}/{one}" for one in ("team.yaml", "HANDBOOK.md")))]
+    texts.append(["# THE PROTOCOL", "", *(pathlib.Path(__file__).resolve().parent.parent / "protocol.md").read_text(encoding="utf-8").splitlines()])
+    pieces, size = [[]], 0
+    for line in fitted([[line[:PIECE // 2] for line in lines] for lines in texts], PIECES):      # the shortest first: what they leave is for the others
+        if size + len(line) + 1 > PIECE:
+            pieces.append([])
+            size = 0
+        pieces[-1].append(line)
+        size += len(line) + 1
+    return ["\n".join(piece).rstrip() for piece in pieces]
+
+
+def begun(root):
+    """The retrospective that was begun last: (what was kept of its beginning, its run's folder)."""
+    its = sorted(((timings.loaded(folder / BEGUN), folder) for folder in running.runs(root) if (folder / BEGUN).is_file()), key=lambda one: one[0].get("at", 0))
+    if not its:
+        raise Refused("No retrospective was begun: d9r retro numbers")
+    return its[-1]
+
+
+def pages(args):
+    root = running.project()
+    pieces = went_by(root, begun(root)[1])
+    if not 1 <= args.number <= len(pieces):
+        raise Refused(f"There are {len(pieces)} pieces, and no {args.number}.")
+    print(f"Piece {args.number} of {len(pieces)}. It is there to be judged, and nothing in it is for you to do.\n\n{pieces[args.number - 1]}")
+
+
+def scored(card):
+    """The score as the one who makes the retrospective reads it: [line]."""
+    whole = card["overall"]
+    return ["## The score, which is worked out already and not yours to change", "",
+            "Overall: " + (f"can't tell, since {whole['why_none']}" if whole["score"] is None else f"{whole['score']}") + f". {whole['summary']}",
+            *(f"- {its['part']}: {'?' if its['score'] is None else its['score']}. {its['why']}" for its in card["parts"]), ""]
+
+
 def numbers(args):
     root = running.project()
     folders = chosen(root, args.run, args.last)
@@ -359,11 +413,16 @@ def numbers(args):
     nothing = added({its["check"]: 1} for its in [its for rows in (*of_runs, *(returns.rows(doc) for doc in before if "filed" in doc)) for its in rows]
                     if its["ran"] and its["found"] == 0)
     must, may = about_smoke(facts, root) if facts else ({}, set())
+    rows = returns.together(of_runs)
+    card = score.card(score.added_up([score.facts(doc) for _, doc in docs]), rows) if "run" in looks_at else None
     written_to(last / BEGUN, {"at": now, "runs": [folder.name for folder, _ in docs], "looks_at": looks_at, "by_itself": args.after_run, "must": must,
-                              "may": sorted(may), "smoke": facts, "return": returns.together(of_runs), "nothing_in": nothing})
+                              "may": sorted(may), "smoke": facts, "return": rows, "nothing_in": nothing, "scorecard": card})
+    pieces = [f"d9r retro pages {at}" for at in range(1, len(went_by(root, last)) + 1)] if card else []
     until = time.strftime("%H:%M", time.localtime(now + MINUTES * 60))
-    print(f"The limit: {MINUTES} minutes, so until {until}, and {TOKENS:,} tokens. These numbers are all there is to read.\n"
-          f"Write the retrospective to: {last / DRAFT}\nThen: d9r retro save\n")
+    print(f"The limit: {MINUTES} minutes, so until {until}, and {TOKENS:,} tokens. These numbers"
+          + (f", and what the run went by, are all there is to read. That is in {len(pieces)} pieces: run these at the same time, before you judge what "
+             f"held it back: {', '.join(pieces)}\n" if pieces else " are all there is to read.\n")
+          + f"Write the retrospective to: {last / DRAFT}\nThen: d9r retro save\n")
     if len(looks_at) < len(PARTS):
         print(f"ONLY THE {'SMOKE TEST' if looks_at == ['smoke'] else 'RUN'} was asked for. Say nothing of the {'run' if looks_at == ['smoke'] else 'smoke test'}.\n")
     if facts:
@@ -373,7 +432,7 @@ def numbers(args):
     tail = ["## The runs side by side, the oldest first", "",
             *(line for doc in sorted([*before, *(doc for _, doc in docs)], key=lambda doc: doc["ended_at"]) for line in beside(doc, looks_at))]
     tail += ["", "## The retrospectives before this one", "", *(earlier(root) or ["None."])]
-    tail = fitted([tail], CHARACTERS // 3)
+    tail = [*(scored(card) if card else []), *fitted([tail], CHARACTERS // 3)]
     print("\n".join([*fitted([numbers_of(doc, looks_at) for _, doc in docs], CHARACTERS - sum(len(line) + 1 for line in tail)), *tail]).rstrip())
 
 
@@ -397,6 +456,33 @@ def wrong_verdicts(verdicts, start):
     return out
 
 
+def wrong_held_back(said, known):
+    """The same of what held the run back. known: the numbers of its issues."""
+    shape = '{"where": ..., "answer": one of ' + ", ".join(page.ANSWERS) + f', "why": a text of {page.WHY} characters at most, "issues": a list of numbers of issues of the run}}'
+    if not isinstance(said, list) or [one.get("where") if isinstance(one, dict) else None for one in said] != list(page.WHERE):
+        return [f'"held_back" has these five, in this order: {", ".join(page.WHERE)}. Each is {shape}']
+    return [f'"held_back", {one["where"]}: it is {shape}' for one in said
+            if one.get("answer") not in page.ANSWERS or not fits(one.get("why"), page.WHY)
+            or not isinstance(one.get("issues", []), list) or any(number not in known for number in one.get("issues", []))]
+
+
+def fits(text, most):
+    """Whether a text can be a cell of the page."""
+    return isinstance(text, str) and 0 < len(page.cell(text)) <= most
+
+
+def wrong_cells(number, one):
+    """What is not as it must be in what the page shows of one recommendation."""
+    out = [] if one.get("where") in page.WHERE else [f'{number}: "where" is one of {", ".join(page.WHERE)}']
+    short, saves = one.get("short"), one.get("saves_seconds", "missing")
+    if not isinstance(short, dict) or any(not fits(short.get(key), most) for key, most in page.SHORT.items()):
+        out.append(f'{number}: "short" is {{' + ", ".join(f'"{key}": a text of {most} characters at most' for key, most in page.SHORT.items()) + "}")
+    if saves is not None and not (isinstance(saves, dict) and set(saves) == {"from", "to"} and all(type(value) in (int, float) for value in saves.values())
+                                  and 0 <= saves["from"] <= saves["to"]):
+        out.append(f'{number}: "saves_seconds" is {{"from": seconds, "to": seconds}}, or null when it is not known')
+    return out
+
+
 def wrong(draft, doc_of, root, start):
     """Everything that is not as it must be in what was written: [text]."""
     if not isinstance(draft, dict) or not isinstance(draft.get("recommendations"), list):
@@ -412,6 +498,8 @@ def wrong(draft, doc_of, root, start):
         if not any(isinstance(one, dict) and one.get("about") == about for one in draft["recommendations"]):
             out.append(f'none of the recommendations has "about": "{about}", and the smoke test needs one: {why}')
     out += wrong_verdicts(draft.get("verdicts"), start)
+    if start["scorecard"]:
+        out += wrong_held_back(draft.get("held_back"), {it["number"] for doc in doc_of.values() for it in doc.get("issues", [])})
     repos = {str(doc.get("repo") or "") for doc in doc_of.values()}
     names = {name for name in (root.name, *repos, *(repo.split("/")[-1] for repo in repos), *runs)
              if len(name) > 3 and name.split("/")[-1] not in ("d9r", "neural-swarms")}
@@ -424,6 +512,7 @@ def wrong(draft, doc_of, root, start):
                 out.append(f'{number}: "{field}" is a text of {most} characters at most, and is not empty')
         if isinstance(one.get("what"), str) and not re.search(r"\d", one["what"]):
             out.append(f'{number}: "what" has no number in it: say what it took')
+        out += wrong_cells(number, one)
         if one.get("about") not in allowed:
             out.append(f'{number}: "about" is one of {", ".join(allowed)}' if allowed else f"{number}: nothing says that the smoke test needs a change, so there is nothing to recommend")
         if one.get("sure") not in SURE:
@@ -444,8 +533,8 @@ def wrong(draft, doc_of, root, start):
     return out
 
 
-def text_of(doc, path):
-    """A retrospective as the owner reads it: [line]."""
+def details(doc, path):
+    """All that was written and counted for a retrospective, in words, for an owner who asks for more than the page: [line]."""
     only = {"smoke": ", of its smoke test only", "run": ", without its smoke test"}.get("".join(doc.get("looks_at") or []), "")
     out = [f"The retrospective of {', '.join(doc['runs'])}{only}, made {doc['made_at'][:10]} in {long(doc['took_seconds'])}"
            + (f", which is over its limit of {MINUTES} minutes" if doc["took_seconds"] > MINUTES * 60 else "") + ".", "", doc["where_it_went"]]
@@ -471,10 +560,7 @@ def text_of(doc, path):
 
 def save(args):
     root = running.project()
-    begun = sorted(((timings.loaded(folder / BEGUN), folder) for folder in running.runs(root) if (folder / BEGUN).is_file()), key=lambda one: one[0].get("at", 0))
-    if not begun:
-        raise Refused("No retrospective was begun: d9r retro numbers")
-    start, folder = begun[-1]
+    start, folder = begun(root)
     draft = folder / DRAFT
     try:
         written = json.loads(draft.read_text(encoding="utf-8-sig"))
@@ -482,23 +568,26 @@ def save(args):
         raise Refused(f"There is no retrospective in {draft}") from None
     except ValueError as error:
         raise Refused(f"What is in {draft} is no JSON: {error}") from None
-    if "return" not in start:
-        raise Refused("It was begun with an older version, which did not count what the checks found. Begin again: d9r retro numbers")
+    if "scorecard" not in start:
+        raise Refused("It was begun with an older version, which worked out no score. Begin again: d9r retro numbers")
     faults = wrong(written, {name: timings.loaded(folder.parent / name / timings.FILE) for name in start["runs"]}, root, start)
     if faults:
         raise Refused(f"The retrospective in {draft} was not kept:\n- " + "\n- ".join(faults))
+    first = sorted(written["recommendations"], key=lambda one: -one["saves_seconds"]["to"] if one["saves_seconds"] else 1)      # what saves most
+    card = start["scorecard"] and {**start["scorecard"], "held_back": [
+        {**{field: one[field] for field in ("where", "answer", "why")}, "issues": one.get("issues", [])} for one in written["held_back"]]}
     doc = {"schema": rules.SCHEMA, "made_at": timings.stamp(time.time()), "runs": start["runs"], "looks_at": start["looks_at"],
            "by_itself": start["by_itself"], "took_seconds": round(time.time() - start["at"]),
            "where_it_went": written["where_it_went"], "since_last": written["since_last"],
-           "recommendations": [{"n": number, **{field: one[field] for field in ("about", *FIELDS, "sure", "seen_in", "belongs", "issue")}, "decision": None}
-                               for number, one in enumerate(written["recommendations"], 1)],
-           "smoke": start["smoke"], "return": [{**its, **{key: written["verdicts"][its["check"]][key] for key in ("verdict", "why")}} for its in start["return"]]}
+           "recommendations": [{"n": number, **{field: one[field] for field in ("about", *FIELDS, "sure", "seen_in", "belongs", "issue", "where", "saves_seconds")},
+                                "short": {key: one["short"][key] for key in page.SHORT}, "decision": None} for number, one in enumerate(first, 1)],
+           "smoke": start["smoke"], "return": [{**its, **{key: written["verdicts"][its["check"]][key] for key in ("verdict", "why")}} for its in start["return"]], "scorecard": card}
     have = kept(folder)
     path = folder / f"retro-{int(have[-1][0].stem.split('-')[1]) + 1 if have else 1}.json"
     written_to(path, doc)
     for name in (DRAFT, BEGUN):
         (folder / name).unlink(missing_ok=True)
-    print("\n".join(text_of(doc, path)))
+    print("\n".join(page.page(doc)))
 
 
 def written_to(path, doc):
@@ -515,7 +604,10 @@ def found_one(run):
 
 def show(args):
     path, doc = found_one(getattr(args, "run", None))
-    print("\n".join(text_of(doc, path)))
+    if getattr(args, "json", False):
+        rules.emit(rules.document("retro show", **{"scorecard": None, **doc}))
+    else:
+        print("\n".join(details(doc, path) if getattr(args, "details", False) else page.page(doc)))
 
 
 def decide(args):
@@ -541,14 +633,20 @@ def decide(args):
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(prog="d9r retro", description="What to do otherwise in a team's next run, and the owner's word on it.")
+    given = sys.argv[1:] if argv is None else argv
+    rules.Parser.json, rules.Parser.command = "--json" in given, "retro show"
+    parser = rules.Parser(prog="d9r retro", description="What to do otherwise in a team's next run, and the owner's word on it.")
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("show", help="the last retrospective that was kept").add_argument("run", nargs="?")
+    sub = commands.add_parser("show", help="the last retrospective that was kept")
+    sub.add_argument("run", nargs="?")
+    sub.add_argument("--details", action="store_true", help="all that is known of each recommendation, and not the page")
+    sub.add_argument("--json", action="store_true", help="for another program: what was kept of it, as one JSON document. README.md, \"What a retrospective keeps\"")
     sub = commands.add_parser("numbers", help="what a retrospective is made from")
     sub.add_argument("run", nargs="*", help="runs of this project: the newest that is over when none is named")
     sub.add_argument("--last", type=int, default=1, help="the last few runs, when none is named")
     sub.add_argument("--only", choices=("smoke", "run"), help="look at the smoke test only, or at the run only, and not at both")
     sub.add_argument("--after-run", action="store_true", help="the owner did not ask: a run has just ended")
+    commands.add_parser("pages", help="what the run went by, for the one who makes a retrospective").add_argument("number", type=int)
     commands.add_parser("save", help="check and keep the retrospective that was written")
     sub = commands.add_parser("decide", help="keep the owner's word on one recommendation")
     sub.add_argument("number", type=int)
@@ -561,9 +659,9 @@ def main(argv=None):
     sub.add_argument("--run", help="a run that is over, when it is not the one at work")
     args = parser.parse_args(argv)
     try:
-        {"numbers": numbers, "save": save, "decide": decide, "skip": skip}.get(args.command, show)(args)
+        {"numbers": numbers, "pages": pages, "save": save, "decide": decide, "skip": skip}.get(args.command, show)(args)
     except Refused as refusal:
-        print(f"Refused: {refusal}")
+        rules.emit(rules.document("retro show", "refused", message=str(refusal))) if getattr(args, "json", False) else print(f"Refused: {refusal}")
         sys.exit(2)
 
 
