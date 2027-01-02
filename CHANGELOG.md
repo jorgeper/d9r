@@ -5,6 +5,8 @@
 - `d9r team revive`, given again while the run is already being brought back, is refused before it ends anything. It used to end
   the program that was just coming back, and the run could then stay down. A run whose earlier revive died on the way can be
   brought back again.
+- While `d9r team stop` is at work, nobody takes the team for one that died: the watcher waits and then says that it was stopped
+  on request, `d9r team status` says that it is being stopped, and `d9r team revive` refuses to bring it back.
 
 ## 0.11.0 - 2027-01-01
 
