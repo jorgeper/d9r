@@ -37,11 +37,11 @@ EVERY_STATE = [
     node(8, "A lamp can be sent back", ["P1", "ready", "area-cart"], "**dev-2:** Ready: it can.\nTry it in the cart."),
     node(7, "The cart forgets what was in it", ["P0", "ready", "grades-approved", "needs-owner"],
          "**dev-1:** Accept: The cart is kept between visits now.\n\nTo see it: add a lamp, close the tab, open the shop again."),
-    node(6, "Prices in two currencies", ["P1", "in-progress", "needs-owner", "dev-3", "no-tester", "owner-chose"],
+    node(6, "Prices in two currencies", ["P1", "in-progress", "needs-owner", "dev-3"],
          "**dev-3:** Question: Which currencies?\n\n1. Two\n2. All of them"),
     node(5, "A wishlist", ["P0", "queued", "needs-owner"],
          "**d9r:** Grades: this is a P0, and it is not built before the owner has said yes to its Done when."),
-    node(4, "Faster first page", ["P2", "queued", "ask-before-merge", "tester"]),
+    node(4, "Faster first page", ["P2", "queued", "ask-before-merge"]),
     node(3, "Dark colours", []),
     node(2, "The first page", ["P1"], state="CLOSED", reason="COMPLETED"),
     node(1, "A page for gift cards", ["P2"], "Closed without being built. Not wanted.", state="CLOSED", reason="NOT_PLANNED"),
@@ -106,7 +106,7 @@ class Commands(unittest.TestCase):
 class Board(Commands):
     def test_nothing_to_show(self):
         doc, code = self.json("board", "--json")
-        self.assertEqual((doc, code), ({"schema": 1, "command": "board", "result": "ok", "repo": "acme/shop",
+        self.assertEqual((doc, code), ({"schema": 2, "command": "board", "result": "ok", "repo": "acme/shop",
                                         "truncated": False, "more_closed": None, "issues": []}, 0))
 
     def test_something_in_every_state(self):
@@ -120,7 +120,7 @@ class Board(Commands):
                           2: "nothing", 1: "nothing"})
         self.assertEqual(by_number[7], {
             "repo": "acme/shop", "number": 7, "title": "The cart forgets what was in it",
-            "url": "https://github.com/acme/shop/issues/7", "priority": "P0", "state": "ready", "hold": False, "in_a_row": False, "tester": None,
+            "url": "https://github.com/acme/shop/issues/7", "priority": "P0", "state": "ready", "hold": False, "in_a_row": False,
             "changed_at": "2026-03-02T09:14:00Z", "labels": [],
             "gates": {"grade": {"needed": True, "passed": True}, "accept": {"needed": True, "passed": False}},
             "waits_on_owner": {"for": "accept", "asked_by": "dev-1", "asked_at": "2026-03-02T09:00:00Z",
@@ -133,8 +133,6 @@ class Board(Commands):
         # a team's own labels are passed on, and the protocol's are not among them
         self.assertEqual((by_number[6]["labels"], by_number[8]["labels"]), (["dev-3"], ["area-cart"]))
         self.assertEqual((by_number[4]["hold"], by_number[4]["gates"]["accept"]["needed"], by_number[3]["priority"]), (True, True, None))
-        self.assertEqual((by_number[6]["tester"], by_number[4]["tester"]),
-                         ({"needed": False, "owner_chose": True}, {"needed": True, "owner_chose": False}))
         self.assertEqual((by_number[3]["latest"], by_number[8]["latest"]["text"]), (None, "Ready: it can."))
         self.assertEqual((doc["truncated"], doc["more_closed"], code), (False, False, 0))
 
@@ -165,12 +163,12 @@ class Board(Commands):
 
     def test_a_failure(self):
         out, code = self.json("board", "--json", github=GitHub(error=RuntimeError("gh: Could not resolve to a Repository with the name 'acme/shop'.")))
-        self.assertEqual((out, code), ({"schema": 1, "command": "board", "result": "failed",
+        self.assertEqual((out, code), ({"schema": 2, "command": "board", "result": "failed",
                                         "message": "gh: Could not resolve to a Repository with the name 'acme/shop'."}, 1))
 
     def test_a_refusal(self):      # the board never refuses today: this is the one place that writes a refusal
         out, code = self.json("board", "--json", github=GitHub(error=board.Refused("Not here.")))
-        self.assertEqual((out, code), ({"schema": 1, "command": "board", "result": "refused", "message": "Not here."}, 2))
+        self.assertEqual((out, code), ({"schema": 2, "command": "board", "result": "refused", "message": "Not here."}, 2))
 
     def test_a_command_line_that_cannot_be_read(self):
         doc, code = self.json("board", "--json", "--sideways")
@@ -181,10 +179,10 @@ class Board(Commands):
         out, code = self.d9r("board", github=GitHub(EVERY_STATE))
         self.assertEqual(out, "needs-owner: 4\n"
                               "  #9 The search finds nothing (P1)\n  #7 The cart forgets what was in it (P0)\n"
-                              "  #6 Prices in two currencies (P1, no tester, the owner's word)\n  #5 A wishlist (P0, tester not chosen)\n"
+                              "  #6 Prices in two currencies (P1)\n  #5 A wishlist (P0)\n"
                               "ready: 2\n  #8 A lamp can be sent back (P1)\n  #7 The cart forgets what was in it (P0)\n"
-                              "in-progress: 1\n  #6 Prices in two currencies (P1, no tester, the owner's word)\n"
-                              "queued: 2\n  #5 A wishlist (P0, tester not chosen)\n  #4 Faster first page (P2, tester, suggested)\n"
+                              "in-progress: 1\n  #6 Prices in two currencies (P1)\n"
+                              "queued: 2\n  #5 A wishlist (P0)\n  #4 Faster first page (P2)\n"
                               "backlog: 2\n")
         self.assertEqual(self.d9r("board")[0], "needs-owner: 0\n  (none)\nready: 0\n  (none)\nin-progress: 0\n  (none)\n"
                                                "queued: 0\n  (none)\nbacklog: 0\n")
@@ -195,7 +193,7 @@ class Board(Commands):
 class Waiting(Commands):
     def test_nothing_to_show(self):
         doc, code = self.json("waiting", "--json", github=GitHub([node(3, "Dark colours")]))
-        self.assertEqual((doc, code), ({"schema": 1, "command": "waiting", "result": "ok", "repo": "acme/shop",
+        self.assertEqual((doc, code), ({"schema": 2, "command": "waiting", "result": "ok", "repo": "acme/shop",
                                         "everywhere": False, "truncated": False, "issues": []}, 0))
 
     def test_something_of_every_kind(self):
@@ -217,9 +215,9 @@ class Waiting(Commands):
 
     def test_a_failure_and_a_refusal(self):
         doc, code = self.json("waiting", "--json", github=GitHub(error=RuntimeError("gh: not signed in")))
-        self.assertEqual((doc, code), ({"schema": 1, "command": "waiting", "result": "failed", "message": "gh: not signed in"}, 1))
+        self.assertEqual((doc, code), ({"schema": 2, "command": "waiting", "result": "failed", "message": "gh: not signed in"}, 1))
         doc, code = self.json("waiting", "--json", github=GitHub(error=board.Refused("Not here.")))
-        self.assertEqual((doc, code), ({"schema": 1, "command": "waiting", "result": "refused", "message": "Not here."}, 2))
+        self.assertEqual((doc, code), ({"schema": 2, "command": "waiting", "result": "refused", "message": "Not here."}, 2))
 
     def test_the_text_is_what_it_was(self):
         self.assertEqual(self.d9r("waiting")[0], "Nothing waits on the owner.\n")
@@ -260,7 +258,7 @@ class Gates(Commands):
 
     def test_a_failure_and_a_refusal(self):
         doc, code = self.json("gates", "99", "--json", github=GitHub(EVERY_STATE))
-        self.assertEqual((doc, code), ({"schema": 1, "command": "gates", "result": "failed",
+        self.assertEqual((doc, code), ({"schema": 2, "command": "gates", "result": "failed",
                                         "message": "gh: Could not resolve to an issue or pull request with the number of 99."}, 1))
         doc, code = self.json("gates", "7", "--json", github=GitHub(error=board.Refused("Not here.")))
         self.assertEqual((doc["result"], code), ("refused", 2))
@@ -294,21 +292,27 @@ class WhatIsWritten(Commands):
         self.assertIn("**d9r:** Grades: this is a P0, and it is not built before the owner has said yes to its Done when.", out)
 
 
-class Tester(Commands):
-    """Who gets a tester: suggested with a go, or the owner's word. The labels of two issues, as the commands change them."""
+class Go(Commands):
+    """The owner's go, and their order to build in a row. The labels of two issues, as the commands change them."""
 
     def setUp(self):
-        self.labels, self.comments = {7: {"P1"}, 9: {"P2"}}, []
+        self.labels, self.comments, self.state = {7: {"P1"}, 9: {"P2"}}, [], ("OPEN", "")
+        self.body = "It is slow.\n\n## Done when\n\n- [ ] The list is there in a second. *Proved by: a unit test*\n"
 
     def gh(self, *args, mutate=False, check=True):
         if args[:2] == ("issue", "view"):
-            return json.dumps({"number": int(args[2]), "title": "An issue", "body": "", "state": "OPEN", "url": "",
+            return json.dumps({"number": int(args[2]), "title": "An issue", "body": self.body, "url": "",
+                               "state": self.state[0], "stateReason": self.state[1],
                                "comments": [{"body": body} for number, body in self.comments if number == int(args[2])],
                                "labels": [{"name": name} for name in sorted(self.labels[int(args[2])])]})
         if args[:2] == ("issue", "edit"):
             mine = self.labels[int(args[2])]
             mine.update(name for flag, name in zip(args, args[1:]) if flag == "--add-label")
             mine.difference_update(name for flag, name in zip(args, args[1:]) if flag == "--remove-label")
+            if "--body-file" in args:
+                self.body = pathlib.Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
+        if args[:2] == ("issue", "reopen"):
+            self.state = ("OPEN", "REOPENED")
         if args[:2] == ("issue", "comment"):
             self.comments.append((int(args[2]), pathlib.Path(args[-1]).read_text(encoding="utf-8")))
         return ""
@@ -316,38 +320,73 @@ class Tester(Commands):
     def say(self, *argv):
         return self.d9r(*argv, github=self.gh)
 
-    def test_a_go_labels_every_issue_and_says_why(self):
-        out, _ = self.say("go", "7", "9", "--suggest-no-tester", "9: only a text changes.")
-        self.assertEqual(out, "#7 An issue: queued. Tester: nobody has judged how big or risky it is.\n"
-                              "#9 An issue: queued. No tester: only a text changes.\n")
-        self.assertEqual(self.labels, {7: {"P1", "queued", "tester"}, 9: {"P2", "queued", "no-tester"}})
-        self.say("go", "7", "9", "--suggest-no-tester", "#7: one line")      # judged now; of 9 nothing new was said
-        self.assertEqual(self.labels, {7: {"P1", "queued", "no-tester"}, 9: {"P2", "queued", "no-tester"}})
+    def test_a_go_queues_every_issue_and_asks_nothing_about_a_tester(self):
+        out, _ = self.say("go", "7", "9")
+        self.assertEqual(out, "#7 An issue: queued.\n#9 An issue: queued.\n")
+        self.assertEqual(self.labels, {7: {"P1", "queued"}, 9: {"P2", "queued"}})
+        for gone in (["go", "7", "--owner-said-no-tester", "7"], ["go", "7", "--suggest-tester", "7: big"], ["tester", "7"]):
+            with self.subTest(gone):
+                self.assertEqual(self.say(*gone)[1], 2)
+        self.assertFalse([name for name in board.LABELS if "tester" in name or name == "owner-chose"])
 
-    def test_a_suggestion_that_cannot_be_read_queues_nothing(self):
-        for wrong in (["--suggest-tester", "8: not in this go"], ["--suggest-tester", "7"],
-                      ["--suggest-tester", "7: big", "--suggest-no-tester", "7: small"],
-                      ["--owner-said-no-tester", "8"], ["--owner-said-tester", "7", "--owner-said-no-tester", "7"]):
-            with self.subTest(wrong):
-                self.assertEqual(self.say("go", "7", "9", *wrong)[1], 2)
-                self.assertEqual(self.labels, {7: {"P1"}, 9: {"P2"}})
+    def test_a_go_says_which_issue_still_needs_a_done_when(self):
+        self.assertNotIn("Done when", self.say("go", "9")[0])
+        self.body = "It is slow."
+        out, code = self.say("go", "7", "9")
+        self.assertEqual((out.count('It has no "Done when", and is not begun without one.'), code), (2, 0), out)
+        self.labels[7] = {"P1", "in-progress"}      # begun already: nobody waits for it
+        self.assertEqual(self.say("go", "7", "9", "--in-a-row")[0].count('no "Done when"'), 1)
 
-    def test_the_owners_word_stands_over_every_suggestion_until_the_owner_changes_it(self):
-        self.say("tester", "7", "9", "--off")
-        out, _ = self.say("go", "7", "--suggest-tester", "7: it changes how people sign in")
-        self.assertEqual(out, "#7 An issue: queued. No tester: the owner's word.\n")
-        self.assertEqual(self.say("tester", "7", "--suggested", "--as", "dev-1", "--body", "900 lines")[1], 2)
-        self.assertEqual(self.labels[7], {"P1", "queued", "no-tester", "owner-chose"})
-        self.say("tester", "7")
-        self.assertEqual(self.labels[7], {"P1", "queued", "tester", "owner-chose"})
+    def test_nobody_begins_an_issue_that_has_no_done_when(self):
+        for self.body in ("", "It is slow.", "It is slow.\n\n## Done when\n\n## Later\n\nColours.\n"):
+            with self.subTest(self.body):
+                self.labels[7] = {"P2", "queued"}
+                out, code = self.say("start", "7")
+                self.assertEqual((code, self.labels[7]), (2, {"P2", "queued"}), out)
+                self.say("grades", "7", "--body", "- [ ] The list is there in a second. *Proved by: a unit test*")
+                self.assertEqual((self.say("start", "7")[1], self.labels[7]), (0, {"P2", "in-progress"}))
 
-    def test_what_the_owner_says_of_a_tester_with_a_go_is_their_word(self):
-        self.labels[7] |= {"tester", "owner-chose"}      # they change their mind, and it stands over what is suggested beside it
-        out, _ = self.say("go", "7", "9", "--owner-said-no-tester", "7", "--suggest-tester", "7: it is big", "--suggest-no-tester", "9: a text")
-        self.assertEqual(out, "#7 An issue: queued. No tester: the owner's word.\n#9 An issue: queued. No tester: a text.\n")
-        self.assertEqual(self.labels, {7: {"P1", "queued", "no-tester", "owner-chose"}, 9: {"P2", "queued", "no-tester"}})
-        self.say("go", "7", "9", "--owner-said-tester", "7", "9")
-        self.assertEqual(self.labels, {7: {"P1", "queued", "tester", "owner-chose"}, 9: {"P2", "queued", "tester", "owner-chose"}})
+    def test_a_draft_that_the_owner_did_not_correct_is_no_yes_to_a_p0(self):
+        self.labels[7] = {"P0", "queued"}
+        self.say("grades", "7", "--body", "- [ ] No order is lost. *Proved by: a unit test*")
+        self.assertEqual((self.say("start", "7")[1], self.labels[7]), (2, {"P0", "queued"}))
+        self.say("grades", "7", "--body", "- [ ] No order is lost. *Proved by: a unit test*", "--approved")
+        self.assertEqual((self.say("start", "7")[1], self.labels[7]), (0, {"P0", "grades-approved", "in-progress"}))
+
+    def test_an_issue_whose_change_was_taken_out_of_main_is_open_and_queued_again_with_what_was_found(self):
+        self.labels[7], self.state = {"P0", "grades-approved", "accepted"}, ("CLOSED", "COMPLETED")
+        out, code = self.say("requeue", "7", "--as", "dev-1", "--body", "The cart lost an order.")
+        self.assertEqual((code, self.labels[7], self.state[0]), (0, {"P0", "grades-approved", "queued"}, "OPEN"), out)
+        self.assertEqual(self.comments, [(7, "**dev-1:** Back in the queue: The cart lost an order.")])
+
+    def test_the_fix_of_a_merged_p0_opens_its_issue_and_waits_for_a_new_yes(self):
+        self.labels[7], self.state = {"P0", "grades-approved", "accepted"}, ("CLOSED", "COMPLETED")
+        out, code = self.say("ready", "7", "--as", "dev-1", "--body", "The cart keeps the order.")
+        self.assertEqual((code, self.labels[7], self.state[0]), (0, {"P0", "grades-approved", "ready", "needs-owner"}, "OPEN"), out)
+        self.assertEqual(self.say("merged", "7")[1], 2)
+        self.say("accept", "7")
+        self.assertEqual(self.say("merged", "7")[1], 0)
+
+    def test_nothing_else_that_is_closed_is_made_ready(self):
+        for labels, reason in (({"P1"}, "COMPLETED"), ({"P0"}, "NOT_PLANNED")):
+            with self.subTest(labels):
+                self.labels[7], self.state = set(labels), ("CLOSED", reason)
+                self.assertEqual(self.say("ready", "7", "--as", "dev-1", "--body", "Done.")[1], 2)
+                self.assertEqual((self.labels[7], self.state[0], self.comments), (labels, "CLOSED", []))
+
+    def test_a_change_is_taken_out_while_its_fix_waits_for_the_owner_or_was_sent_back(self):
+        for labels in ({"ready", "needs-owner"}, {"ready", "accepted"}, {"in-progress"}):
+            with self.subTest(labels):
+                self.labels[7], self.state = {"P0"} | labels, ("OPEN", "REOPENED")
+                out, code = self.say("requeue", "7", "--as", "dev-1", "--body", "The cart lost an order.")
+                self.assertEqual((code, self.labels[7]), (0, {"P0", "queued"}), out)
+
+    def test_an_agent_puts_nothing_in_the_queue_that_was_not_merged(self):
+        for state in (("OPEN", ""), ("OPEN", "REOPENED"), ("CLOSED", "NOT_PLANNED")):
+            with self.subTest(state=state):
+                self.state = state
+                self.assertEqual(self.say("requeue", "7", "--as", "dev-1", "--body", "Why not.")[1], 2)
+                self.assertEqual((self.labels[7], self.comments), ({"P1"}, []))
 
     def test_the_owners_order_to_build_in_a_row_is_on_every_issue_until_it_is_taken_back(self):
         out, _ = self.say("go", "9", "7", "--in-a-row")
@@ -362,16 +401,16 @@ class Tester(Commands):
         self.say("back", "9")
         self.assertEqual(self.labels[9] & {"in-a-row", "queued"}, set())
         self.assertEqual(self.say("go", "7", "--in-a-row", "--at-once")[1], 2)
-        self.labels[7] = {"P1", "in-progress", "tester"}      # "9 after 7", and 7 is in work: it is not queued again
+        self.labels[7] = {"P1", "in-progress"}      # "9 after 7", and 7 is in work: it is not queued again
         self.assertIn("#7 An issue: in work already.", self.say("go", "7", "9", "--in-a-row")[0])
-        self.assertEqual(self.labels[7], {"P1", "in-progress", "tester", "in-a-row"})
+        self.assertEqual(self.labels[7], {"P1", "in-progress", "in-a-row"})
 
     def test_an_order_in_a_row_does_not_hide_what_an_issue_waits_on_the_owner_for(self):
         def waits(number):
             last = [body for its, body in self.comments if its == number][-1]
             return board.facts(node(number, "An issue", self.labels[number], last))["waits_on_owner"]
         question, grades = "**dev-1:** Question: Which currencies?\n\n1. Two\n2. All", "**d9r:** Grades: this is a P0, and it waits."
-        for labels, ask, kind in (({"P1", "in-progress", "tester", "needs-owner"}, question, "answer"), ({"P0", "queued", "tester", "needs-owner"}, grades, "grade")):
+        for labels, ask, kind in (({"P1", "in-progress", "needs-owner"}, question, "answer"), ({"P0", "queued", "needs-owner"}, grades, "grade")):
             for numbers in (["7", "9"], ["7"]):      # with one that waits for nothing, and with none
                 with self.subTest(kind, numbers=numbers):
                     self.labels, self.comments = {7: set(labels), 9: {"P2"}}, [(7, ask)]
@@ -382,11 +421,6 @@ class Tester(Commands):
         self.labels, self.comments = {7: {"P0"}, 9: {"P2"}}, []      # a P0 that waits for its grade only from this go on
         self.say("go", "7", "9", "--in-a-row")
         self.assertEqual(waits(7)["for"], "grade")
-
-    def test_a_team_changes_a_suggestion_and_it_stays_one(self):
-        self.labels[7] |= {"in-progress", "no-tester"}
-        self.assertEqual(self.say("tester", "7", "--suggested", "--as", "dev-1", "--body", "900 lines")[1], 0)
-        self.assertEqual(self.labels[7], {"P1", "in-progress", "tester"})
 
 
 class IssueView:
@@ -458,7 +492,7 @@ class TeamStatus(Commands):
 
     def test_nothing_to_show(self):
         doc, code = self.json("status", "--json", team=True)
-        self.assertEqual((doc, code), ({"schema": 1, "command": "team status", "result": "ok", "teams": [], "at_work": False, "run": None}, 0))
+        self.assertEqual((doc, code), ({"schema": 2, "command": "team status", "result": "ok", "teams": [], "at_work": False, "run": None}, 0))
         self.assertEqual(self.d9r("status", team=True)[0], "The team is not at work: nothing is running for this project.\n")
 
     def test_the_teams_and_who_is_in_each(self):
@@ -486,6 +520,52 @@ class TeamStatus(Commands):
                 {"name": "dev-1", "program": None, "model": None, "tokens": None}]},
             {"name": "silent", "limits": {"tokens": None, "minutes": None}, "agents": []}], 0))
         self.assertIsNone(running.parsed(self.root / "team" / "factory" / "team.yaml"))      # the real one, on a broken file
+
+    def test_the_watcher_names_what_waits_for_the_orchestrator_until_it_is_known(self):
+        now = [time.time()]      # no time passes but what the watcher sleeps
+        for name, value in (("time", lambda: now[0]), ("sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))):
+            patch = mock.patch.object(time, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.run_of_the_team("run-a1", [(now[0] - 600, None, "run_start", None), (now[0], "lead", "turn_end", None)])
+        said = [{"createdAt": running.stamp(now[0] - 9000), "body": "**lead:** The report of the last shift."}]
+        issues = {4: ("Faster first page", "queued", "It is slow."), 20: ("The team's log", "team-log", ""),
+                  5: ("Dark colours", "queued", "## Done when\n\n- [ ] The page is dark at night. *Proved by: the owner*")}
+
+        def gh(*cmd, **_):
+            if cmd[2] == "view":
+                return 0, json.dumps({"comments": said if int(cmd[3]) == 20 else []})
+            return 0, json.dumps([{"number": number, "title": title, "body": body} for number, (title, label, body) in issues.items()
+                                  if label == cmd[cmd.index("--label") + 1]])
+
+        def watch(*known):
+            return self.d9r("watch", "--minutes", "3", *known, team=True)[0][9:].strip()
+
+        nothing = "WATCH PERIOD OVER: run-a1 is still running"
+        with mock.patch.object(running, "run", gh):
+            self.assertEqual(watch(), "NO DONE WHEN: #4 Faster first page")
+            self.assertEqual(watch("--known-no-done-when", "4"), nothing)
+            said.append({"createdAt": running.stamp(now[0]), "body": "**lead:** The plan: first #5, by dev-1."})
+            self.assertEqual(watch("--known-no-done-when", "4"), "PLAN: #20 The team's log")
+            self.assertEqual(watch("--known-no-done-when", "4", "--known-plan", "20"), nothing)
+            issues[4] = ("Faster first page", "needs-owner", "It is slow.")      # what is known of it is other news than this
+            self.assertEqual(watch("--known-no-done-when", "4", "--known-plan", "4,20"), "NEEDS OWNER: #4 Faster first page")
+            self.assertEqual(watch("--known", "4", "--known-plan", "20"), nothing)
+            issues[4] = ("Faster first page", "queued", "It is slow.")
+            self.assertEqual(watch("--known", "4", "--known-plan", "20"), "NO DONE WHEN: #4 Faster first page")
+
+    def test_an_issue_that_waits_on_the_owner_a_second_time_is_named_again(self):
+        waits, slow, quiet = (0, json.dumps([{"number": 7, "title": "A cart"}])), (1, "HTTP 502"), (0, "[]")
+        for what, answers, named in (("answered, and asked again", [waits, quiet, waits], [7]), ("GitHub did not answer", [waits, slow, waits], [])):
+            with self.subTest(what):
+                known, looks = {7}, iter(answers)
+                with mock.patch.object(running, "run", lambda *_, **__: next(looks)):
+                    for answer in answers:
+                        try:
+                            found = running.labelled("needs-owner", known)
+                        except OSError:
+                            found = []
+                self.assertEqual([issue["number"] for issue in found], named)
 
     def test_a_team_at_work(self):
         self.team()
@@ -571,7 +651,7 @@ class TeamStatus(Commands):
             raise running.Refused("This folder is not in a git repo: there is no project here.")
         running.project = nowhere
         doc, code = self.json("status", "--json", team=True)
-        self.assertEqual((doc, code), ({"schema": 1, "command": "team status", "result": "refused",
+        self.assertEqual((doc, code), ({"schema": 2, "command": "team status", "result": "refused",
                                         "message": "This folder is not in a git repo: there is no project here."}, 2))
         self.assertEqual(self.d9r("status", team=True), ("Refused: This folder is not in a git repo: there is no project here.\n", 2))
 
@@ -581,7 +661,7 @@ class TeamStatus(Commands):
             doc, code = self.json("status", "--json", team=True)
         finally:
             running.runs = was
-        self.assertEqual((doc, code), ({"schema": 1, "command": "team status", "result": "failed",
+        self.assertEqual((doc, code), ({"schema": 2, "command": "team status", "result": "failed",
                                         "message": "PermissionError: the runs cannot be read"}, 1))
         doc, code = self.json("status", "--json", "--sideways", team=True)
         self.assertEqual((doc["result"], doc["command"], code), ("failed", "team status", 2))

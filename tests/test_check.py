@@ -200,7 +200,7 @@ class Check(Project):
         labels.discard(board.QUEUED)
         type_it(answer)
         self.assertNotIn("still waits", type_it(go))
-        self.assertEqual(labels, {"P2", board.QUEUED, board.TESTER})
+        self.assertEqual(labels, {"P2", board.QUEUED})
         labels.update({board.NEEDS_OWNER})
         labels.discard(board.QUEUED)
         self.assertIn("closed without being built", type_it(close))      # the second way, from where the question was asked
@@ -229,6 +229,16 @@ class Check(Project):
             self.assertEqual(check.limit_of((self.root / "d9r.md").read_text(encoding="utf-8")), limit)
             self.assertNotIn("WARNING", self.over("--as", "dev-1", took=limit - 1.0)[0])
             self.assertIn("WARNING", self.over("--as", "dev-1", took=limit + 1.0)[0])
+
+    def test_integration_tests_are_run_where_the_page_names_them_and_missed_nowhere(self):
+        self.assertIn("This project has no integration tests on its page", self.run_it(check, "integration")[0])
+        self.assertNotIn("integration", self.run_it(project)[0].lower())
+        self.page(PAGE + "| **Integration tests** | `python -c \"print('whole')\"` | none |\n")
+        self.assertNotIn("integration", self.run_it(project)[0].lower())      # its time was never measured, and nobody is asked for it
+        self.assertRegex(self.run_it(check, "integration")[0], r"whole\s+Integration tests passed in \d+\.\d seconds\. Code: ")
+        out, code, wrote = self.over("integration", "--as", "tester-1", took=3600.0)
+        self.assertNotIn("WARNING", out)
+        self.assertEqual((code, wrote), (0, []))
 
 
 class Records(Project):
@@ -288,7 +298,7 @@ class Behind(Project):
     def test_a_new_page_of_any_type_follows_the_protocol(self):
         for kind in TYPES:
             text = (project.TYPES / kind / "d9r.md").read_text(encoding="utf-8")
-            self.assertEqual(set(check.levels(text)), set(check.LEVELS), kind)
+            self.assertEqual(set(check.levels(text)), {"unit", "smoke", "full"}, kind)
             self.assertEqual([what for what in project.behind(text) if "was not measured" not in what], [], kind)
 
     def test_an_older_page_is_told_what_is_behind(self):
@@ -663,6 +673,15 @@ class Start(Project):
         self.assertEqual(len(self.launched), 1)
         self.launched.clear()
         self.refused("its team crew")      # it held for that one run
+
+    def test_a_team_that_asks_the_board_for_what_is_gone_is_not_started_anyway(self):
+        (self.root / "team" / "crew" / "gate.py").write_text("import board as rules\nwho = rules.testing(mine) if rules.READY else None\n", encoding="utf-8")
+        for flags in (["--dry-run"], ["--owner-said-yes", "--owner-said-anyway"]):
+            said, code = self.start(*flags)
+            self.assertEqual((code, "testing" in said, "READY" in said, "bring this project up to date" in said), (2, True, False, True), said)
+        self.assertEqual(self.launched, [])
+        (self.root / "team" / "crew" / "gate.py").write_text("import rules\nwho = rules.testing(mine)\n", encoding="utf-8")      # its own, not the board
+        self.assertEqual(self.start("--dry-run")[1], 0)
 
     def test_a_teams_file_is_checked_with_the_limits_it_is_started_with(self):
         self.start("--owner-said-yes")

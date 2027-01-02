@@ -11,7 +11,7 @@ TODO: the package manager and its install line for a fresh copy (`bun install --
 the machine, and where the app is then seen: a window, the tray, the menu bar.
 
 ## Check it
-Three levels. What each is, when it is run and the limit of the smoke test: the Deliverator's `protocol.md`, "The levels
+Three levels. What each is, when it is run, the limit of the smoke test and the rules about tests: the Deliverator's `protocol.md`, "The levels
 of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
 | Level | Command | It takes |
@@ -20,10 +20,8 @@ of test". `d9r check <level>` runs one, and with `--write` it writes the time he
 | **Smoke test** | TODO | not measured yet |
 | **Full test** | TODO | not measured yet |
 
-Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
-be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
-a test to make a change pass. A level this project has not got yet is written "none yet": making it is
-an issue, and until then the next level down counts for it.
+A level this project has not got yet is written "none yet": making it is an issue, and until then the next level down counts
+for it.
 
 The smoke test leaves the release build out: that alone is over the limit. To make the suite faster, before any test is
 left out: the page's test files in parallel (`bun test --parallel`; Vitest and Jest do it by themselves), and for the Rust side
@@ -61,8 +59,7 @@ changed. If this app cannot be run beside the installed one, say so, and say wha
 - What is generated: change its source and run the command that makes it.
 
 TODO: which files and folders are generated here, and the command for each (the page's bundled parts,
-the icons, the notices of other people's licences). And what is the owner's: specifications, existing
-tests that may not be weakened.
+the icons, the notices of other people's licences). And what is the owner's, such as specifications.
 
 ## Limits
 A release build is heavy: one at a time on a machine, and never beside the check.

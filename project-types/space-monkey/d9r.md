@@ -18,7 +18,7 @@ TODO: what this app needs beyond that to be of use: a sign-in to another service
 home folder, data to load. Take the line out when it needs nothing.
 
 ## Check it
-Three levels. What each is, when it is run and the limit of the smoke test: the Deliverator's `protocol.md`, "The levels
+Three levels. What each is, when it is run, the limit of the smoke test and the rules about tests: the Deliverator's `protocol.md`, "The levels
 of test". `d9r check <level>` runs one, and with `--write` it writes the time here. Each prints clearly whether it passed.
 
 | Level | Command | It takes |
@@ -27,10 +27,8 @@ of test". `d9r check <level>` runs one, and with `--write` it writes the time he
 | **Smoke test** | `bun test --parallel` | not measured yet |
 | **Full test** | `bun run typecheck`, then `bun test --parallel`, then `bun run standard` | not measured yet |
 
-Every change brings its own unit tests, and a fix brings a test that fails without it. What can only
-be seen or heard needs none, and the developer says so on the pull request. Nobody weakens or removes
-a test to make a change pass. A level this project has not got yet is written "none yet": making it is
-an issue, and until then the next level down counts for it.
+A level this project has not got yet is written "none yet": making it is an issue, and until then the next level down counts
+for it.
 
 The smoke test is the whole suite, with its test files run in parallel. When it outgrows the limit, look first at the few
 test files that take most of the time. Only when it is still over are tests picked: the smoke test is then

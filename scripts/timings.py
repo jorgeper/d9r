@@ -30,6 +30,7 @@ else:
     import fcntl
 
 FILE = "timings.json"
+READ = (1, rules.SCHEMA)      # the documents of earlier runs that can still be read
 UNKNOWN = "not known"
 MANY = 4            # a suite that ran this often for one issue stands out
 LATER = 120         # seconds without a sign of life, before the end was written: nobody was there to see it
@@ -41,7 +42,9 @@ CHECKS = {"reviewer": "review", "tester": "test"}
 ASKS = {"needs-review": "review", "needs-test": "test"}
 RESULTS = {f"{kind}-{result}": (kind, result) for kind in KINDS for result in ("passed", "failed")}
 BLOCKED, FOLLOW_UP = "blocked", "follow-up"
-JOINT = "joint test"      # a tester tries several merged changes together, as the lead asks for at the end of a run
+JOINT = "joint test"      # the tester tries all that was merged, as the lead asks for at the end of a run
+# Labels of older runs, in which each issue had a tester or not: the board knows them no more
+NO_TESTER, OWNER_CHOSE = "no-tester", "owner-chose"
 LIST = re.compile(r"(?m)^ {0,3}\d+[.)] ")
 REST = re.compile(r"(?im)^\W*(?:later|to try|questions)\b")      # what a review says beside what must be fixed
 SAID = re.compile(r"(review passed|must fix|test passed|test failed)\b", re.I)
@@ -274,7 +277,7 @@ class Issues:
                 continue
             label = event["label"]["name"]
             what = {rules.QUEUED: "queued", rules.IN_PROGRESS: "started", rules.READY: "ready", rules.NEEDS_OWNER: "owner",
-                    rules.ACCEPTED: "accepted", BLOCKED: "blocked", rules.NO_TESTER: "untested", rules.IN_A_ROW: "in a row"}.get(label)
+                    rules.ACCEPTED: "accepted", BLOCKED: "blocked", rules.IN_A_ROW: "in a row"}.get(label)
             if what:
                 self.add(number, at, what, on=on)
             elif label in self.names and on:
@@ -421,12 +424,13 @@ class Issues:
 def standing(happenings, at):
     """Where an issue stood at a moment."""
     now = {"queued": False, "started": False, "ready": False, "owner": False, "blocked": False, "over": False,
-           "untested": False, "in a row": False, "review": None, "test": None}
+           "in a row": False, "review": None, "test": None,
+           "untested": not any(what.get("kind") == "test" for what in happenings)}      # by itself: the one tester of a run comes after the merges
     for what in happenings:
         if what["at"] > at:
             break
         kind = what["what"]
-        if kind in ("queued", "started", "ready", "owner", "blocked", "untested", "in a row"):
+        if kind in ("queued", "started", "ready", "owner", "blocked", "in a row"):
             now[kind] = what["on"]
         elif kind == "asked":
             now[what["kind"]] = "asked"
@@ -836,8 +840,8 @@ def about(worked, agent, at):
 
 
 def joint_tests(record, issues, rounds, worked):
-    """The tests in which a tester tried several merged changes at once. What asks for one is a message of nobody who builds or
-    checks, that is first about a merged issue and names two of them or more. It goes on until the tester gets other work."""
+    """The tests in which the tester tried what was merged. What asks for one is a message of nobody who builds or checks, that is
+    first about a merged issue and names two of them or more, or no other. It goes on until the tester gets other work."""
     found = []
     merged = {number: at for number, it in issues.all.items() if (at := first(it["happenings"], 0, float("inf"), "merged"))}
     for message in record["messages"].values():
@@ -847,7 +851,7 @@ def joint_tests(record, issues, rounds, worked):
         named = [issues.of_pull.get(number, number) for number in map(int, MENTION.findall(message["text"] or ""))]
         named = [number for number in dict.fromkeys(named) if number in issues.all]
         its = [number for number in named if merged.get(number, float("inf")) <= at]
-        if len(its) < 2 or named[0] not in its:
+        if not its or named[0] not in its or len(its) == 1 < len(named):
             continue
         other = [begun for entries in rounds.values() for entry in entries if entry["who"] == who and entry["kind"] in KINDS
                  and (begun := entry["began_at"] or entry["asked_at"]) and begun > at]
@@ -974,7 +978,8 @@ def whole(folder, db, how, root):
         happened, its = it["happenings"], time_of_issue(it, number, record, worked, before.get(number))
         labels = [label["name"] for label in from_hub["issues"].get(number, {}).get("labels", {}).get("nodes", [])]
         passed = {kind: max((entry["ended_at"] for entry in rounds[number] if entry["kind"] == kind and entry["result"] == "passed"), default=None) for kind in KINDS}
-        merged = first(happened, begin, end, "merged")
+        opened = max((what["at"] for what in happened if what["what"] == "reopened" and what["at"] <= end), default=begin)
+        merged = first(happened, max(begin, opened), end, "merged")      # not one that was taken out again
         if standing(happened, end)["untested"] and all(entry["kind"] != "test" for entry in rounds[number]):
             del passed["test"]
         queued = max((what["at"] for what in happened if what["what"] == "queued" and what["on"]), default=None)
@@ -987,7 +992,7 @@ def whole(folder, db, how, root):
             "accepted_at": first(happened, begin, end, "accepted"), "merged_at": merged,
             "commit": it.get("head") if merged else None, "merged_as": it.get("merged_as") if merged else None,
             "had_tester": tried[number],
-            "no_tester_from": None if rules.NO_TESTER not in labels else "owner" if rules.OWNER_CHOSE in labels else "suggestion",
+            "no_tester_from": None if NO_TESTER not in labels else "owner" if OWNER_CHOSE in labels else "suggestion",
             "lines": dict(zip(("added", "removed"), it["lines"])) if it.get("lines") else None,
             "working_seconds": totals(its, "working"), "waiting_seconds": waited(its),
             "ordered_wait_seconds": round(sum(span["to"] - span["from"] for span in its if span["ordered"])) if on_github else None,
@@ -1101,7 +1106,7 @@ def keep(folder, doc):
     not moved since."""
     with alone(folder / "timings.lock"):
         had = loaded(folder / FILE)
-        if had.get("schema") == doc["schema"] and (
+        if had.get("schema") in READ and (
                 had.get("record_events", 0) > doc["record_events"]
                 or had.get("from_github") and not doc["from_github"]
                 and (had.get("ended_at"), had.get("state")) == (doc["ended_at"], doc["state"])):

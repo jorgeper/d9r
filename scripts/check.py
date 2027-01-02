@@ -3,7 +3,7 @@
 protocol.md, "The levels of test". The commands are the project's own, in "Check it" of its page, d9r.md.
 
     d9r check                       the smoke test: run it, say how long it took, warn when it is over its limit
-    d9r check full                  another level: unit, smoke or full
+    d9r check full                  another level: unit, smoke, integration or full
     d9r check unit tests/cart.py    what goes where the page's command says <...>
     d9r check smoke --write         also write the time into the page
     d9r check smoke --as dev-1      an agent runs it, and the owner is not there: the warning goes on the owner's
@@ -35,10 +35,10 @@ import threading
 import time
 
 PAGE, PART = "d9r.md", "Check it"
-LEVELS = {"unit": "Unit tests", "smoke": "Smoke test", "full": "Full test"}
+LEVELS = {"unit": "Unit tests", "smoke": "Smoke test", "integration": "Integration tests", "full": "Full test"}
 LIMIT = 30                  # seconds, for the smoke test, where the page names no other. protocol.md says it too
 OVER = "The smoke test is over its time limit"      # the title of the one issue that tells the owner
-RESULT = re.compile(r"(?:\b|(?<=\\[nr]))(Unit|Smoke|Full) tests? (passed in|FAILED after) ([\d.]+) seconds\.(?: Its limit is (\d+) seconds\.)?"
+RESULT = re.compile(r"(?:\b|(?<=\\[nr]))(Unit|Smoke|Integration|Full) tests? (passed in|FAILED after) ([\d.]+) seconds\.(?: Its limit is (\d+) seconds\.)?"
                     r"(?: Code: ([0-9a-f]{12})\.)?(?: Failed:((?: <[^<>]*>)+))?")
 NAMES, LONGEST = 12, 110    # of the tests that failed, in the line and in the record
 RECORDS = "d9r-checks"      # in the repo's git folder, one file for each check

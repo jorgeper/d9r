@@ -18,7 +18,7 @@ The orchestrator's own tools:
     d9r team start [team]         put the team to work on what is queued. It follows from the owner's
                                   go: the owner does not ask for it. Refused in a project whose page or
                                   team is behind, but on the owner's word
-    d9r team watch [--minutes 240] [--known 4,9]
+    d9r team watch [--minutes 240] [--known 4,9] [--known-no-done-when 5] [--known-plan 20]
                                   waits, and ends with one line when something needs attention: the
                                   team finished, stopped without finishing, went silent, an agent
                                   failed, or an issue newly waits on the owner. Started in the background.
@@ -49,6 +49,7 @@ import timings
 HERE = pathlib.Path(__file__).resolve().parent
 RUNS = pathlib.Path(os.environ.get("NEURAL_SWARMS_HOME", "~/.neural-swarms")).expanduser() / "runs"
 ENGINE = "neural-swarm"
+LOG = "team-log"      # the issue where a team's lead writes its plan and its report
 BACK = ("From the operator. The program that runs this team stopped and has been started again. Your own memory "
         "of the work is kept. Whatever you were doing was cut off: look at your folder and at GitHub to see what "
         "was really written and pushed, and do not trust a command, a server or a browser you started before as "
@@ -469,6 +470,13 @@ def start(args):
               + (f", {budget / 1e6:.0f} million tokens" if budget else ""))
     late = [f"its page, d9r.md: {what}" for what in pages.all_behind(root)]
     late += [f"its team {team.name}: {what}" for what, _ in filter(None, [copies.behind(team)])]
+    tools = [text for text in (file.read_text(encoding="utf-8") for file in team.glob("*.py")) if "import board as rules" in text]
+    used = {name for text in tools for name in re.findall(r"\brules\.(\w+)", text)}
+    gone = sorted(name for name in used if not hasattr(rules, name))
+    if gone:
+        raise Refused(f"Nothing was started. The team {team.name} is a copy for an older Deliverator, and could merge nothing: its tools "
+                      f"ask the board for what is gone ({', '.join(gone)}). So it is not started anyway either. To bring it up to date, the owner "
+                      "says \"bring this project up to date\": the d9r:setup skill.")
     if late and not args.owner_said_anyway:
         raise Refused(f"Nothing was started. This project is behind the Deliverator, d9r {copies.plugin_version()}, and the team "
                       f"{team.name} would work by old rules, at the owner's cost:\n" + "".join(f"  - {what}.\n" for what in late)
@@ -788,13 +796,41 @@ def trouble(folder):
     return None
 
 
+def labelled(label, known, *fields):
+    """The open issues with this label that whoever watches does not know of yet. One that has lost the label is known no
+    more: when it gets it again, that is news."""
+    code, out = run("gh", "issue", "list", "--state", "open", "--label", label, "--json", ",".join(("number", "title", *fields)), timeout=60)
+    if code != 0:
+        raise OSError(out)
+    found = json.loads(out)
+    known &= {issue["number"] for issue in found}
+    return [issue for issue in found if issue["number"] not in known]
+
+
+def line(what, issues):
+    return f"{what}: " + "; ".join(f"#{issue['number']} {issue['title']}" for issue in issues) if issues else None
+
+
 def for_owner(known):
-    code, out = run("gh", "issue", "list", "--state", "open", "--label", rules.NEEDS_OWNER, "--json", "number,title", timeout=60)
+    return line("NEEDS OWNER", labelled(rules.NEEDS_OWNER, known))
+
+
+def no_done_when(known):
+    return line("NO DONE WHEN", [issue for issue in labelled(rules.QUEUED, known, "body") if not rules.has_done_when(issue["body"])])
+
+
+def plan(folder, known):
+    """What the lead writes in the team's log first in a run is its plan."""
+    logs = labelled(LOG, known)
+    if not logs:
+        return None
+    db = events(folder)
     try:
-        new = [issue for issue in json.loads(out) if issue["number"] not in known] if code == 0 else []
-    except ValueError:
-        new = []
-    return "NEEDS OWNER: " + "; ".join(f"#{issue['number']} {issue['title']}" for issue in new) if new else None
+        began = db.execute("select min(ts) from events").fetchone()[0]
+    finally:
+        db.close()
+    said = json.loads(run("gh", "issue", "view", logs[0]["number"], "--json", "comments", timeout=60)[1])["comments"]
+    return line("PLAN", logs[:1]) if any(timings.seconds(one["createdAt"]) >= int(began) for one in said) else None
 
 
 def watch(args):
@@ -803,13 +839,15 @@ def watch(args):
     if not folder:
         print("The team is not at work for this project.")
         return
-    known = {int(number) for number in args.known.split(",") if number.strip()}
+    asked, undone, planned = ({int(number) for number in known.split(",") if number.strip()}
+                              for known in (args.known, args.known_no_done_when, args.known_plan))
     end, look = time.time() + args.minutes * 60, 0
 
     def once():
         nonlocal look
         look += 1
-        for check in ((lambda: trouble(folder)),) + ((lambda: for_owner(known),) if look % 2 else ()):   # GitHub once a minute
+        on_github = (lambda: for_owner(asked), lambda: no_done_when(undone), lambda: plan(folder, planned)) if look % 2 else ()      # once a minute
+        for check in (lambda: trouble(folder), *on_github):
             try:
                 why = check()
             except Exception:  # noqa: BLE001 - a busy database or a slow GitHub is no alarm: the next look is in 30 seconds
@@ -865,7 +903,8 @@ def main(argv=None):
     sub.add_argument("--to", default="lead")
     sub = commands.add_parser("watch", help="wait until the team needs attention")
     sub.add_argument("--minutes", type=float, default=240)
-    sub.add_argument("--known", default="", help="issues that wait on the owner and that the owner knows of: 4,9")
+    for known, news in (("--known", "NEEDS OWNER"), ("--known-no-done-when", "NO DONE WHEN"), ("--known-plan", "PLAN")):
+        sub.add_argument(known, default="", metavar="4,9", help=f"issues that need not be named again after {news}")
     sub.add_argument("--every", type=float, default=30, help=argparse.SUPPRESS)
     sub = commands.add_parser("timings", help="where the time of a run went, and keep it in the run's folder")
     sub.add_argument("run", nargs="?", help="a run of this project: the newest one when none is named")

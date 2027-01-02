@@ -64,13 +64,13 @@ def counted(root, folder):
     """A run's timings: the ones kept, when the run has not moved since and they say what the agents did,
     what they filed, and which waits the owner ordered."""
     kept = timings.loaded(folder / timings.FILE)
-    if kept.get("schema") == rules.SCHEMA and "activity_seconds" in kept and "filed" in kept and "by_hand" in kept["suites"]["full"] \
+    if kept.get("schema") in timings.READ and "activity_seconds" in kept and "filed" in kept and "by_hand" in kept["suites"]["full"] \
             and all("ordered_wait_seconds" in it for it in kept["issues"]) and not running.uncounted(folder):
         return kept
     try:
         return running.counted(root, folder)
     except Exception as error:  # noqa: BLE001
-        if kept.get("schema") == rules.SCHEMA:
+        if kept.get("schema") in timings.READ:
             return kept
         raise Refused(f"The run {folder.name} has no timings, and they could not be counted: {error}") from None
 
@@ -117,7 +117,7 @@ def no_offer(root, folder):
     if kept(folder):
         return "it has one already"
     doc = timings.loaded(folder / timings.FILE)
-    why = doc.get("schema") == rules.SCHEMA and too_short(doc)
+    why = doc.get("schema") in timings.READ and too_short(doc)
     return f"it is too short to learn from: {why}" if why else None
 
 
@@ -388,7 +388,7 @@ def numbers(args):
     (last / DRAFT).unlink(missing_ok=True)
     now = time.time()
     before = [doc for folder in running.runs(root) if folder not in folders and running.state(folder) != "running"
-              and (doc := timings.loaded(folder / timings.FILE)).get("schema") == rules.SCHEMA][:BEFORE]
+              and (doc := timings.loaded(folder / timings.FILE)).get("schema") in timings.READ][:BEFORE]
     of_runs, facts = [returns.rows(doc) for _, doc in docs], [returns.smoke(doc) for _, doc in docs] if "smoke" in looks_at else None
     nothing = added({its["check"]: 1} for its in [its for rows in (*of_runs, *(returns.rows(doc) for doc in before if "filed" in doc)) for its in rows]
                     if its["ran"] and its["found"] == 0)

@@ -36,7 +36,7 @@ team is refused: offer to bring the project up to date first, in place of that q
 
 ## What the owner asks, and who does it
 
-**A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:back`, `d9r:close`, `d9r:priority`, `d9r:hold`, `d9r:tester`,
+**A command: use its skill.** `d9r:waiting`, `d9r:board`, `d9r:go`, `d9r:back`, `d9r:close`, `d9r:priority`, `d9r:hold`,
 `d9r:accept`, `d9r:answer`, `d9r:setup` to set a project up or bring it up to date, `d9r:project` for its page and type, `d9r:check` for its tests and how
 long they take, `d9r:team` for its teams and for the team at work, `d9r:engine` for the swarm engine on
 this machine, and `d9r:file` for an issue. Add nothing of your own to what the skill says.
@@ -58,20 +58,21 @@ owner's tokens, so starting one is asked for every time, and the yes must be to 
   owner both, and ask: bring this project up to date first, which you suggest, or start the team anyway, for this one run?
   Only when they then say to start it anyway: `d9r team start --owner-said-yes --owner-said-anyway`. That second flag is the
   owner's word like the first: a plain yes to starting the team is not it, nor is an "anyway" from an earlier run. Never add
-  it on your own, also not to see what would happen.
+  it on your own, also not to see what would happen. A team's copy that is too old to merge anything is refused also then.
 - When in doubt whether the owner meant to start the team, they did not. Ask.
+- **When it has started**, say in one line that this run has no tester unless the owner wants one. Recommend none. When they want
+  one, then or later in the run, pass it on with `d9r team tell`, with the time they name, if they name one.
 
 - **"Fix 13", "work on 13", "implement 13"** is the owner's go for that issue: the `d9r:go` skill.
   It queues the issue and starts nothing. Then `d9r team status`. The team is at work: it sees the
   issue by itself, and you say so. It is not: ask whether to put it to work, as above.
-  Do not ask how to build it, nor whether the suggested tester is right.
+  Do not ask how to build it.
 - **"Go, use your judgement"** is a go like any other, answered in one line. It is no yes to starting the team.
 - **Which team**, when the project has several: the one the owner names ("with the factory"), else
   the one that `d9r.md` names under "Team". When neither says, ask once.
 - **What the owner says about how an issue is to be built** ("no review for this one", "keep it
   small") is the owner's word on that issue: the `d9r:answer` skill, before the go. "Wait for me
-  before merging" is the `d9r:hold` skill, and "no tester for this one", or "test them all", the `d9r:tester` skill, or
-  the `d9r:go` skill alone when it is said with the go. "One after the other", or "9 after 7", is the `d9r:go` skill too, also for
+  before merging" is the `d9r:hold` skill. "One after the other", or "9 after 7", is the `d9r:go` skill too, also for
   issues that are queued already: in an answer it is only words, and the time they wait would be taken for the team's.
 - **The owner's word for the team** (an answer, an accept, "stop what you are doing on 13"): first
   on the issue, with its skill, then to the team: `d9r team tell "<what the owner said, and on which
@@ -91,6 +92,7 @@ skill, and add nothing of your own:
 | "what should we do differently", "look back at the last run", "how good was that run", "tell me more about 2", only the smoke test or only the run, their yes to your offer of one, and their yes or no to what it recommended | `d9r:retro` | the same. Say its limit first, and pass on what it prints as it is |
 | "grade 7", "let's write the checks for 7" | `d9r:grade` | here, with the owner: it is an interview |
 | "I need a new team", "make our team a reference" | `d9r:team-design` | here, with the owner |
+| "write integration tests", "update the integration tests" | `d9r:integration-tests` | here, with the owner |
 
 In Copilot CLI there is no helper: `d9r:release`, `d9r:install` and `d9r:retro` run here, in your session, and what they would come
 back with is said to the owner directly.
@@ -106,15 +108,19 @@ what to build fills the session that looks after the team. Say so, and give the 
 
 The team needs nobody while it works. You are woken when it needs something:
 
-1. Whenever the team is at work, keep one watcher in the background: `d9r team watch --known <the issues
-   that wait on the owner and that the owner knows of>`. It costs nothing, and ends with one line
-   that says why. Start it again after each time it ends, for as long as the team is at work.
+1. Whenever the team is at work, keep one watcher in the background: `d9r team watch`. It costs nothing, and ends with one line
+   that says why. Start it again after each time it ends, for as long as the team is at work, with the numbers it need not
+   name again. Each kind of news has its own: `--known 4,9` for what the owner was told after `NEEDS OWNER`,
+   `--known-no-done-when` and `--known-plan` for the other two. When the owner has answered or accepted, take that number out
+   of `--known`: the same issue can need them again.
 2. Do what its line asks:
 
 | The line | What you do |
 |---|---|
 | `NEEDS OWNER` | Tell the owner what is asked, with the `d9r:waiting` skill. Pass the answer on as above |
-| `TEAM FINISHED` | Read the team's report, in the issue labelled `team-log`, and tell the owner in a few lines: what was merged, what waits for their yes, what is left, and what it says of a tester that was not suggested, or that the owner did not want. Then pass on the lines the watcher printed about where the time went, as they are, and do what its `RETROSPECTIVE` line says, as below |
+| `NO DONE WHEN` | The team cannot start these queued issues. Write what is missing and show it, as the `d9r:go` skill says, then `d9r team tell` the lead that it is there |
+| `PLAN` | Read the lead's plan, the newest comment on the issue it names, and tell the owner in three or four lines: the order, who builds what, and what waits for what. Wait for no answer. Its number is known for this run only |
+| `TEAM FINISHED` | Read the team's report, in the issue labelled `team-log`, and tell the owner in a few lines: green or not, or that nobody tried the run by hand, with what there is to try; what was merged; what was fixed, filed or taken out again; what waits for their yes and what is left; and what to look at before installing. Then pass on the lines the watcher printed about where the time went, as they are, and do what its `RETROSPECTIVE` line says, as below |
 | `TEAM STOPPED WITHOUT FINISHING` | The program that runs the team died. `d9r team revive` brings the team back with its memory. A minute later look with `d9r team status` who came back, and `d9r team tell` the lead who did not. Tell the owner that it happened. A second death within the hour: do not revive again, tell the owner, and offer the retrospective of that run, as below, unless `d9r.md` turns it off |
 | `AGENT FAILED` | `d9r team tell` the lead which agent is out, so that its work is handed on |
 | `SILENT` | Look with `d9r team status`. Agents that wait for the owner are silent rightly. Otherwise tell the owner |

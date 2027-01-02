@@ -8,21 +8,19 @@ The agents get these tools:
   time_left     how many minutes the shift has left
   board         the work as GitHub has it now: the issues in work, and the pull requests into main
   start         a developer's: take a queued issue
-  grades        a tester's: write an issue's "Done when"
   ask           anyone's: an issue waits on the owner
-  tester        a developer's or a reviewer's: does this pull request get a tester
-  merge         a developer's: the only way into main
+  merge         a developer's, and the tester's for its own tests: the only way into main, and only for code on which the full test passed
   close_shift   the lead's: the queue is empty, the shift is over
 
 It writes the protocol's labels through the Deliverator's board and in no other way, so that the
 rules of protocol.md hold whatever an agent tries. The team's own labels, for who has what and how a
-review and a test went, are the agents' to set, as the handbook says.
+review went, are the agents' to set, as the handbook says.
 
 Until the shift is closed or the time is up it keeps the run open, even when every agent is asleep,
 and every --nudge minutes it shows the lead the board. It wakes nobody else: they wake each other.
 
 It also makes, when the shift starts, what the team needs and no commit holds: the team's labels, the
-team's log, and a folder for each developer and tester, .work/<name>/, a worktree of the project.
+team's log, and a folder for each developer and the tester, .work/<name>/, a worktree of the project.
 
 What it does NOT do: it cannot stop an agent from calling `gh pr merge` itself, since every agent has
 the owner's login. It tells the lead about every merge that did not come through here.
@@ -47,18 +45,15 @@ trouble = []                      # what went wrong while the shift was prepared
 
 # The team's own labels. The protocol's are the board's, and are never named here.
 REVIEW = ("needs-review", "review-passed", "review-failed")
-TEST = ("needs-test", "test-passed", "test-failed")
 BLOCKED, FOLLOW_UP, LOG = "blocked", "follow-up", "team-log"
 OWN = {
     REVIEW[0]: "A reviewer is asked", REVIEW[1]: "The review found nothing that must be fixed",
     REVIEW[2]: "The review found something that must be fixed",
-    TEST[0]: "The review has passed, and a tester is asked",
-    TEST[1]: "Nothing that was tried broke: the test names what was not reached",
-    TEST[2]: "Something broke: the test says what, and how to see it",
     BLOCKED: "Waits for another issue, named in a comment",
     FOLLOW_UP: "Left over from a review or a test: in nobody's queue until the owner says go",
     LOG: "The team's log: each shift's plan and report",
 }
+UNSTEADY = "Tests that fail now and then"      # the title of the one issue that names them
 
 
 def options(parser):
@@ -70,9 +65,7 @@ def options(parser):
 
 
 a = args(options)
-# From how many changed lines a change is big: the handbook says it, and nowhere else. Not found, every change is big.
-BIG = int((re.search(r"from (\d+) changed lines", (HERE / "HANDBOOK.md").read_text(encoding="utf-8")) or [0, 0])[1])
-NOTES = a.dir / "factory.json"   # which merges came through the gate, and which others the lead was told about
+NOTES = a.dir / "factory.json"   # which merges came through the gate, how many for each issue, and which others the lead was told about
 
 
 def plugin():
@@ -88,6 +81,7 @@ PLUGIN = plugin()
 if PLUGIN:
     sys.path.insert(0, str(PLUGIN / "scripts"))
     import board as rules          # the protocol's labels and gates, from the one place that names them
+    import check as checks         # the commands on the project's page, and how each check ended and of which code
     IN_WORK = (rules.QUEUED, rules.IN_PROGRESS, rules.READY, rules.NEEDS_OWNER, BLOCKED)
 NO_PLUGIN = ("The Deliverator is not found on this machine, so nothing can be written on the board. Tell the lead, "
              "who tells the operator: run any d9r command once, then start the shift again.")
@@ -106,30 +100,23 @@ TOOLS = [
      "it, where it stands, its priority), and the pull requests into main.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "start", "description": "Only a developer: take a queued issue. It becomes yours and in progress. It is "
-     "refused when the owner has not said go, and for a P0 whose Done when the owner has not approved.",
+     "refused when the owner has not said go, when it has no Done when, and for a P0 whose Done when the owner has not approved.",
      "inputSchema": {"type": "object", "properties": {"issue": {"type": "integer"}}, "required": ["issue"]}},
-    {"name": "grades", "description": "Only a tester: write an issue's Done when into the issue. `checks` is the "
-     "list, one check a line, each one something a person or a script can see. For a P0 the owner is asked to approve it.",
-     "inputSchema": {"type": "object", "properties": {"issue": {"type": "integer"}, "checks": {"type": "string"}},
-                     "required": ["issue", "checks"]}},
     {"name": "ask", "description": "An issue cannot go on without the owner. `question` holds the question, the "
      "options, and what you do without an answer and from when. The issue then waits on the owner; take other work.",
      "inputSchema": {"type": "object", "properties": {"issue": {"type": "integer"}, "question": {"type": "string"}},
                      "required": ["issue", "question"]}},
-    {"name": "tester", "description": "Only a developer or a reviewer: does this pull request get a tester? By the "
-     "issue's label, the size of the change, and what you say is risky. When none was suggested and the change turned out "
-     "big or risky, it gets one, and the issue and the lead are told. The owner's word is never changed.",
-     "inputSchema": {"type": "object", "properties": {
-         "pull": {"type": "integer", "description": "the pull request's number"},
-         "risk": {"type": "string", "description": "what makes it risky, by the handbook's list. Left out when nothing does"}},
-                     "required": ["pull"]}},
-    {"name": "merge", "description": "Only the developer whose pull request it is: merge it into main. It must carry "
-     "your label and `review-passed`, and `test-passed` when it gets a tester, wait for no other review or test, name its "
-     "issue with Refs, and not conflict with main. `see` says what changed for a person who uses the project, how to see it in one minute and, on "
+    {"name": "merge", "description": "Only whose pull request it is, a developer or the tester: merge it into main. It must "
+     "carry your label and `review-passed`, wait for no other review, name its issue with Refs, hold all of main, and have passed the "
+     "full test on exactly this code. The tester's brings its tests and has no issue. `see` says what changed for a person who uses the project, how to see it in one minute and, on "
      "a P0 or with ask-before-merge, what was not tried. When the issue waits for the owner's yes, nothing is merged: the "
-     "owner is asked, and you call merge again once it is accepted. This is the only way into main.",
+     "owner is asked, and you call merge again once it is accepted. An issue that was merged in this run gets one more pull request, "
+     "its fix, which waits for the owner when the change did, and after that one only to take its change out. This is the only way into main.",
      "inputSchema": {"type": "object", "properties": {"pull": {"type": "integer", "description": "the pull request's number"},
-                                                      "see": {"type": "string"}}, "required": ["pull", "see"]}},
+                                                      "see": {"type": "string"},
+                                                      "takes_out": {"type": "boolean", "description": "this pull request takes a change of "
+                                                                    "this run out of main again: its issue is queued again, with `see` as "
+                                                                    "what was found"}}, "required": ["pull", "see"]}},
     {"name": "close_shift", "description": "Only the lead: the shift is over. Call it after the report is in the "
      "team's log. If issues are still in work, say in `reason` why the shift ends anyway.",
      "inputSchema": {"type": "object", "properties": {"reason": {"type": "string"}}}},
@@ -307,20 +294,6 @@ def start(caller, number):
             f"from origin/{a.branch}."), False
 
 
-def grades(caller, number, checks):
-    if not caller.startswith("tester-"):
-        return "Only a tester writes an issue's Done when.", True
-    said, failed = step("grades", number, text=checks)
-    if failed:
-        return said, True
-    issue = gh("issue", "view", str(number), "--json", "labels")
-    if rules.gates(names(issue))["grades"] and rules.GRADES_APPROVED not in names(issue):
-        asked, failed = step("ask", number, "--as", caller, "--kind", "grades",
-                             text="the Done when of this issue is drafted. It is a P0: nobody builds it before you approve it.")
-        return f"{said} {asked} Tell the lead: nobody builds it until the owner has approved.", failed
-    return f"{said} It may be built: tell the lead.", False
-
-
 def ask(caller, number, question):
     return step("ask", number, "--as", caller, text=question)
 
@@ -328,48 +301,8 @@ def ask(caller, number, question):
 def the_pull(number):
     """A pull request, and the issues it is for."""
     pull = gh("pr", "view", str(number), "--json",
-              "number,title,state,labels,baseRefName,headRefName,mergeable,body,additions,deletions")
+              "number,title,state,labels,baseRefName,headRefName,headRefOid,mergeable,body")
     return pull, sorted({int(n) for n in re.findall(r"Refs #(\d+)", pull["body"] or "")})
-
-
-def gets_tester(caller, pull, issues, risk=""):
-    """Whether a pull request gets a tester, and why. What was suggested gives way to the size and the risk, and that is
-    written down. The owner's word does not: then the size or the risk is for the report."""
-    lines, number = pull["additions"] + pull["deletions"], pull["number"]
-    found = {"big": f"it changes {lines} lines, and {BIG} is big"} if lines >= BIG else {}
-    if risk.strip():
-        found["risky"] = f"it is risky: {risk.strip().rstrip('.')}"
-    needed, whys, because = False, [], " and ".join(found.values())
-    for issue in issues:
-        choice = rules.testing(names(gh("issue", "view", str(issue), "--json", "labels")))
-        if not choice or choice["needed"]:
-            needed = True
-            whys.append("nobody said that it needs none" if not choice else
-                        "the owner wants one" if choice["owner_chose"] else "one was suggested")
-        elif not found:
-            whys.append(f"{'the owner wants none' if choice['owner_chose'] else 'none was suggested'}, and it changes {lines} lines")
-        elif choice["owner_chose"]:
-            whys.append("the owner wants none, though " + because)
-            data = notes()
-            told = data.setdefault("for_report", {}).setdefault(str(number), [])
-            if set(found) - set(told):      # once for the size and once for the risk, however often it is asked
-                text = f"merged without a tester, by the owner's word, though {because}"
-                said, failed = step("note", issue, "--as", caller, text=f"pull request #{number} is to be {text}.")
-                if failed:
-                    raise RuntimeError(said)
-                told += set(found) - set(told)
-                keep(data)
-                tell_lead(f"For your report: #{issue}, pull request #{number}, is to be {text}. Change nothing about it.")
-        else:
-            needed = True
-            whys.append("none was suggested, but " + because)
-            said, failed = step("tester", issue, "--suggested", "--as", caller,
-                                text=f"pull request #{number} gets one after all: {because}.")
-            if failed:
-                raise RuntimeError(said)
-            tell_lead(f"For your report, so that the owner hears it: #{issue}, pull request #{number}, gets a tester though "
-                      f"none was suggested: {because}. {caller} sees to it.")
-    return needed, "; ".join(whys)
 
 
 def tell_lead(text):
@@ -377,23 +310,59 @@ def tell_lead(text):
         send(a.lead, text)
 
 
-def tester(caller, number, risk):
-    if not caller.startswith(("dev-", "reviewer-")):
-        return "Only a developer or a reviewer asks whether a pull request gets a tester.", True
-    pull, issues = the_pull(number)
-    if pull["state"] != "OPEN" or not issues:
-        return (f"Pull request #{number} " + ("is not open." if pull["state"] != "OPEN" else
-                                              "names no issue: its body needs a line `Refs #<the issue's number>`.")), True
-    needed, why = gets_tester(caller, pull, issues, risk)
-    return (f"Pull request #{number} gets a tester: {why}. Once its review has passed: `needs-test` on, and one tester asked."
-            if needed else
-            f"Pull request #{number} gets no tester: {why}. Once its review has passed: the full test, and `merge`."), False
+def green(head):
+    """Why the tests do not let this code into main, or None; and the tests that failed on it before they passed."""
+    run("git", "fetch", "-q", "origin", cwd=PROJECT)
+    held = run("git", "merge-base", "--is-ancestor", f"origin/{a.branch}", head, cwd=PROJECT)
+    if held[0] == 1:
+        return f"{a.branch} moved on: merge origin/{a.branch} into your branch, run the full test again, push, and try again", []
+    tree = run("git", "rev-parse", f"{head}^{{tree}}", cwd=PROJECT)
+    page = run("git", "show", f"{head}:{checks.PAGE}", cwd=PROJECT)
+    for code, _, err in (held, tree, page):
+        if code:
+            return f"its code could not be read ({err[:200]})", []
+    for level in ("full", "smoke"):      # a project without a full test has all its tests in the smoke test
+        try:
+            checks.commands(page[1], level)
+            break
+        except checks.NotThere:
+            continue
+        except checks.Refused as refusal:
+            return str(refusal), []
+    else:
+        return f"{checks.PAGE} names no command that runs all the tests: it needs one in the row \"{checks.LEVELS['full']}\"", []
+    name = checks.LEVELS[level].lower()
+    runs = [one for one in checks.records(PROJECT, 0, float("inf"))
+            if one["level"] == level and one["code"] == tree[1][:12] and one["passed"] is not None]
+    if not runs:
+        return f"the {name} did not run on exactly this code: commit everything, run `d9r check {level}` in your folder, push, and try again", []
+    if not runs[-1]["passed"]:
+        return f"the {name} failed on this code: run it once more, and when it fails again, fix what is wrong", []
+    return None, sorted({test for one in runs if not one["passed"] for test in one["failed_tests"] or [f"the {name}"]})
 
 
-def merge(caller, number, see):
-    if not caller.startswith("dev-"):
-        return "Only the developer whose pull request it is merges it.", True
+def note_unsteady(tests, number):
+    """Tests that fail now and then are kept in one issue. It says where, or why not: a merge never fails over it."""
+    text = f"**factory:** failed, and passed when run again on the same code, before pull request #{number} was merged: {', '.join(tests)}."
+    try:
+        there = [str(one["number"]) for one in gh("issue", "list", "--state", "open", "--label", FOLLOW_UP, "--limit", "300", "--json", "number,title")
+                 if one["title"] == UNSTEADY]
+        if there:
+            gh("issue", "comment", there[0], "--body", text, read=False)
+        else:
+            gh("issue", "create", "--title", UNSTEADY, "--label", FOLLOW_UP, "--label", rules.PRIORITIES[-1], "--body", text, read=False)
+        return f"noted in the issue \"{UNSTEADY}\""
+    except Exception as error:  # noqa: BLE001
+        return f"which could not be noted in an issue ({error})"
+
+
+def merge(caller, number, see, takes_out=False):
+    if not caller.startswith(("dev-", "tester-")):
+        return "Only the developer or the tester whose pull request it is merges it.", True
     pull, issues = the_pull(number)
+    builds = caller.startswith("dev-")
+    if not builds:      # its tests are of the whole, and belong to no issue
+        issues = []
     has, wrong = set(names(pull)), []
     if pull["state"] != "OPEN":
         wrong.append(f"it is {pull['state'].lower()}, not open")
@@ -403,22 +372,31 @@ def merge(caller, number, see):
         wrong.append(f"it does not carry your label, {caller}")
     if REVIEW[1] not in has:
         wrong.append(f"it has no label `{REVIEW[1]}`")
-    for against in (REVIEW[0], REVIEW[2], TEST[0], TEST[2]):
+    for against in (REVIEW[0], REVIEW[2]):
         if against in has:
             wrong.append(f"it has the label `{against}`")
-    if not issues:
+    if builds and not issues:
         wrong.append("its body names no issue: it needs a line `Refs #<the issue's number>`")
     if pull["mergeable"] == "CONFLICTING":
         wrong.append(f"it conflicts with {a.branch}: merge origin/{a.branch} into your branch, check it, push, and try again")
-    if not wrong and TEST[1] not in has:
-        needed, why = gets_tester(caller, pull, issues)
-        if needed:
-            wrong.append(f"it gets a tester ({why}), and has no label `{TEST[1]}`")
+    times, unsteady = notes().get("times", {}), []      # how often something for an issue was merged in this run: its change, then its fix
+    first = [issue for issue in issues if str(issue) not in times]
+    for issue in issues:
+        if takes_out and issue in first:
+            wrong.append(f"no change for #{issue} was merged in this run: there is nothing to take out")
+        elif not takes_out and times.get(str(issue), 0) > 1:
+            wrong.append(f"#{issue} had its one round of fixing: take its change out of {a.branch} now, with `takes_out`")
+    if not wrong:
+        why, unsteady = green(pull["headRefOid"])
+        wrong += [why] if why else []
     if wrong:
         return f"Pull request #{number} is not merged: " + "; ".join(wrong) + ".", True
-    waits = []
-    for issue in issues:   # ready is the protocol's word for: built and checked. The owner's gate comes after it
+    waits, marked = [], []      # marked: the issues this merge closes. That of a fix is closed already, unless the fix waits for the owner too
+    for issue in [] if takes_out else issues:   # ready is the protocol's word for: built and checked. The owner's gate comes after it
         mine = names(gh("issue", "view", str(issue), "--json", "labels"))
+        if issue not in first and not rules.gates(mine)["accept"]:
+            continue
+        marked.append(issue)
         if rules.READY not in mine:
             said, failed = step("ready", issue, "--as", caller, text=f"pull request #{number}. {see}")
             if failed:
@@ -433,18 +411,28 @@ def merge(caller, number, see):
         return (f"Pull request #{number} is NOT merged yet: {', '.join(waits)} waits for the owner's yes, and the owner "
                 f"is asked. That is how it should be. Leave the pull request open, take other work, and call merge "
                 f"again when the lead tells you it is accepted."), False
-    gh("pr", "merge", str(number), "--squash", read=False)
+    gh("pr", "merge", str(number), "--squash", "--match-head-commit", pull["headRefOid"], read=False)
     data = notes()
     data["merged"].append(number)
+    times = data.setdefault("times", {})
+    for issue in map(str, issues):
+        if takes_out:
+            del times[issue]
+        else:
+            times[issue] = times.get(issue, 0) + 1
     keep(data)
-    said = [f"#{issue} ({step('merged', issue)[0]})" for issue in issues]
+    if takes_out:
+        said = [f"#{issue} ({step('requeue', issue, '--as', caller, text=f'taken out of {a.branch} with pull request #{number}. {see}')[0]})" for issue in issues]
+    else:
+        said = [f"#{issue} ({step('merged', issue)[0] if issue in marked else 'its fix'})" for issue in issues]
+    about = f" Failed once and then passed: {', '.join(unsteady)}, {note_unsteady(unsteady, number)}." if unsteady else ""
     left = tidy(caller, pull["headRefName"])
     if a.lead in a.agents:
-        send(a.lead, f"{caller} merged pull request #{number} ({pull['title']}) into {a.branch}, for {', '.join(said)}."
-             + (f" Left behind: {left}" if left else ""))
+        send(a.lead, f"{caller} merged pull request #{number} ({pull['title']}) into {a.branch}{', for ' * bool(said)}{', '.join(said)}."
+             + about + (f" Left behind: {left}" if left else ""))
     return (f"Merged pull request #{number} into {a.branch}. {' '.join(said)} "
             + (f"Left behind, for you to clear: {left} " if left else "Its branch is gone and your folder is on today's "
-               f"{a.branch}, ready for the next issue. ") + "Tell nobody: the lead knows."), False
+               f"{a.branch}, ready for what comes next. ") + "Tell nobody: the lead knows."), False
 
 
 def close(caller, reason):
@@ -462,7 +450,8 @@ def close(caller, reason):
 
 
 def handbook(caller):
-    """The team's page, and what it points to that an agent does not have: how to call d9r, and the levels of test."""
+    """The team's page, and what it points to that an agent does not have: how to call d9r, the levels of test, and for the
+    tester how integration tests are written."""
     page = (HERE / "HANDBOOK.md").read_text(encoding="utf-8")
     first = f"You are `{caller}`. The project's page is d9r.md, at the top of the project."
     if PLUGIN:
@@ -471,6 +460,8 @@ def handbook(caller):
         protocol = (PLUGIN / "protocol.md").read_text(encoding="utf-8")
         part = re.search(r"^## The levels of test\n.*?(?=^## |\Z)", protocol, re.S | re.M)
         page += "\n# From the protocol\n\n" + part.group(0) if part else ""
+        if caller.startswith("tester"):
+            page += "\n" + (PLUGIN / "skills" / "integration-tests" / "writing.md").read_text(encoding="utf-8")
     return f"{first}\n\n{page}"
 
 
@@ -487,14 +478,10 @@ def call(caller, tool, arguments):
         return board(), False
     if tool == "start":
         return start(caller, int(arguments["issue"]))
-    if tool == "grades":
-        return grades(caller, int(arguments["issue"]), arguments["checks"])
     if tool == "ask":
         return ask(caller, int(arguments["issue"]), arguments["question"])
-    if tool == "tester":
-        return tester(caller, int(arguments["pull"]), arguments.get("risk") or "")
     if tool == "merge":
-        return merge(caller, int(arguments["pull"]), arguments["see"])
+        return merge(caller, int(arguments["pull"]), arguments["see"], bool(arguments.get("takes_out")))
     return close(caller, arguments.get("reason"))
 
 
@@ -528,7 +515,7 @@ def nudge():
                 text = board()
                 for pull in past_the_gate():
                     text += (f"\n\nPull request #{pull['number']} was merged WITHOUT the merge tool. Find out who did "
-                             f"it and whether it was reviewed and tested; if not, have it taken out again.")
+                             f"it and whether it was reviewed; if not, have it taken out again.")
             except Exception as error:  # noqa: BLE001 - GitHub may be slow; the lead can ask again
                 text = f"The board could not be read ({error}). {clock()} Use the tool `board`."
             send(a.lead, "The board now:\n\n" + text + "\n\nAnything newly queued, anything waiting on somebody for "

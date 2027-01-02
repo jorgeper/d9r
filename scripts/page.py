@@ -17,7 +17,7 @@ WHERE = {"orders": "My orders", "handbook": "Handbook", "d9r.md": "d9r.md", "tea
 ANSWERS = ("yes", "maybe", "no")
 WHY = 88                                                 # characters, of why one of them held the run back or did not
 SHORT = {"change": 40, "saves": 18, "loses": 25}         # and of the cells of a recommendation
-NAMES = {"smoke test": "Smoke test", "full test": "Full test", "test": "Test of an issue", JOINT: "Joint test", "review": "**Review**"}
+NAMES = {"smoke test": "Smoke test", "full test": "Full test", "test": "Test of an issue", JOINT: "Test of the whole", "review": "**Review**"}
 WORTH = {"worth it": "yes", "not worth it": "no", "too little to tell": "can't tell"}
 UNKNOWN = "not known"
 
@@ -171,6 +171,7 @@ def checks(doc, card):
     body = []
     for group, names in (("automated", ("smoke test", "full test")), ("manual", ("test", JOINT)), (None, ("review",))):
         body += [together(group)] if group else []
+        names = [name for name in names if rows[name].get("why_not_run") != returns.WHOLE]
         body += [(NAMES[name], took([rows[name]]), used([rows[name]]), cut(found(rows[name]), 65), verdict(rows[name])) for name in names]
     out += ["", *table(("Check", "Min", "Tokens", "Found", "Worth it?"), body, (1, 2))]
     if doc.get("looks_at") == ["run"]:

@@ -34,7 +34,7 @@ Everything got merged, at a slightly high price, no serious bug known.
 | What       | How much                                                                  |
 |:-----------|:--------------------------------------------------------------------------|
 | Got        | 6 issues merged: 2 P1, 4 P2; 3,000 lines changed                          |
-| Paid       | 2 h 30 min, 42M tokens: developers 62%, review 14%, testers 14%, lead 10% |
+| Paid       | 2 h 30 min, 42M tokens: developers 62%, review 14%, testing 14%, lead 10% |
 | Each issue | 25 min and 7M tokens                                                      |
 
 ## 3. What the tests got me: 5.8
@@ -44,15 +44,15 @@ Everything got merged, at a slightly high price, no serious bug known.
 | Got  | 11 bugs found: 8 fixed before merge, 3 small ones filed for later  |
 | Paid | 51 min; 12M tokens for review and manual tests, the rest not known |
 
-| Check            | Min | Tokens | Found                    | Worth it?  |
-|:-----------------|----:|-------:|:-------------------------|:-----------|
-| **Automated**    |  10 |      ? | 1                        |            |
-| Smoke test       |   1 |      ? | nothing known            | can't tell |
-| Full test        |   9 |      ? | 1, fixed before merge    | yes        |
-| **Manual**       |  23 |   6.0M | 5                        |            |
-| Test of an issue |  12 |   2.5M | 2, fixed before merge    | yes        |
-| Joint test       |  11 |   3.5M | 3 small, filed for later | yes        |
-| **Review**       |  18 |   6.0M | 5, fixed before merge    | yes        |
+| Check             | Min | Tokens | Found                    | Worth it?  |
+|:------------------|----:|-------:|:-------------------------|:-----------|
+| **Automated**     |  10 |      ? | 1                        |            |
+| Smoke test        |   1 |      ? | nothing known            | can't tell |
+| Full test         |   9 |      ? | 1, fixed before merge    | yes        |
+| **Manual**        |  23 |   6.0M | 5                        |            |
+| Test of an issue  |  12 |   2.5M | 2, fixed before merge    | yes        |
+| Test of the whole |  11 |   3.5M | 3 small, filed for later | yes        |
+| **Review**        |  18 |   6.0M | 5, fixed before merge    | yes        |
 
 ## 4. What held it back
 
@@ -108,8 +108,8 @@ def scores(card):
     return [its["score"] for its in card["parts"]] + [card["overall"]["score"]]
 
 
-def parts(merged, issues, tokens, normal, lost, per_bug, serious=0, tried=True):
-    return [score.delivered(merged, issues), score.quality(serious, 0, merged, tried), score.value(tokens, merged, (normal - score.PER_ISSUE * merged) / score.PER_LINE),
+def parts(merged, issues, tokens, normal, lost, per_bug, serious=0):
+    return [score.delivered(merged, issues), score.quality(serious, 0, merged), score.value(tokens, merged, (normal - score.PER_ISSUE * merged) / score.PER_LINE),
             score.speed(lost, 0, 1, 0), score.tests(per_bug * 10, 10)]
 
 
@@ -139,11 +139,15 @@ class Score(unittest.TestCase):
         low = score.overall(parts(3, 5, 36_000_000, 20_000_000, 0.35, 2_000_000, serious=1), True)      # under 5 by itself: nothing limited it
         self.assertEqual((low["limited_to"], low["score"] < 5), (None, True))
 
-    def test_without_a_tester_there_is_no_overall_score_and_the_parts_keep_theirs(self):
-        card = card_of(made_up(tester=False), rows=sample("no-score")["return"])
-        self.assertEqual(scores(card)[0], 10)
-        self.assertEqual((card["overall"]["score"], card["overall"]["why_none"], card["parts"][1]["score"]), (None, "no tester tried these changes", None))
-        self.assertNotIn(None, [card["parts"][at]["score"] for at in (0, 2, 3, 4)])
+    def test_a_run_without_a_tester_loses_nothing_for_it(self):
+        card, tried = card_of(made_up(tester=False)), card_of(made_up())
+        self.assertEqual([card["parts"][at]["score"] for at in (0, 1, 3)], [tried["parts"][at]["score"] for at in (0, 1, 3)])
+        self.assertEqual((card["parts"][1]["score"], card["overall"]["why_none"]), (10, None))
+        self.assertGreaterEqual(card["overall"]["score"], tried["overall"]["score"])
+        self.assertEqual(card_of(made_up(tester=False, bug="P1"))["overall"]["limited_to"], 5)
+
+    def test_a_retrospective_of_the_older_rules_is_shown_as_it_was_kept(self):
+        self.assertLess(sample("no-score")["scorecard"]["rules"], score.RULES)
         self.assertIn("OVERALL can't tell: no tester tried these changes.", page.page(sample("no-score")))
 
     def test_no_part_leaves_the_scale_and_what_is_not_known_is_no_zero(self):
@@ -207,10 +211,16 @@ class Page(unittest.TestCase):
 
     def test_it_says_why_a_check_did_not_run_and_keeps_every_row(self):
         lines = page.page(sample("no-score"))
-        self.assertTrue(any(line.startswith("| Test of an issue |   - |      - | did not run: my order") for line in lines), lines)
+        self.assertTrue(any(line.startswith("| Test of an issue  |   - |      - | did not run: my order") for line in lines), lines)
         names = [line.split("|")[1].strip() for line in lines if line.startswith("|")]
         at = names.index("**Automated**")
-        self.assertEqual(names[at:at + 7], ["**Automated**", "Smoke test", "Full test", "**Manual**", "Test of an issue", "Joint test", "**Review**"])
+        self.assertEqual(names[at:at + 7], ["**Automated**", "Smoke test", "Full test", "**Manual**", "Test of an issue", "Test of the whole", "**Review**"])
+
+    def test_a_run_with_one_tester_has_no_row_for_the_test_of_an_issue(self):
+        doc = copy.deepcopy(sample("no-score"))
+        next(its for its in doc["return"] if its["check"] == "test")["why_not_run"] = "one tester tries the whole"
+        names = [line.split("|")[1].strip() for line in page.page(doc) if line.startswith("|")]
+        self.assertEqual(names[names.index("**Manual**"):][:3], ["**Manual**", "Test of the whole", "**Review**"])
 
     def test_no_line_is_too_wide_however_long_the_texts_are(self):
         doc, long = copy.deepcopy(sample("scored")), "a|b " * 90
@@ -258,7 +268,7 @@ class Page(unittest.TestCase):
     def test_two_checks_together_found_at_least_as_much_when_one_of_them_did(self):
         doc = sample("scored")
         next(its for its in doc["return"] if its["check"] == "full test")["at_least"] = True
-        self.assertIn("| **Automated**    |  10 |      ? | at least 1 ", "\n".join(page.page(doc)))
+        self.assertIn("| **Automated**     |  10 |      ? | at least 1 ", "\n".join(page.page(doc)))
 
 
 if __name__ == "__main__":

@@ -36,12 +36,10 @@ class MadeUpProject(unittest.TestCase):
         for name in ("gh", "neural-swarm"):
             self.assertEqual(pathlib.Path(shutil.which(name, path=env["PATH"])).parent, folder / "bin")
         self.assertNotIn("BEHIND", run(*D9R, "project").stdout + run(*D9R, "team").stdout)
-        self.assertEqual(run(*D9R, "go", "38", "43", "--owner-said-no-tester", "38").returncode, 0)
+        self.assertEqual(run(*D9R, "go", "38", "43").returncode, 0)
         self.assertEqual(run(*D9R, "answer", "43", "--body", "Keep it small").returncode, 0)
         by_number = {it["number"]: it for it in json.loads(run(*D9R, "board", "--json").stdout)["issues"]}
-        self.assertEqual({number: (it["state"], it["tester"]) for number, it in by_number.items()}, {
-            45: ("backlog", None), 43: ("queued", {"needed": True, "owner_chose": False}),
-            38: ("queued", {"needed": False, "owner_chose": True})})
+        self.assertEqual({number: it["state"] for number, it in by_number.items()}, {45: "backlog", 43: "queued", 38: "queued"})
         self.assertEqual(by_number[43]["latest"]["text"], "Keep it small")
         self.assertIn("does not know", run("gh", "pr", "merge", "1").stderr)
         self.assertNotEqual(run("neural-swarm", "up").returncode, 0)
