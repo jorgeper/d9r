@@ -297,10 +297,11 @@ class Go(Commands):
 
     def setUp(self):
         self.labels, self.comments, self.state = {7: {"P1"}, 9: {"P2"}}, [], ("OPEN", "")
+        self.body = "It is slow.\n\n## Done when\n\n- [ ] The list is there in a second. *Proved by: a unit test*\n"
 
     def gh(self, *args, mutate=False, check=True):
         if args[:2] == ("issue", "view"):
-            return json.dumps({"number": int(args[2]), "title": "An issue", "body": "", "url": "",
+            return json.dumps({"number": int(args[2]), "title": "An issue", "body": self.body, "url": "",
                                "state": self.state[0], "stateReason": self.state[1],
                                "comments": [{"body": body} for number, body in self.comments if number == int(args[2])],
                                "labels": [{"name": name} for name in sorted(self.labels[int(args[2])])]})
@@ -308,6 +309,8 @@ class Go(Commands):
             mine = self.labels[int(args[2])]
             mine.update(name for flag, name in zip(args, args[1:]) if flag == "--add-label")
             mine.difference_update(name for flag, name in zip(args, args[1:]) if flag == "--remove-label")
+            if "--body-file" in args:
+                self.body = pathlib.Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
         if args[:2] == ("issue", "reopen"):
             self.state = ("OPEN", "REOPENED")
         if args[:2] == ("issue", "comment"):
@@ -325,6 +328,30 @@ class Go(Commands):
             with self.subTest(gone):
                 self.assertEqual(self.say(*gone)[1], 2)
         self.assertFalse([name for name in board.LABELS if "tester" in name or name == "owner-chose"])
+
+    def test_a_go_says_which_issue_still_needs_a_done_when(self):
+        self.assertNotIn("Done when", self.say("go", "9")[0])
+        self.body = "It is slow."
+        out, code = self.say("go", "7", "9")
+        self.assertEqual((out.count('It has no "Done when", and is not begun without one.'), code), (2, 0), out)
+        self.labels[7] = {"P1", "in-progress"}      # begun already: nobody waits for it
+        self.assertEqual(self.say("go", "7", "9", "--in-a-row")[0].count('no "Done when"'), 1)
+
+    def test_nobody_begins_an_issue_that_has_no_done_when(self):
+        for self.body in ("", "It is slow.", "It is slow.\n\n## Done when\n\n## Later\n\nColours.\n"):
+            with self.subTest(self.body):
+                self.labels[7] = {"P2", "queued"}
+                out, code = self.say("start", "7")
+                self.assertEqual((code, self.labels[7]), (2, {"P2", "queued"}), out)
+                self.say("grades", "7", "--body", "- [ ] The list is there in a second. *Proved by: a unit test*")
+                self.assertEqual((self.say("start", "7")[1], self.labels[7]), (0, {"P2", "in-progress"}))
+
+    def test_a_draft_that_the_owner_did_not_correct_is_no_yes_to_a_p0(self):
+        self.labels[7] = {"P0", "queued"}
+        self.say("grades", "7", "--body", "- [ ] No order is lost. *Proved by: a unit test*")
+        self.assertEqual((self.say("start", "7")[1], self.labels[7]), (2, {"P0", "queued"}))
+        self.say("grades", "7", "--body", "- [ ] No order is lost. *Proved by: a unit test*", "--approved")
+        self.assertEqual((self.say("start", "7")[1], self.labels[7]), (0, {"P0", "grades-approved", "in-progress"}))
 
     def test_an_issue_whose_change_was_taken_out_of_main_is_open_and_queued_again_with_what_was_found(self):
         self.labels[7], self.state = {"P0", "grades-approved", "accepted"}, ("CLOSED", "COMPLETED")
@@ -471,6 +498,33 @@ class TeamStatus(Commands):
                 {"name": "dev-1", "program": None, "model": None, "tokens": None}]},
             {"name": "silent", "limits": {"tokens": None, "minutes": None}, "agents": []}], 0))
         self.assertIsNone(running.parsed(self.root / "team" / "factory" / "team.yaml"))      # the real one, on a broken file
+
+    def test_the_watcher_names_what_waits_for_the_orchestrator_until_it_is_known(self):
+        now = [time.time()]      # no time passes but what the watcher sleeps
+        for name, value in (("time", lambda: now[0]), ("sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))):
+            patch = mock.patch.object(time, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.run_of_the_team("run-a1", [(now[0] - 600, None, "run_start", None), (now[0], "lead", "turn_end", None)])
+        said = [{"createdAt": running.stamp(now[0] - 9000), "body": "**lead:** The report of the last shift."}]
+        issues = {4: ("Faster first page", "queued", "It is slow."), 20: ("The team's log", "team-log", ""),
+                  5: ("Dark colours", "queued", "## Done when\n\n- [ ] The page is dark at night. *Proved by: the owner*")}
+
+        def gh(*cmd, **_):
+            if cmd[2] == "view":
+                return 0, json.dumps({"comments": said if int(cmd[3]) == 20 else []})
+            return 0, json.dumps([{"number": number, "title": title, "body": body} for number, (title, label, body) in issues.items()
+                                  if label == cmd[cmd.index("--label") + 1]])
+
+        def watch(known=""):
+            return self.d9r("watch", "--minutes", "3", "--known", known, team=True)[0][9:].strip()
+
+        with mock.patch.object(running, "run", gh):
+            self.assertEqual(watch(), "NO DONE WHEN: #4 Faster first page")
+            self.assertEqual(watch("4"), "WATCH PERIOD OVER: run-a1 is still running")
+            said.append({"createdAt": running.stamp(now[0]), "body": "**lead:** The plan: first #5, by dev-1."})
+            self.assertEqual(watch("4"), "PLAN: #20 The team's log")
+            self.assertEqual(watch("4,20"), "WATCH PERIOD OVER: run-a1 is still running")
 
     def test_a_team_at_work(self):
         self.team()

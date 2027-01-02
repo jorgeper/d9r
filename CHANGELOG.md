@@ -13,6 +13,11 @@
 - **A run ends green.** A serious bug that the tester finds is fixed in the same run, once. When that does not help, the change is
   taken out of `main` again and its issue is back in the queue, with what was found. Small bugs go into one new issue that waits for
   your go. The report says whether the run ended green, and what to look at before you install.
+- **"Done when" is short, and you see it before an issue is built.** Whoever files an issue writes it and shows it to you, in at most
+  five lines that each say who proves it. An issue that has none gets one at your go. You can correct it, and nothing waits for that:
+  only a `P0` still needs your yes. The team cannot start an issue without it, also one that was queued before this version.
+- An issue says what it waits for, in a line `Waits for #12`, and you hear the lead's plan when a run starts. `d9r team watch` has two new
+  lines for the orchestrator, `NO DONE WHEN` and `PLAN`.
 - A project can have **integration tests**, and needs none: where its page names a command for them, `d9r check integration` runs it.
 - For another program: the JSON documents are schema 2, since an issue has no `tester` any more. The timings and retrospectives of
   earlier runs can still be read.

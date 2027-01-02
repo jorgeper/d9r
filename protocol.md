@@ -56,9 +56,9 @@ gates", below). `build`, `ready` and `merge` are the team's own steps.
 
 | Primitive | What it means | Whose word it needs | How it is done | How it is recorded |
 |---|---|---|---|---|
-| **file** | Something is wrong or missing, and must not be lost. It goes to the backlog: nobody's work | anyone's: the owner's, or an agent's that found something | skill `d9r:file`, which writes the issue's text | a new issue with a priority, `P0`, `P1` or `P2` |
+| **file** | Something is wrong or missing, and must not be lost. It goes to the backlog: nobody's work | anyone's: the owner's, or an agent's that found something | skill `d9r:file`, which writes the issue's text and its "Done when" (below) | a new issue with a priority, `P0`, `P1` or `P2` |
 | **go** | The owner wants this issue worked on now | the owner's only | command `d9r go` | the label `queued` |
-| **grade** | The owner agrees to the checks that say the issue is resolved: its "Done when" | the owner's only | skill `d9r:grade`, an interview | a part "Done when" in the issue's text, and the label `grades-approved` |
+| **grade** | The owner agrees to the checks that say the issue is resolved: its "Done when" | the owner's only | skill `d9r:grade`, an interview when the owner wants one | a part "Done when" in the issue's text, and the label `grades-approved` |
 | **build** | The issue is built, checked, and brought to a pull request | the owner's go, and nothing more | the project's team, as its handbook says | the labels `in-progress`, then `ready` with a comment: what changed, and how to see it in one minute |
 | **answer** | The owner's reply to something an agent asked | the owner's only | command `d9r answer` | a comment on the issue, and `needs-owner` comes off |
 | **hold** | The owner wants to say yes to this one issue before it is merged, whatever its priority | the owner's only | command `d9r hold` | the label `ask-before-merge`. `d9r hold <number> --off` takes it off again |
@@ -242,11 +242,11 @@ own work with. They are not primitives: the owner never asks for them.
 | Step | Who | What it records |
 |---|---|---|
 | `d9r file` | the `d9r:file` skill | the new issue, once the skill has written its text |
-| `d9r start` | the team's agent that takes a queued issue | `in-progress` on, `queued` off. Refused when nobody said go, or when a gate still waits |
+| `d9r start` | the team's agent that takes a queued issue | `in-progress` on, `queued` off. Refused when nobody said go, when the issue has no "Done when", or when a gate still waits |
 | `d9r ready` | the team's agent that built it | `ready`, and the comment that says what changed |
 | `d9r ask` | an agent that cannot go on without the owner | a comment that starts `Question:`, with the options and what it will do without an answer, and `needs-owner` |
 | `d9r note` | an agent that adds something to an issue, as the thinker does after a conversation | a comment signed with its name. Nothing waits, and no label changes |
-| `d9r grades` | the `d9r:grade` skill | the part "Done when", and with `--approved` the label `grades-approved` |
+| `d9r grades` | the `d9r:grade` skill, and whoever drafts a missing one at the go | the part "Done when", and with `--approved` the label `grades-approved` |
 | `d9r merged` | the team's merge gate | the issue is closed. Refused while a gate holds it back |
 | `d9r requeue` | the team's merge gate, when the change was taken out of `main` again | the issue is open and `queued` again, with a comment that says what was found, and `accepted` is off. Refused for one that was not merged |
 | `d9r where` | anyone | nothing: it prints the folder this page and the reference teams are in |
@@ -269,10 +269,26 @@ priority:
 | Priority | Waits for **grade** before it is built | Waits for **accept** before it is merged |
 |---|---|---|
 | `P0` | yes | yes |
-| `P1` | no: it is built on a draft of "Done when" | no: the owner is told when it is merged |
+| `P1` | no | no: the owner is told when it is merged |
 | `P2` | no | no |
 
 **hold** adds the second gate to any one issue.
+
+## Done when
+
+The last part of an issue's text, `## Done when`, says what is true when it is done. **The team cannot start an issue without it.**
+
+- **Each line is one sentence**: what is true, and who proves it, which is a unit test, an integration test in a project that has
+  them, or the owner. It has no steps, no list of situations, and nothing on how to check it:
+  `- [ ] The list is there in a second with 500 notes. *Proved by: a unit test*`
+- **At most five lines** for a `P0` or a `P1`, and one or two for a `P2`.
+- **Whoever files the issue writes it**, shows it to the owner and asks whether to correct it. It waits for no answer: when the owner
+  says nothing, it stands. An agent of a team can show it to nobody, and leaves it out.
+- **Where it is missing at the go**, whoever hears the go writes it and shows it in the same way, those of one go together on one
+  screen. It asks a question only when it cannot tell what is wanted, and the other issues do not wait for the answer.
+- **Silence is never an approval.** A `P0` waits for the owner's real yes to the text they were shown.
+
+**What an issue waits for** is asked with it, and is one line in the text: `Waits for #12`.
 
 ## What waits on the owner
 

@@ -15,11 +15,15 @@ which ones you took them to be.
 numbers in the order they named. Name also the one that is in work already: it stays in work. The
 order holds the later ones up, so never add it on your own view. "9 need not wait any more" is `d9r go 9 --at-once`.
 
-Say what it said, with each issue by its title and number. When the
-owner left it to you ("use your judgement"), the whole answer is one line.
+**When it says that an issue has no "Done when"**, write one: read the issue with its comments, and the part "Done when" of
+`protocol.md`, in the folder that `d9r where` prints. Record it with `d9r grades <number> --body-file <file>`.
 
-What a model also adds: for a `P0`, that it now waits for its grades, which is the `d9r:grade` skill; and that
-queueing starts nothing by itself.
+Say what the command said, with each issue by its title and number. When the
+owner left it to you ("use your judgement"), that is one line. Under it, show each "Done when" that you wrote, all on one screen, and ask
+whether to correct any. Wait for no answer.
+
+What a model also adds: for a `P0`, its "Done when", and that nobody builds it before they say yes to that text. Their yes is recorded by
+the `d9r:grade` skill. And that queueing starts nothing by itself.
 
 Unless you are the orchestrator, end with how the work gets built: the project's team builds what is
 queued, and the orchestrator is who puts it to work, watches it and brings its questions. Give the

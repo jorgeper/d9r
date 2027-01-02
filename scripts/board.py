@@ -142,6 +142,15 @@ def gates(labels):
     return {"grades": top, "accept": top or ASK_BEFORE_MERGE in labels}
 
 
+DONE_WHEN = re.compile(r"^## Done when\b[^\n]*(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+
+
+def has_done_when(body):
+    """Whether an issue's text says what is true when it is done. protocol.md, "Done when"."""
+    part = DONE_WHEN.search(body or "")
+    return bool(part and part.group(1).strip())
+
+
 def open_issue(number):
     it = issue(number)
     if it["state"] != "OPEN":
@@ -348,6 +357,8 @@ def go(args):
         if ungraded and NEEDS_OWNER not in it["labels"]:      # so that it is on the list of what waits on the owner
             comment(number, f"**d9r:** {opening('grades')} this is a P0, and it is not built before the owner has said yes to its Done when.")
         waits = " It waits for the owner's yes on its Done when before it is built." if ungraded else ""
+        if not begun and not has_done_when(it["body"]):
+            waits += ' It has no "Done when", and is not begun without one.'
         print(f"#{number} {it['title']}: {'in work already' if begun else 'queued'}.{waits}"
               + (" In a row: it is not begun while another one of the row is in work." if args.in_a_row else ""))
         if NEEDS_OWNER in it["labels"] and not ungraded:      # a go is no answer: what was asked may be something else
@@ -362,6 +373,8 @@ def start(args):
     it = open_issue(args.number)
     if QUEUED not in it["labels"]:
         raise Refused(f"#{args.number} is not queued. Only the owner says go.")
+    if not has_done_when(it["body"]):
+        raise Refused(f"#{args.number} has no \"Done when\". It stays in the queue until the orchestrator has written one.")
     if gates(it["labels"])["grades"] and GRADES_APPROVED not in it["labels"]:
         raise Refused(f"#{args.number} is a P0: it waits for the owner's yes on its Done when.")
     relabel(args.number, add=[IN_PROGRESS], remove=[QUEUED], have=it["labels"])
@@ -372,8 +385,7 @@ def grades(args):
     it = open_issue(args.number)
     section = "## Done when\n\n" + text_of(args) + "\n"
     body = it["body"] or ""
-    pattern = re.compile(r"^## Done when\b.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
-    body = pattern.sub(lambda _: section + "\n", body) if pattern.search(body) else body.rstrip() + "\n\n" + section
+    body = DONE_WHEN.sub(lambda _: section + "\n", body) if DONE_WHEN.search(body) else body.rstrip() + "\n\n" + section
     if DRY:
         print(f"would write into #{args.number}:\n{section}")
     else:

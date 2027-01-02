@@ -90,16 +90,16 @@ An open issue is the team's work only when it has the label `queued` (or one of 
 issue without it is nobody's, however useful it looks: the owner has not said go. A `follow-up` never
 enters the queue by itself.
 
-`lead` hands out `P0` before `P1` before `P2`, unless one waits for another. **Of the issues with the label
+`lead` hands out `P0` before `P1` before `P2`. An issue with a line `Waits for #<number>` is handed out when that one is merged. **Of the issues with the label
 `in-a-row`, only one is in work at a time**, in the order that a comment on them names: the owner ordered
 that. An issue without that label waits for no other one because of it. An issue that is `ready`
 and `accepted` comes before all of them: its pull request only needs `merge` called again.
 
 ## An issue, from start to end
 
-**0. Its "Done when".** An issue needs this part: what is true when it is done, line by line. When it has none, `lead` leaves the
-issue in the queue, says so in the team's log, and hands out the others. A **`P0` issue waits** until the owner approved it: the
-tool `start` refuses it while it has no `grades-approved`.
+**0. Its "Done when".** This part of an issue says what is true when it is done. The tool `start` refuses an issue without it, and a
+`P0` until the owner approved it. `lead` leaves such an issue in the queue, names it in the plan, hands out the others, and asks
+the owner nothing: the orchestrator writes what is missing, and a message from `operator` says when it is there.
 
 **1. Assigned.** `lead` sends a developer one message: which issue. A developer with nothing to do may
 take the first `queued` issue itself, and tells `lead`.
@@ -118,7 +118,7 @@ in one line.
 hears of one that is over its limit. Then
 `gh pr create --base main --head <branch> --label needs-review --label <your name>`.
 Its body: `Refs #<issue>` (never `Closes` or `Fixes`), what changes for a person who uses the project,
-for each line of "Done when" which test proves it, or that it is the tester's or the owner's, which tests that were there
+for each line of "Done when" which test proves it, or that it is the owner's, which tests that were there
 before you changed and why, and how to see it in one minute. Then ask **one reviewer**: the pull
 request's number, what to look at, how to see it, and what in it is risky, if anything is. Pick the one
 with fewer pull requests under its name on the board. No answer in five minutes, and its name is not on

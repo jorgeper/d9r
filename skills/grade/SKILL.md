@@ -24,19 +24,16 @@ them. Ask which one to begin with.
    - What would disappoint you most?
    - What must not get worse?
    - What can only you judge?
-3. Write each answer as a check that somebody else can make without asking: with a test, a command and
-   its output, a screenshot, a log. "The list loads in under a second with 500 notes", never "it is
-   fast".
-4. What only the owner can check (how it sounds, how it feels) is one line at the end, named as the
-   owner's.
-5. Show the whole of it. On the owner's yes: `d9r grades <number> --body-file <file> --approved`.
+3. Write the answers by the rules in `protocol.md`, "Done when", in the folder that `d9r where` prints. Say what can be seen or
+   measured: "the list loads in under a second with 500 notes", never "it is fast".
+4. Show the whole of it. On the owner's yes: `d9r grades <number> --body-file <file> --approved`.
    On "leave it as a draft": the same without `--approved`.
 
-When the owner already has the checks and only wants them recorded, skip the interview.
+When the owner already has the checks, or says yes to a draft that they were shown, skip the interview and record it.
 
 ## Rules
 
-- Five checks that matter are better than fifteen. Leave out what any careful builder does anyway.
+- Leave out what any careful builder does anyway.
 - Never approve for the owner. `--approved` is the owner's yes to the text they were shown, and
   nothing else.
 - Change nothing in the repo.

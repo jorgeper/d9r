@@ -43,8 +43,8 @@ flowchart LR
 
 | Step | Who | What happens |
 |---|---|---|
-| 1. **Go** | You | The issue is queued. A go does not start the team: that needs a yes of its own |
-| 2. **Hand out** | Lead | Gives the issue to a developer. One without a "Done when" list stays in the queue |
+| 1. **Go** | You | The issue is queued. When it has no "Done when" yet, the orchestrator writes one and shows it to you. A go does not start the team: that needs a yes of its own |
+| 2. **Hand out** | Lead | Writes its plan, which the orchestrator tells you in a few lines, and gives the issue to a developer. One without a "Done when" cannot be started |
 | 3. **Build** | Developer | Makes the smallest change that does it, with its unit tests. Then runs the smoke test, and opens a pull request that says which test proves each "Done when" line |
 | 4. **Review** | Reviewer | Reads the change and its tests once, and runs nothing. At most three things must be fixed; the rest goes into a follow-up issue |
 | 5. **Fix** | Developer | Fixes what was found, in one go. Only the fixes are looked at again |

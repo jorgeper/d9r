@@ -100,7 +100,7 @@ TOOLS = [
      "it, where it stands, its priority), and the pull requests into main.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "start", "description": "Only a developer: take a queued issue. It becomes yours and in progress. It is "
-     "refused when the owner has not said go, and for a P0 whose Done when the owner has not approved.",
+     "refused when the owner has not said go, when it has no Done when, and for a P0 whose Done when the owner has not approved.",
      "inputSchema": {"type": "object", "properties": {"issue": {"type": "integer"}}, "required": ["issue"]}},
     {"name": "ask", "description": "An issue cannot go on without the owner. `question` holds the question, the "
      "options, and what you do without an answer and from when. The issue then waits on the owner; take other work.",

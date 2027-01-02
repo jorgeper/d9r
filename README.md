@@ -157,17 +157,19 @@ session in the repo, and the ones marked with a command need no model at all.
 
 > File an issue: the search takes five seconds on a large list.
 
-It writes an issue somebody else can work from, gives it a priority, and files it. Nobody works on it
+It writes an issue somebody else can work from, gives it a priority, and files it. You see its "Done when", a few lines on what is
+true when it is done, and what it waits for. You can correct both; when you say nothing, they stand. Nobody works on it
 yet: it is backlog. Skill: `/d9r:file`.
 
 ### Have it built
 
 > Work on the slow search.
 
-That is your go. The issue is queued. If the team is not at work, the orchestrator tells you what the
+That is your go. The issue is queued. When it has no "Done when" yet, the orchestrator writes one and shows it to you.
+If the team is not at work, the orchestrator tells you what the
 team may cost at most and asks whether to put it to work: it never starts a team without your yes. If the team is at work, "this one too" only queues: the
 lead sees the issue within minutes and plans it in. You start and stop nothing, and you need not set an order:
-the lead does, `P0` before `P1` before `P2`. Command: `d9r go 13`.
+the lead does, `P0` before `P1` before `P2`, and you hear its plan in a few lines. Command: `d9r go 13`.
 
 > Build 13, then 14, one after the other. &nbsp;?&nbsp; 14 need not wait any more.
 
@@ -419,7 +421,8 @@ nothing and reviews nothing. It does two things.
   the skill and adds nothing of its own.
 - **It looks after the team.** It asks before it puts the team to work, every time, then keeps a
   watcher running that costs nothing, and is woken when the team needs something: a question for
-  you, the team finished, an agent failed, the program that runs the team died. It brings a dead
+  you, an issue without a "Done when", the lead's plan, the team finished, an agent failed, the program that runs the
+  team died. It brings a dead
   team back once, with its memory, and tells you. When the team is done you also hear where the time went.
 
 A team is never started without your yes. One that has nothing queued stops by itself, and costs
@@ -824,8 +827,8 @@ no tester tried.
 | Skill | What it does | Runs |
 |---|---|---|
 | `d9r:setup` | Sets a project up, or brings it up to date: its type and page, its team, its labels | with you |
-| `d9r:file` | Files an issue, with a priority, into the backlog | with you |
-| `d9r:go` | Says go on issues, and keeps your order to build some in a row | one command |
+| `d9r:file` | Files an issue, with a priority and its "Done when", into the backlog | with you |
+| `d9r:go` | Says go on issues, with a "Done when" for one that has none, and keeps your order to build some in a row | one command |
 | `d9r:grade` | Writes an issue's "Done when" with you, and records your yes | with you |
 | `d9r:answer` | Writes your answer, or your word on how to build it, on an issue | one command |
 | `d9r:hold` | Makes one issue wait for your yes before it is merged | one command |

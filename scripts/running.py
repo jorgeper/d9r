@@ -49,6 +49,7 @@ import timings
 HERE = pathlib.Path(__file__).resolve().parent
 RUNS = pathlib.Path(os.environ.get("NEURAL_SWARMS_HOME", "~/.neural-swarms")).expanduser() / "runs"
 ENGINE = "neural-swarm"
+LOG = "team-log"      # the issue where a team's lead writes its plan and its report
 BACK = ("From the operator. The program that runs this team stopped and has been started again. Your own memory "
         "of the work is kept. Whatever you were doing was cut off: look at your folder and at GitHub to see what "
         "was really written and pushed, and do not trust a command, a server or a browser you started before as "
@@ -788,13 +789,39 @@ def trouble(folder):
     return None
 
 
-def for_owner(known):
-    code, out = run("gh", "issue", "list", "--state", "open", "--label", rules.NEEDS_OWNER, "--json", "number,title", timeout=60)
+def labelled(label, known, *fields):
+    """The open issues with this label that whoever watches does not know of yet."""
+    code, out = run("gh", "issue", "list", "--state", "open", "--label", label, "--json", ",".join(("number", "title", *fields)), timeout=60)
     try:
-        new = [issue for issue in json.loads(out) if issue["number"] not in known] if code == 0 else []
+        return [issue for issue in json.loads(out) if issue["number"] not in known] if code == 0 else []
     except ValueError:
-        new = []
-    return "NEEDS OWNER: " + "; ".join(f"#{issue['number']} {issue['title']}" for issue in new) if new else None
+        return []
+
+
+def line(what, issues):
+    return f"{what}: " + "; ".join(f"#{issue['number']} {issue['title']}" for issue in issues) if issues else None
+
+
+def for_owner(known):
+    return line("NEEDS OWNER", labelled(rules.NEEDS_OWNER, known))
+
+
+def no_done_when(known):
+    return line("NO DONE WHEN", [issue for issue in labelled(rules.QUEUED, known, "body") if not rules.has_done_when(issue["body"])])
+
+
+def plan(folder, known):
+    """What the lead writes in the team's log first in a run is its plan."""
+    logs = labelled(LOG, known)
+    if not logs:
+        return None
+    db = events(folder)
+    try:
+        began = db.execute("select min(ts) from events").fetchone()[0]
+    finally:
+        db.close()
+    said = json.loads(run("gh", "issue", "view", logs[0]["number"], "--json", "comments", timeout=60)[1])["comments"]
+    return line("PLAN", logs[:1]) if any(timings.seconds(one["createdAt"]) >= int(began) for one in said) else None
 
 
 def watch(args):
@@ -809,7 +836,8 @@ def watch(args):
     def once():
         nonlocal look
         look += 1
-        for check in ((lambda: trouble(folder)),) + ((lambda: for_owner(known),) if look % 2 else ()):   # GitHub once a minute
+        on_github = (lambda: for_owner(known), lambda: no_done_when(known), lambda: plan(folder, known)) if look % 2 else ()      # once a minute
+        for check in (lambda: trouble(folder), *on_github):
             try:
                 why = check()
             except Exception:  # noqa: BLE001 - a busy database or a slow GitHub is no alarm: the next look is in 30 seconds
@@ -865,7 +893,7 @@ def main(argv=None):
     sub.add_argument("--to", default="lead")
     sub = commands.add_parser("watch", help="wait until the team needs attention")
     sub.add_argument("--minutes", type=float, default=240)
-    sub.add_argument("--known", default="", help="issues that wait on the owner and that the owner knows of: 4,9")
+    sub.add_argument("--known", default="", help="issues that the watcher need not name again: 4,9")
     sub.add_argument("--every", type=float, default=30, help=argparse.SUPPRESS)
     sub = commands.add_parser("timings", help="where the time of a run went, and keep it in the run's folder")
     sub.add_argument("run", nargs="?", help="a run of this project: the newest one when none is named")
