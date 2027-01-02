@@ -230,6 +230,59 @@ class Check(Project):
             self.assertIn("WARNING", self.over("--as", "dev-1", took=limit + 1.0)[0])
 
 
+class Records(Project):
+    """What a check leaves for the timings, in the git folder of the repo it was run in."""
+
+    def kept(self):
+        return check.records(self.root, 0, float("inf"))
+
+    def test_an_agents_check_is_recorded_where_it_outlives_the_agents_folder(self):
+        git = ["git", "-c", "user.name=a", "-c", "user.email=a@example.com"]
+        for line in (["add", "-A"], ["commit", "-qm", "All"], ["worktree", "add", "-q", ".work/dev-3"]):
+            subprocess.run([*git, *line], cwd=self.root, check=True, capture_output=True)
+        os.chdir(self.root / ".work" / "dev-3")
+        before = check.code_of(pathlib.Path.cwd())
+        with mock.patch.object(check, "tell_owner") as told, mock.patch.object(check, "LIMIT", 0):
+            self.assertEqual(self.run_it(check)[1], 0)
+        told.assert_not_called()      # its folder says who it is, and only --as asks for the owner
+        self.assertEqual(check.code_of(pathlib.Path.cwd()), before)
+        self.assertEqual(self.run_it(check, "full", "--as", "dev-9")[1], 1)
+        self.assertEqual(self.run_it(check, "--dry-run")[1], 0)      # leaves none
+        self.assertEqual(subprocess.run(["git", "status", "--short"], capture_output=True, text=True).stdout, "")
+        os.chdir(self.root)
+        subprocess.run([*git, "worktree", "remove", ".work/dev-3"], check=True)
+        smoke, full = self.kept()
+        self.assertEqual([(one["level"], one["agent"], one["passed"], one["code"]) for one in (smoke, full)],
+                         [("smoke", "dev-3", True, before), ("full", "dev-9", False, before)])
+        self.assertLessEqual(smoke["started_at"] + smoke["seconds"], smoke["ended_at"] + 0.1)
+
+    def test_a_check_that_is_cut_off_has_no_end(self):
+        seen = []
+
+        def cut_off(*_):
+            seen.extend(self.kept())      # the beginning is there while the tests run
+            raise KeyboardInterrupt
+        with mock.patch.object(check, "run", cut_off), self.assertRaises(KeyboardInterrupt):
+            self.run_it(check)
+        self.assertEqual(seen, self.kept())
+        self.assertEqual([(one["level"], one["agent"], one["ended_at"], one["passed"]) for one in seen], [("smoke", None, None, None)])
+
+    def test_a_record_that_cannot_be_written_changes_nothing_of_the_check(self):
+        (self.root / ".git" / check.RECORDS).write_text("in its place", encoding="utf-8")
+        self.assertEqual([self.run_it(check)[1], self.run_it(check, "full")[1]], [0, 1])
+        self.assertEqual(self.kept(), [])
+
+    def test_a_record_that_is_half_written_harms_no_other(self):
+        self.run_it(check)
+        folder = self.root / ".git" / check.RECORDS
+        whole, = folder.iterdir()
+        begun, ended = whole.read_text(encoding="utf-8").splitlines()
+        for at, text in enumerate(("", begun[:20], "[1]\n", f"{begun}\n{ended[:30]}")):
+            (folder / f"{at + 1}-1.jsonl").write_text(text, encoding="utf-8")
+        (folder / "notes.jsonl").write_text("x", encoding="utf-8")
+        self.assertCountEqual([one["passed"] for one in self.kept()], [True, None])
+
+
 class Behind(Project):
     def test_a_new_page_of_any_type_follows_the_protocol(self):
         for kind in TYPES:
