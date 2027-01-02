@@ -67,7 +67,7 @@ def counted(root, folder):
     """A run's timings: the ones kept, when the run has not moved since and they say what the agents did,
     what they filed, and which waits the owner ordered."""
     kept = timings.loaded(folder / timings.FILE)
-    if kept.get("schema") == rules.SCHEMA and "activity_seconds" in kept and "filed" in kept \
+    if kept.get("schema") == rules.SCHEMA and "activity_seconds" in kept and "filed" in kept and "by_hand" in kept["suites"]["full"] \
             and all("ordered_wait_seconds" in it for it in kept["issues"]) and not running.uncounted(folder):
         return kept
     try:

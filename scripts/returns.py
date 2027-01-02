@@ -22,7 +22,7 @@ def total(values):
 
 def row(check, **fields):
     return {"check": check, "group": GROUPS[check], "why_not_run": None, "ran": None, "seconds": None, "tokens": None, "found": None, "at_least": False, "issues": [], "filed": [], "noticed": 0,
-            "became": {"fixed": 0, "filed": 0, "nothing": 0}, "let_through": 0, **fields}
+            "became": {"fixed": 0, "filed": 0, "nothing": 0}, "let_through": 0, "by_hand": None, "cut_off": None, **fields}
 
 
 def by_an_agent(doc, check):
@@ -67,7 +67,8 @@ def by_a_command(doc, level):
     runs = doc["suites"][level]["runs"]
     if runs is None:
         return row(f"{level} test")
-    its = row(f"{level} test", ran=doc["suites"][level]["times"], seconds=total(run.get("test_seconds") or run["seconds"] for run in runs), found=0)
+    its = row(f"{level} test", ran=doc["suites"][level]["times"], seconds=total(run.get("test_seconds") or run["seconds"] for run in runs), found=0,
+              **{key: doc["suites"][level].get(key) for key in ("by_hand", "cut_off")})
     merged = {it["number"] for it in doc["issues"] if it["merged_at"]}
     groups = {}
     for run in runs:
@@ -83,11 +84,16 @@ def by_a_command(doc, level):
                 its["became"]["fixed" if issue in merged or any(later["passed"] for later in mine[at + 1:]) else "nothing"] += 1
                 its["issues"] += [run["issue"]] if run["issue"] else []
             before = run.get("passed") if run.get("passed") is not None else before
-    unknown = sum(run.get("passed") is None for run in runs)
-    if unknown == len(runs) and runs:
+    unknown = not_known(runs)
+    if runs and all(run.get("passed") is None for run in runs):
         its["found"] = None
     its["at_least"] = bool(unknown and its["found"] is not None or doc["suites"][level].get("not_seen_for"))
     return its
+
+
+def not_known(runs):
+    """How many runs ended in a way that is not known. One that was cut off did not end."""
+    return sum(run.get("passed") is None and not run.get("cut_off") for run in runs)
 
 
 def rows(doc):
@@ -128,7 +134,7 @@ def together(of_runs):
     for its in zip(*of_runs):
         known = [one for one in its if one["found"] is not None]
         why = list(dict.fromkeys(one["why_not_run"] for one in its if one["why_not_run"]))
-        out.append(row(its[0]["check"], why_not_run="; ".join(why) if all(one["ran"] == 0 for one in its) else None, **{key: total(one[key] for one in its) for key in ("ran", "seconds", "found")},
+        out.append(row(its[0]["check"], why_not_run="; ".join(why) if all(one["ran"] == 0 for one in its) else None, **{key: total(one[key] for one in its) for key in ("ran", "seconds", "found", "by_hand", "cut_off")},
                        tokens=None if any(one["tokens"] is None and one["ran"] for one in its) else total(one["tokens"] for one in its),
                        at_least=bool(known) and (len(known) < len(its) or any(one["at_least"] for one in its)),
                        issues=sorted({number for one in its for number in one["issues"]}), filed=[filed for one in its for filed in one["filed"]],
@@ -150,8 +156,9 @@ def line(its):
     """A row as a person reads it."""
     if not its["ran"]:
         return f"{its['check']}: " + ("did not run" if its["ran"] == 0 else "not known whether it ran")
+    apart = [f"{its[key]} {what}" for key, what in (("by_hand", "typed by hand"), ("cut_off", "cut off")) if its.get(key)]
     became = [f"{count} {what}" for key, what in (("fixed", "fixed before the merge"), ("filed", "filed for later"), ("nothing", "of which nothing became")) if (count := its["became"][key])]
-    return (f"{its['check']}: ran {times(its['ran'])}, " + (long(its["seconds"]) if its["seconds"] is not None else "its time not known")
+    return (f"{its['check']}: ran {times(its['ran'])}" + (f" ({', '.join(apart)})" if apart else "") + ", " + (long(its["seconds"]) if its["seconds"] is not None else "its time not known")
             + (f", {its['tokens'] / 1e6:.1f}M tokens" if its["tokens"] else "") + f"; found {found(its)}".replace("found not known", "what it found is not known")
             + (f" (in {', '.join(f'#{number}' for number in its['issues'])})" if its["issues"] else "") + (": " + ", ".join(became) if became else "")
             + (f"; only noticed {its['noticed']}" if its["noticed"] else "")
@@ -168,7 +175,7 @@ def smoke(doc):
     return {"run": doc["run"], "limit_seconds": its.get("limit_seconds"), "middle_seconds": its.get("middle_seconds"), "over_limit": its.get("over_limit"),
             "missed": [{"issue": run["issue"], "tests": run["failed_tests"]} for run in failed if run["smoke_let_it_through"]],
             "perhaps_missed": [{"issue": run["issue"], "tests": run["failed_tests"]} for run in failed if run["smoke_let_it_through"] is None and run["smoke_passed_before"]],
-            "full_not_known": sum(run.get("passed") is None for run in full)}
+            "full_not_known": not_known(full)}
 
 
 def over(its):
@@ -195,10 +202,11 @@ def smoke_lines(doc):
                    f"so it cannot be told whether the smoke test missed it: {each(its['perhaps_missed'])}.")
     if not its["missed"] and not its["perhaps_missed"]:
         runs = doc["suites"]["full"]["runs"]
-        out.append("Whether the smoke test missed something cannot be told: no result of a full test is known." if not runs or its["full_not_known"] == len(runs)
+        out.append("Whether the smoke test missed something cannot be told: no result of a full test is known." if all(run.get("passed") is None for run in runs or [])
                    else "No full test that is known to have failed did so after the smoke test had passed.")
     if its["full_not_known"]:
-        out.append(f"How {its['full_not_known']} of the full tests ended is not known.")
+        typed = sum(run.get("passed") is None and bool(run.get("by_hand")) for run in doc["suites"]["full"]["runs"])
+        out.append(f"How {its['full_not_known']} of the full tests ended is not known" + (f": {typed} of them typed by hand, which leaves no record" if typed else "") + ".")
     return out
 
 

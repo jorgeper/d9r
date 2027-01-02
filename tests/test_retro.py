@@ -15,6 +15,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import board           # noqa: E402
+import check           # noqa: E402
 import page            # noqa: E402
 import retro           # noqa: E402
 import returns         # noqa: E402
@@ -345,9 +346,29 @@ class Retro(unittest.TestCase):
         out, _ = self.d9r("numbers")
         self.assertIn("The smoke test against its limit of 30 seconds: within it. It took 4.0 seconds in the middle", out)
         self.assertIn("The smoke test passed and the full test then failed on the same code 1 time: for #7, failed: Cart.test_total.", out)
-        self.assertIn("- smoke test: ran 2 times, 1 min; found nothing that is known; let through 1", out)
+        self.assertIn("- smoke test: ran 2 times (1 typed by hand), 1 min; found nothing that is known; let through 1", out)
         self.ended("old", at=9)
         self.assertIn("cannot be told", self.d9r("numbers", "old")[0])
+
+    def test_what_was_typed_by_hand_or_cut_off_is_told_from_d9r_check(self):
+        record = checks(FULL)
+        record.shell("dev-1", 14, 14.5, "python -m unittest discover tests && python tests/smoke.py").shell("dev-1", 16, 17, "d9r check full")
+        cut_off = {"level": "full", "agent": "dev-1", "code": "a", "pid": 1, "started_at": test_timings.T + 16 * 60,
+                   "ended_at": None, "passed": None, "seconds": None, "failed_tests": None}
+        folder = self.ended(record=record)
+        self.d9r("numbers")
+        doc = json.loads((folder / "timings.json").read_text(encoding="utf-8"))
+        del doc["suites"]["full"]["by_hand"]      # as it was kept before it could be told
+        (folder / "timings.json").write_text(json.dumps(doc), encoding="utf-8")
+        with mock.patch.object(check, "records", lambda *_: [cut_off]), mock.patch.object(board, "gh", test_timings.GitHub()):
+            out, _ = self.d9r("numbers")
+        self.assertIn("- full test: ran 3 times (1 typed by hand, 1 cut off), 2 min; found nothing that is known", out)
+        self.assertIn("How 1 of the full tests ended is not known: 1 of them typed by hand, which leaves no record.", out)
+        self.write(folder, one(), verdicts=verdicts(full_test="worth it"))
+        out, code = self.d9r("save")
+        self.assertEqual(code, 0, out)
+        kept = json.loads((folder / "retro-1.json").read_text(encoding="utf-8"))["return"]
+        self.assertEqual([(its["by_hand"], its["cut_off"]) for its in kept], [(None, None)] * 3 + [(1, 0), (1, 1)])
 
     def test_what_the_owner_said_about_the_smoke_test_is_not_asked_again(self):
         folder = self.ended(record=checks(SLOW, FULL))
@@ -399,7 +420,7 @@ class Retro(unittest.TestCase):
         rows = {its["check"]: its for its in doc["return"]}
         self.assertEqual(list(rows), ["review", "test", "joint test", "smoke test", "full test"])
         self.assertEqual(rows["review"], {"check": "review", "ran": 2, "seconds": 300, "tokens": None, "found": 1, "at_least": False, "issues": [7], "filed": [], "noticed": 0,
-                                          "became": {"fixed": 1, "filed": 0, "nothing": 0}, "let_through": 0, "group": "review", "why_not_run": None, "verdict": "worth it", "why": "As the numbers say"})
+                                          "became": {"fixed": 1, "filed": 0, "nothing": 0}, "let_through": 0, "by_hand": None, "cut_off": None, "group": "review", "why_not_run": None, "verdict": "worth it", "why": "As the numbers say"})
         self.assertEqual((rows["full test"]["ran"], rows["full test"]["seconds"], rows["full test"]["found"]), (2, 120, 0))      # it then passed on the same code
         self.assertEqual(rows["full test"]["noticed"], 1)
 
