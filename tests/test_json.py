@@ -300,7 +300,8 @@ class Tester(Commands):
 
     def gh(self, *args, mutate=False, check=True):
         if args[:2] == ("issue", "view"):
-            return json.dumps({"number": int(args[2]), "title": "An issue", "body": "", "state": "OPEN", "comments": [], "url": "",
+            return json.dumps({"number": int(args[2]), "title": "An issue", "body": "", "state": "OPEN", "url": "",
+                               "comments": [{"body": body} for number, body in self.comments if number == int(args[2])],
                                "labels": [{"name": name} for name in sorted(self.labels[int(args[2])])]})
         if args[:2] == ("issue", "edit"):
             mine = self.labels[int(args[2])]
@@ -362,6 +363,23 @@ class Tester(Commands):
         self.labels[7] = {"P1", "in-progress", "tester"}      # "9 after 7", and 7 is in work: it is not queued again
         self.assertIn("#7 An issue: in work already.", self.say("go", "7", "9", "--in-a-row")[0])
         self.assertEqual(self.labels[7], {"P1", "in-progress", "tester", "in-a-row"})
+
+    def test_an_order_in_a_row_does_not_hide_what_an_issue_waits_on_the_owner_for(self):
+        def waits(number):
+            last = [body for its, body in self.comments if its == number][-1]
+            return board.facts(node(number, "An issue", self.labels[number], last))["waits_on_owner"]
+        question, grades = "**dev-1:** Question: Which currencies?\n\n1. Two\n2. All", "**d9r:** Grades: this is a P0, and it waits."
+        for labels, ask, kind in (({"P1", "in-progress", "tester", "needs-owner"}, question, "answer"), ({"P0", "queued", "tester", "needs-owner"}, grades, "grade")):
+            for numbers in (["7", "9"], ["7"]):      # with one that waits for nothing, and with none
+                with self.subTest(kind, numbers=numbers):
+                    self.labels, self.comments = {7: set(labels), 9: {"P2"}}, [(7, ask)]
+                    before = waits(7)
+                    self.say("go", *numbers, "--in-a-row")
+                    self.assertEqual((waits(7), waits(7)["for"]), (before, kind))
+                    self.assertEqual(sum("In a row" in body for _, body in self.comments), 1)      # and the order is not lost
+        self.labels, self.comments = {7: {"P0"}, 9: {"P2"}}, []      # a P0 that waits for its grade only from this go on
+        self.say("go", "7", "9", "--in-a-row")
+        self.assertEqual(waits(7)["for"], "grade")
 
     def test_a_team_changes_a_suggestion_and_it_stays_one(self):
         self.labels[7] |= {"in-progress", "no-tester"}

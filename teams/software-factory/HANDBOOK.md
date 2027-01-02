@@ -94,7 +94,7 @@ issue without it is nobody's, however useful it looks: the owner has not said go
 enters the queue by itself.
 
 `lead` hands out `P0` before `P1` before `P2`, unless one waits for another. **Of the issues with the label
-`in-a-row`, only one is in work at a time**, in the order that the comment on them names: the owner ordered
+`in-a-row`, only one is in work at a time**, in the order that a comment on them names: the owner ordered
 that. An issue without that label waits for no other one because of it. An issue that is `ready`
 and `accepted` comes before all of them: its pull request only needs `merge` called again.
 

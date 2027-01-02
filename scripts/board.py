@@ -369,6 +369,9 @@ def owner_said(args):
 
 def go(args):
     asked, word = suggested(args), owner_said(args)
+    row = (f"**d9r:** In a row, on the owner's word: {', '.join(f'#{one}' for one in args.numbers)}. "
+           f"It is not begun while another issue with the label `{IN_A_ROW}` is in work.")      # the label has no order, and the owner may have named one
+    asks = {}      # what the issues that wait on the owner already ask: it must stay their last comment
     for number in args.numbers:
         it = open_issue(number)
         if not priority(it["labels"]):
@@ -385,9 +388,10 @@ def go(args):
         relabel(number, add=[*([] if begun else [QUEUED]), TESTER if needed else NO_TESTER] + ([OWNER_CHOSE] if number in word else [])
                 + ([NEEDS_OWNER] if ungraded else []) + ([IN_A_ROW] if args.in_a_row else []),
                 remove=[NO_TESTER if needed else TESTER] + ([IN_A_ROW] if args.at_once else []), have=it["labels"])
-        if args.in_a_row:      # the label has no order, and the owner may have named one
-            comment(number, f"**d9r:** In a row, on the owner's word: {', '.join(f'#{one}' for one in args.numbers)}. "
-                            f"It is not begun while another issue with the label `{IN_A_ROW}` is in work.")
+        if NEEDS_OWNER in it["labels"]:
+            asks[number] = it["comments"][-1]["body"] if it["comments"] else None
+        elif args.in_a_row:
+            comment(number, row)
         if ungraded and NEEDS_OWNER not in it["labels"]:      # so that it is on the list of what waits on the owner
             comment(number, f"**d9r:** {opening('grades')} this is a P0, and it is not built before the owner has said yes to its Done when.")
         waits = " It waits for the owner's yes on its Done when before it is built." if ungraded else ""
@@ -395,6 +399,10 @@ def go(args):
               + (" In a row: it is not begun while another one of the row is in work." if args.in_a_row else ""))
         if NEEDS_OWNER in it["labels"] and not ungraded:      # a go is no answer: what was asked may be something else
             print(f"  What was asked on it still waits for the owner's answer: d9r answer {number}")
+    if args.in_a_row and len(asks) == len(set(args.numbers)):      # no other issue has the order: it goes before what is asked, which is said again
+        comment(args.numbers[0], row)
+        if asks[args.numbers[0]]:
+            comment(args.numbers[0], asks[args.numbers[0]])
 
 
 def start(args):
