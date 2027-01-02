@@ -106,6 +106,7 @@ class Retro(unittest.TestCase):
         self.assertEqual((code, out.splitlines()[0][:10]), (0, "# run-a1: "), out)
         self.assertEqual([self.d9r()[0], self.d9r("show", "run-a1")[0]], [out, out])
         kept = json.loads((folder / "retro-1.json").read_text(encoding="utf-8"))
+        self.assertEqual(out.splitlines()[-1], page.making(kept))
         self.assertEqual([its["title"] for its in kept["recommendations"]], ["First", "Second", "Last"])
         self.assertEqual(kept["scorecard"]["parts"][0]["score"], 10)
         self.assertIsNone(kept["scorecard"]["paid"]["tokens"])      # this run's were never counted
@@ -461,7 +462,7 @@ class Retro(unittest.TestCase):
         self.assertRegex(out, r'"No tester" \(.*\): the owner said no on .*: "the tests are worth it"')
         self.assertRegex(out, r'"Test after the review" \(.*\): the owner said yes on .*: "do it"\. Filed as https://github.com/acme/tools/issues/3, closed 2027-01-02')
         self.assertIn("You said no: the tests are worth it", self.d9r("show", "--details")[0])
-        self.assertIn("You said", self.d9r()[0].splitlines()[-1])
+        self.assertIn("You said", self.d9r()[0].splitlines()[-3])
         self.assertEqual(self.d9r("decide", "3", "yes", "do it")[1], 2)
 
 

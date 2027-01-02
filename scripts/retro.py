@@ -37,7 +37,7 @@ import timings
 from running import Refused
 from timings import added, did, long, parts, role
 
-MINUTES, TOKENS = 10, 400_000      # the limit of one retrospective. skills/retro/SKILL.md says it before it starts
+MINUTES, TOKENS = page.MINUTES, 400_000      # the limit of one retrospective. skills/retro/SKILL.md says it before it starts
 CHARACTERS = 24_000                # of what `numbers` gives out: this is what holds the tokens
 PIECE, PIECES = 18_000, 66_000     # of a piece of what the run went by, which both programs show whole, and of all of them
 RUNS, BEFORE = 5, 5                # the runs one looks at, and those before them that it compares with
@@ -516,8 +516,7 @@ def wrong(draft, doc_of, root, start):
 def details(doc, path):
     """All that was written and counted for a retrospective, in words, for an owner who asks for more than the page: [line]."""
     only = {"smoke": ", of its smoke test only", "run": ", without its smoke test"}.get("".join(doc.get("looks_at") or []), "")
-    out = [f"The retrospective of {', '.join(doc['runs'])}{only}, made {doc['made_at'][:10]} in {long(doc['took_seconds'])}"
-           + (f", which is over its limit of {MINUTES} minutes" if doc["took_seconds"] > MINUTES * 60 else "") + ".", "", doc["where_it_went"]]
+    out = [f"The retrospective of {', '.join(doc['runs'])}{only}, made {doc['made_at'][:10]}. {page.making(doc)}", "", doc["where_it_went"]]
     if doc["since_last"].strip():
         out += ["", f"Since the last one: {doc['since_last']}"]
     if doc.get("smoke"):

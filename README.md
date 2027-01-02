@@ -258,6 +258,8 @@ It is one page:
 5. **What to change**, fastest first: four recommendations at most, or none, with what each saves, what you would lose and how
    sure it is.
 
+Its last line says how long it took to make, and whether that was within its limit of ten minutes.
+
 Sections 1 and 2 and the numbers in 3 are counted. A helper, a model, writes the rest from those numbers and from what the run
 went by: the handbook, the team's file, the project's page and the protocol. A number that is not known is shown as `?`.
 
