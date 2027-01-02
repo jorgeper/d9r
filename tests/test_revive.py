@@ -29,7 +29,7 @@ sys.path.insert(0, sys.argv[1])
 import running
 running.engine_python = lambda: sys.executable
 running.where_it_went = lambda root, folder: ""
-running.main(sys.argv[2:])
+running.main(sys.argv[3:])
 """
 ENGINE = """import json, os, pathlib, sqlite3, time
 RUNS = pathlib.Path(os.environ["NEURAL_SWARMS_HOME"]) / "runs"
@@ -94,7 +94,7 @@ class AfterTheMainProcessDied(unittest.TestCase):
 
     def typed(self, *args):
         """The command as a person types it: in a shell whose own command line names the run."""
-        line = subprocess.list2cmdline([sys.executable, str(self.home / "d9r_here.py"), str(SCRIPTS), *args])
+        line = subprocess.list2cmdline([sys.executable, str(self.home / "d9r_here.py"), str(SCRIPTS), "team", *args])
         done = subprocess.run(f"{line} && echo the shell is still here || echo the shell is still here, refused", shell=True,
                               cwd=self.root, env=self.env, capture_output=True, text=True, timeout=120)
         self.assertIn("the shell is still here", done.stdout, done.stderr)
@@ -107,6 +107,7 @@ class AfterTheMainProcessDied(unittest.TestCase):
             db.commit()
         mark = self.run_folder / ".resuming"
         mark.touch()
+        (self.home / "requests").mkdir(exist_ok=True)
         os.utime(mark, (time.time() - seconds_ago,) * 2)
 
     def main_process(self):
@@ -152,7 +153,6 @@ class AfterTheMainProcessDied(unittest.TestCase):
     def test_a_second_revive_ends_nothing_while_the_engine_has_not_started_the_run_yet(self):
         left = self.leave()
         self.resuming(seconds_ago=60)
-        (self.home / "requests").mkdir()
         for name in (f"{self.name}.json", f"{self.name}.claimed"):
             with self.subTest(name):
                 request = self.home / "requests" / name
@@ -239,6 +239,97 @@ class AfterTheMainProcessDied(unittest.TestCase):
         self.assertFalse((self.run_folder / "resumed.json").exists())
         self.assertRegex(running.trouble(self.run_folder), 'TEAM FINISHED: it was stopped on request.*"ended": "stopped"')
 
+    def here(self, *args, **stand_ins):
+        """The same command in this program, with parts of it replaced. What it printed, or why it refused."""
+        out = io.StringIO()
+        for name in ("NEURAL_SWARMS_HOME", "PYTHONPATH"):      # not mock.patch.dict: on Windows it loses the empty ones
+            had = os.environ.get(name)
+            self.addCleanup(lambda name=name, had=had: os.environ.pop(name, None) if had is None else os.environ.update({name: had}))
+            os.environ[name] = self.env[name]
+        parts = {"RUNS": self.home / "runs", "project": lambda: self.root, "engine": lambda: None, "engine_python": lambda: sys.executable,
+                 "where_it_went": lambda *_: "", "its_retrospective": lambda *_: "", **stand_ins}
+        with mock.patch.multiple(running, **parts), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(out), contextlib.suppress(SystemExit):
+            running.main(list(args))
+        return out.getvalue()
+
+    def record(self, kind):
+        with contextlib.closing(sqlite3.connect(self.run_folder / "events.db")) as db:
+            db.execute("insert into events (ts, type, data) values (3, ?, '{}')", (kind,))
+            db.commit()
+
+    def test_stop_takes_the_request_away_while_the_engine_has_not_taken_it(self):
+        for named in ((self.name,), ()):
+            with self.subTest(named=bool(named)):
+                self.resuming(seconds_ago=60)      # the supervisor is not running: the request waits
+                request = self.home / "requests" / f"{self.name}.json"
+                request.touch()
+                said = self.typed("stop", *named)
+                self.assertIn(f"The team has stopped: {self.name} has ended.", said)
+                self.assertFalse(request.exists() or (self.run_folder / ".resuming").exists())
+                self.assertEqual(running.state(self.run_folder), "ended")
+        self.assertIn(f"Refused: {self.name} has ended already.", self.typed("stop", self.name))
+
+    def test_stop_waits_for_a_run_that_is_starting_and_then_stops_it(self):
+        self.resuming(seconds_ago=60)
+        main, stopped, real = self.main_process(), [], running.run
+
+        def it_has_started(_):
+            self.record("run_resumed")
+            (self.run_folder / ".resuming").unlink(missing_ok=True)
+
+        def engine(*cmd, **how):
+            if cmd[0] != running.ENGINE:
+                return real(*cmd, **how)
+            stopped.append(cmd[1:])
+            main.kill()
+            main.wait()
+            self.record("run_done")
+            return 0, ""
+
+        said = self.here("stop", self.name, run=engine, time=mock.Mock(wraps=time, sleep=it_has_started))
+        self.assertEqual(stopped, [("stop", self.name)])
+        self.assertIn(f"The team has stopped: {self.name} has ended.", said)
+
+    def test_stop_says_so_when_the_run_has_still_not_started(self):
+        self.resuming(seconds_ago=60)
+        main = self.main_process()
+        said = self.here("stop", self.name, caught=lambda folder: False)
+        self.assertIn(f"{self.name} is NOT stopped: it is coming back", said)
+        self.assertIn(f"d9r team stop {self.name}", said)
+        self.assertNotIn("has ended", said)
+        self.assertTrue(running.alive(main.pid))
+
+    def test_a_revive_gives_way_to_a_stop_that_was_typed_after_it(self):
+        line = [sys.executable, str(self.home / "d9r_here.py"), str(SCRIPTS), "team", "stop", self.name]
+
+        def while_it_sweeps(run_id):
+            self.stop = subprocess.Popen(line, cwd=self.root, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.addCleanup(self.stop.wait)
+            self.addCleanup(self.stop.kill)
+            end = time.time() + 60
+            while not running.being_stopped(self.run_folder) and time.time() < end:
+                time.sleep(0.05)
+            return real(run_id)
+
+        real = running.sweep
+        revived = self.here("revive", self.name, sweep=while_it_sweeps)
+        stopped = self.stop.communicate(timeout=60)[0]
+        self.assertIn(f"Refused: {self.name} is being stopped", revived)
+        self.assertIn(f"The team has stopped: {self.name} has ended.", stopped)
+        self.assertFalse((self.run_folder / "resumed.json").exists())
+
+    def test_a_fresh_mark_stays_fresh_however_long_the_list_of_programs_takes(self):
+        self.resuming()
+        clock = [time.time()]
+
+        def slow():
+            clock[0] += 60
+            return {}
+
+        with mock.patch.multiple(running, RUNS=self.home / "runs", programs=slow, time=mock.Mock(wraps=time, time=lambda: clock[0])):
+            self.assertTrue(running.coming_back(self.run_folder))
+
     def test_a_stop_that_was_cut_off_does_not_keep_a_dead_run_from_coming_back(self):
         held = ("import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import timings\n"
                 "with timings.alone(pathlib.Path(sys.argv[2])): print('held', flush=True); time.sleep(120)")
@@ -269,6 +360,13 @@ class WhatIsLeftBehind(unittest.TestCase):
             33: (30, 0, None, "older than 30: its parent was another program with that number"),
             40: (1, 1, None, "python -m neural_swarms.swarm up"), 41: (1, 1, None, "neural-swarm wait run-a1"),
             42: (1, 1, None, "python server.py --wait run-a1"), 50: (1, 1, None, "editor notes.md")}), [30, 31, 32, 42])
+
+    def test_another_stop_or_revive_of_the_run_is_not_ended_and_neither_is_who_typed_it(self):
+        self.assertEqual(self.found({
+            10: (1, 9, None, "python d9r.py team revive run-a1"),
+            20: (21, 9, None, '"python.exe" "C:\\d9r\\scripts\\d9r.py" team stop run-a1'), 21: (1, 8, None, "pwsh -c $r = 'run-a1'; d9r team stop $r"),
+            22: (1, 9, None, 'cmd /c "d9r team "revive" "run-a1" && echo ok"'),
+            30: (1, 9, None, "python d9r.py team stop run-a1-b"), 31: (1, 9, None, "python server.py stop run-a1")}), [30, 31])
 
     def test_a_number_that_was_given_out_again_is_not_the_parent(self):
         self.assertEqual(self.found({10: (9, 5, None, "d9r team stop run-a1"), 9: (1, 7, None, "python mailbox.py run-a1")}), [9])

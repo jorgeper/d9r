@@ -525,8 +525,11 @@ def in_git_bash(everything, chain, file):
 
 def left_behind(everything, run_id, me):
     """What a run whose main process is gone left behind: every program whose command line names the run, and what
-    those started. Not this command and the programs that started it, which name the run as well when it was typed."""
-    chain = started_by(everything, me)
+    those started. Not this command and the programs that started it, which name the run as well when it was typed, and
+    not another stop or revive of this run: whoever typed that is told what became of it."""
+    typed = re.compile(rf"\bteam[\"']?\s+[\"']?(stop|revive)[\"']?\s+[\"']?{re.escape(run_id)}(?![\w-])")
+    chain = {number for command in [me, *(number for number, it in everything.items() if typed.search(it[3]))]
+             for number in started_by(everything, command)}
     spared = set(chain)
     for number, (above, _, _, line) in everything.items():
         # a shell makes a copy of itself for the other side of a pipe; and the engine's supervisor is every run's, and
@@ -558,13 +561,17 @@ def sweep(run_id):
         f" Could not stop {len(kept)}, by number: {', '.join(kept)}." if kept else "")
 
 
-def being_stopped(folder):
-    """Is `d9r team stop` at work on this run? Its main process may be gone then, before its end is recorded. A stop that
-    was cut off is not at work: the system lets go of its lock."""
-    if not (folder / "stop.lock").exists():
+def held(lock):
+    """Is a command at work that holds this lock? One that was cut off is not: the system lets go of its lock."""
+    if not lock.exists():
         return False
-    with timings.alone(folder / "stop.lock", wait=False) as free:
+    with timings.alone(lock, wait=False) as free:
         return not free
+
+
+def being_stopped(folder):
+    """Is `d9r team stop` at work on this run? Its main process may be gone then, before its end is recorded."""
+    return held(folder / "stop.lock")
 
 
 def coming_back(folder):
@@ -576,6 +583,7 @@ def coming_back(folder):
         except OSError:
             return None
 
+    now = time.time()      # before the programs are listed, which can take longer than the mark stays fresh
     asked = written(folder / ".resuming")
     if asked is None:
         return False
@@ -597,7 +605,27 @@ def coming_back(folder):
                 return True
         except (OSError, ValueError):
             pass
-    return not started and time.time() - asked < 10      # the engine writes its request right after the mark
+    return not started and now - asked < 10      # the engine writes its request right after the mark
+
+
+def last_coming_back(root):
+    """The project's last run, when it is being brought back: it counts as ended until it has started."""
+    last = runs(root)[:1]
+    return last[0] if last and (held(last[0] / "revive.lock") or coming_back(last[0])) else None
+
+
+def caught(folder, seconds=60):
+    """A run that is coming back, before it is stopped: take the request to start it away while the engine has not taken
+    it, or else wait until the run has started. True when it was taken away: the run stays ended."""
+    request, mark, end = RUNS.parent / "requests" / f"{folder.name}.json", folder / ".resuming", time.time() + seconds
+    while mark.exists() and time.time() < end:
+        try:
+            request.unlink()      # the engine takes it by renaming it: only one of the two can
+            mark.unlink(missing_ok=True)
+            return True
+        except OSError:
+            time.sleep(0.5)
+    return False
 
 
 def in_engine(*parts):
@@ -609,14 +637,37 @@ def in_engine(*parts):
 
 def stop(args):
     root = project()
-    now = one(root, args.run, ("running", "dead"))
+    now = one(root, args.run, ("running", "dead")) or (None if args.run else last_coming_back(root))
     if not now:
         raise Refused("The team is not at work for this project." if not args.run else f"This project has no run {args.run}.")
-    with timings.alone(now / "stop.lock", wait=False) as mine:      # until the end is recorded: being_stopped() asks for it
-        if state(now) == "ended":
-            raise Refused(f"{now.name} has ended already.")
+    # held until the end is recorded: being_stopped() asks for it, and a revive gives way to it. It waits a second, since
+    # whoever asks holds the lock for a moment too
+    with timings.alone(now / "stop.lock", wait=1) as mine:
         if not mine:
             raise Refused(f"{now.name} is being stopped already, by an earlier stop. Look with `d9r team status` in a minute.")
+        stop_it(root, now)
+    print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root))
+    print(where_it_went(root, now))
+    print(its_retrospective(root, now))
+
+
+def stop_it(root, now):
+    """Stop the run and record its end, with no revive at work on it."""
+    again = f"Stop it again in a minute: d9r team stop {now.name}"
+    if held(now / "revive.lock"):
+        print(f"{now.name} is being brought back just now, by `d9r team revive`. It is stopped as soon as that is done or has given way.", flush=True)
+    with timings.alone(now / "revive.lock", wait=60) as free:
+        if not free:
+            raise Refused(f"{now.name} is NOT stopped: a `d9r team revive` is still bringing it back. {again}")
+        if state(now) == "ended" and coming_back(now):
+            print(f"{now.name} is coming back just now. It is stopped before it starts, or as soon as it has.", flush=True)
+            if caught(now):
+                return
+            if state(now) == "ended" and coming_back(now):
+                raise Refused(f"{now.name} is NOT stopped: it is coming back, and has not started yet. {again}. If it has not started by "
+                              "then, the engine's supervisor, which starts it, may not be running: neural-swarm up")
+        if state(now) == "ended":
+            raise Refused(f"{now.name} has ended already.")
         ended = "died" if state(now) == "dead" else "stopped"
         if ended == "stopped":
             engine()
@@ -628,9 +679,6 @@ def stop(args):
         if state(now) != "ended":          # on Windows the stop kills the main process, and records no end
             print(sweep(now.name), flush=True)
             in_engine(now.name, ended)
-    print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root))
-    print(where_it_went(root, now))
-    print(its_retrospective(root, now))
 
 
 def tell(args):
@@ -647,8 +695,8 @@ def tell(args):
 def revive(args):
     root = project()
     was, last = one(root, args.run, ("dead",)), runs(root)[:1]
-    if not was and not args.run and last and coming_back(last[0]):
-        was = last[0]
+    if not was and not args.run:
+        was = last_coming_back(root)
     if not was:
         raise Refused(f"This project has no run {args.run}." if args.run else
                       "No run of this project stopped without finishing: there is nothing to bring back."
@@ -665,6 +713,8 @@ def revive(args):
                           "may not be running: neural-swarm up")
         (was / ".resuming").unlink(missing_ok=True)      # left over, and the engine would refuse because of it
         print(sweep(was.name), flush=True)
+        if being_stopped(was):      # typed after this revive: it waits for this one to be done
+            raise Refused(f"{was.name} is being stopped, with `d9r team stop`. It was not brought back.")
         print(in_engine(was.name, "died", BACK))
     print(f"{was.name} is back. Look with `d9r team status` in a minute who really came back, and tell the lead who did not.")
 
