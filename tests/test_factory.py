@@ -132,7 +132,9 @@ class Gate(unittest.TestCase):
     def step(self, *parts, text=None):
         self.steps.append(parts[0])
         if parts[0] == "ready":
-            self.issue = self.issue - {"in-progress"} | {"ready"}
+            self.issue = self.issue - {"in-progress", "accepted"} | {"ready"}
+        if parts[0] == "merged":
+            self.issue = self.issue - {"ready"}
         if parts[0] == "requeue":
             self.assertIn("what changed", text)
         return "done", False
@@ -200,6 +202,34 @@ class Gate(unittest.TestCase):
                 self.assertEqual((failed, self.merged, self.steps), (not merges, [12] * merges, steps), out)
                 if not merges:
                     self.assertIn("one round of fixing", out)
+
+    def test_the_fix_of_an_issue_that_waits_for_the_owner_waits_as_well_and_taking_it_out_does_not(self):
+        for gate in ("P0", "ask-before-merge"):
+            with self.subTest(gate):
+                self.factory.keep({"merged": [], "told": []})
+                self.merged.clear()
+                self.issue = {gate, "in-progress"}
+                for what in ("its change", "its fix"):
+                    self.steps.clear()
+                    out, failed = self.merge()
+                    self.assertEqual((failed, self.steps, "waits for the owner's yes" in out), (False, ["ready"], True), what)
+                    before = len(self.merged)
+                    self.merge()
+                    self.assertEqual((len(self.merged), self.steps), (before, ["ready"]), what)      # asked once, and still waiting
+                    self.issue.add("accepted")
+                    self.assertFalse(self.merge()[1])
+                    self.assertEqual((len(self.merged), self.steps), (before + 1, ["ready", "merged"]), what)
+                self.steps.clear()
+                self.assertFalse(self.merge(takes_out=True)[1])
+                self.assertEqual((len(self.merged), self.steps), (3, ["requeue"]))
+
+    def test_a_change_is_taken_out_also_while_its_fix_still_waits_for_the_owner(self):
+        self.issue = {"P0", "ready", "accepted"}
+        self.merge()
+        self.merge()
+        self.assertEqual((self.merged, self.steps), ([12], ["merged", "ready"]))
+        self.assertFalse(self.merge(takes_out=True)[1])
+        self.assertEqual((self.merged, self.steps), ([12, 12], ["merged", "ready", "requeue"]))
 
     def test_a_change_that_went_back_to_review_is_not_merged_on_its_old_result(self):
         self.change("dev-1", "review-passed", "needs-review")

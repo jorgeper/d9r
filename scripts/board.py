@@ -404,10 +404,14 @@ def grades(args):
 
 
 def ready(args):
-    it = open_issue(args.number)
+    it = issue(args.number)
     waits = gates(it["labels"])["accept"]
+    if it["state"] != "OPEN":
+        if not waits or it["stateReason"] != "COMPLETED":
+            raise Refused(f"#{args.number} is closed.")
+        gh("issue", "reopen", str(args.number), mutate=True)      # merged, and this is its fix: the owner's yes was to what is merged
     comment(args.number, f"**{args.name}:** {opening('accept') if waits else 'Ready:'} {text_of(args)}")
-    relabel(args.number, add=[READY] + ([NEEDS_OWNER] if waits else []), remove=[IN_PROGRESS, QUEUED],
+    relabel(args.number, add=[READY] + ([NEEDS_OWNER] if waits else []), remove=[IN_PROGRESS, QUEUED, ACCEPTED],
             have=it["labels"])
     print(f"#{args.number}: ready. " + ("It waits for the owner's yes before it is merged."
                                          if waits else "No gate: it may be merged."))
@@ -501,11 +505,13 @@ def merged(args):
 def requeue(args):
     """The change of a merged issue was taken out of main again. The owner's go holds: it was for the issue, not for one try at it."""
     it = issue(args.number)
-    if it["state"] == "OPEN" or it["stateReason"] != "COMPLETED":
+    fix_waits = it["stateReason"] == "REOPENED" and (READY in it["labels"] or IN_PROGRESS in it["labels"])
+    if it["stateReason"] != "COMPLETED" and not fix_waits:
         raise Refused(f"#{args.number} is not merged, so nothing of it was taken out. Only the owner says go.")
     comment(args.number, f"**{args.name}:** Back in the queue: {text_of(args)}")
-    relabel(args.number, add=[QUEUED], remove=[ACCEPTED], have=it["labels"])
-    gh("issue", "reopen", str(args.number), mutate=True)      # last, so that the step can be done again when it broke off
+    relabel(args.number, add=[QUEUED], remove=[READY, IN_PROGRESS, ACCEPTED, NEEDS_OWNER], have=it["labels"])
+    if not fix_waits:
+        gh("issue", "reopen", str(args.number), mutate=True)      # last, so that the step can be done again when it broke off
     print(f"#{args.number} {it['title']}: open and queued again.")
 
 

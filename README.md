@@ -1,8 +1,8 @@
 # The Deliverator
 
 The Deliverator (`d9r`) is a bundle of skills and a protocol for running a software factory with
-agents. I file issues on GitHub and say go. A team of agents builds each one, reviews it and merges it, looks at the
-whole at the end, and comes back to me only for what is mine to decide. It is a plugin for
+agents. I file issues on GitHub and say go. A team of agents builds each one, reviews it and merges it, and
+comes back to me only for what is mine to decide. It is a plugin for
 [Claude Code](https://claude.com/claude-code) and for
 [GitHub Copilot CLI](https://github.com/features/copilot/cli), and its teams are run by a swarm engine,
 [neural-swarms](https://github.com/jorgeper/neural-swarms).
@@ -113,7 +113,7 @@ session starts, and a team is not started there until it is put right:
 
 It brings up the page, then the team, keeps what was changed in the project, and asks you only where your change and the new
 version meet. It commits nothing, and an install never does it by itself. Everything else goes on working in the meantime. To
-have the team started as it is, for one run, say "start it anyway". Skill: `/d9r:setup`.
+have the team started as it is, for one run, say "start it anyway": only a copy too old to merge anything is refused. Skill: `/d9r:setup`.
 
 ### 3. Every day
 
@@ -569,7 +569,7 @@ A project may have several teams, a folder each. There are two references:
 
 | Reference | What it is | Works from |
 |---|---|---|
-| [`software-factory`](teams/software-factory/README.md) | Eight agents that work through queued issues: build, review once, merge, and try the whole once at the end | GitHub issues, by the protocol |
+| [`software-factory`](teams/software-factory/README.md) | Eight agents that work through queued issues: build, review once and merge; one of them tries the whole at the end, when you ask for it | GitHub issues, by the protocol |
 | [`game-builder`](teams/game-builder/README.md) | Ten agents that build a whole game from its script in one sitting, against a clock, with a grader that plays it | a script. No git and no GitHub while it runs |
 
 The game builder is a different kind of team: nothing in it is approved or accepted on the way. It

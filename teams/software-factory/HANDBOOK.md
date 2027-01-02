@@ -187,12 +187,13 @@ the time the owner named. The tester gets `main` into its folder (`git fetch ori
 **A bug is serious** when something people do is broken, when data can be lost, or when a line of "Done when" is not true.
 
 **It is fixed in the same run, once.** `lead` sends it to the developer who built that change, who fixes it with a test, on a branch
-`issue-<number>-fix`, by steps 2 to 6 without `start`. Then the tester looks again, only at what was broken, and runs the
-integration tests again where there are any.
+`issue-<number>-fix`, by steps 2 to 6 without `start`. Where the change waited for the owner's yes, its fix waits for a new one. Then the tester
+looks again, only at what was broken, and runs the integration tests again where there are any. When the yes does not come
+before the run ends, the fix goes on waiting, and the report says first that `main` is broken until then.
 
 **Still broken, or no time left to fix it: the change is taken out.** The developer reverts its commit on `main`, and its fix's, on a
-branch `take-out-<number>`. The reviewer looks only whether all of it is out. `merge` with `takes_out`, and with what was found as
-`see`, puts the issue back in the queue. Nobody takes it again in this run.
+branch `take-out-<number>`, and closes a pull request of its fix that is still open. The reviewer looks only whether all of it is out.
+`merge` with `takes_out`, and with what was found as `see`, waits for nobody's yes, and puts the issue back in the queue. Nobody takes it again in this run.
 
 ## When you need the owner
 
@@ -252,7 +253,7 @@ nothing anywhere else.
   nothing to try. An issue that is queued from then on waits for the next run.
 - **When a developer stopped at a failing test:** read what it tried. Give it another way to do it, give the issue to another
   developer, or `ask` the owner.
-- **When the run is over**, with a tester when its report is there and what was serious is fixed or taken out: write the report in
+- **When the run is over**, with a tester when its report is there and what was serious is fixed, taken out, or has a fix that waits for the owner: write the report in
   the team's log. With a tester, green or not; without one, "Nobody tried this run by hand", and what the reviewers wrote under
   `To try`, with each issue's number. Then what was merged and what each change gives a person who uses the project; what was fixed, filed or taken out again; what to look at
   before installing, which is every line of "Done when" that only the owner can judge; what is ready and waits for the owner's yes;

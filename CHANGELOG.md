@@ -8,18 +8,21 @@
   the whole once, after the last merge, by hand and with the integration tests. Without one the report says "Nobody tried this run
   by hand", with what the reviewers would try. There is no tester for a single issue any more, so a go asks and suggests nothing
   about one: `d9r tester`, its skill, and what `d9r go` took about a tester are gone. **Update the team of a project before its
-  next run** ("Bring this project up to date"): an older copy asks for what is gone.
+  next run** ("Bring this project up to date"): an older copy asks for what is gone, could merge nothing, and is not started any more,
+  also not with "start it anyway".
 - **The software factory merges nothing before the full test passed** on exactly that code: its tool `merge` looks for a passed full
   test, or for a smoke test where the project's page has no full one, and merges nothing where the page names neither. A test that
   fails once and then passes does not stop a merge: it is noted in one issue, "Tests that fail now and then".
 - **A run with a tester ends green.** A serious bug that the tester finds is fixed in the same run, once. When that does not help,
-  the change is taken out of `main` again and its issue is back in the queue, with what was found. Small bugs go into one new
+  the change is taken out of `main` again and its issue is back in the queue, with what was found. The fix of a `P0`, or of an issue
+  you hold, waits for your yes like the change did; taking a change out does not. Small bugs go into one new
   issue that waits for your go. The report says whether the run ended green, and what to look at before you install.
 - **"Done when" is short, and you see it before an issue is built.** Whoever files an issue writes it and shows it to you, in at most
   five lines that each say who proves it. An issue that has none gets one at your go. You can correct it, and nothing waits for that:
   only a `P0` still needs your yes. The team cannot start an issue without it, also one that was queued before this version.
 - An issue says what it waits for, in a line `Waits for #12`, and you hear the lead's plan when a run starts. `d9r team watch` has two new
-  lines for the orchestrator, `NO DONE WHEN` and `PLAN`.
+  lines for the orchestrator, `NO DONE WHEN` and `PLAN`, each with its own list of issues that it need not name again. An issue that
+  needs you a second time is named a second time.
 - **Any project can have integration tests**, which start the whole and use it as people do. Say "write integration tests" or "update
   the integration tests": the new skill `d9r:integration-tests` does it, with no team running. `d9r check integration` runs them. A
   project without them lacks nothing, and nothing asks for them.

@@ -245,12 +245,12 @@ own work with. They are not primitives: the owner never asks for them.
 |---|---|---|
 | `d9r file` | the `d9r:file` skill | the new issue, once the skill has written its text |
 | `d9r start` | the team's agent that takes a queued issue | `in-progress` on, `queued` off. Refused when nobody said go, when the issue has no "Done when", or when a gate still waits |
-| `d9r ready` | the team's agent that built it | `ready`, and the comment that says what changed |
+| `d9r ready` | the team's agent that built it | `ready`, and the comment that says what changed. The fix of a merged issue that waits for **accept** opens it again, and it waits for a new one |
 | `d9r ask` | an agent that cannot go on without the owner | a comment that starts `Question:`, with the options and what it will do without an answer, and `needs-owner` |
 | `d9r note` | an agent that adds something to an issue, as the thinker does after a conversation | a comment signed with its name. Nothing waits, and no label changes |
 | `d9r grades` | the `d9r:grade` skill, and whoever drafts a missing one at the go | the part "Done when", and with `--approved` the label `grades-approved` |
 | `d9r merged` | the team's merge gate | the issue is closed. Refused while a gate holds it back |
-| `d9r requeue` | the team's merge gate, when the change was taken out of `main` again | the issue is open and `queued` again, with a comment that says what was found, and `accepted` is off. Refused for one that was not merged |
+| `d9r requeue` | the team's merge gate, when the change was taken out of `main` again | the issue is open and `queued` again, with a comment that says what was found, and `accepted` is off, also while its fix still waits. Refused for one that was not merged |
 | `d9r where` | anyone | nothing: it prints the folder this page and the reference teams are in |
 | `d9r gates` | anyone | nothing: it says which gates an issue has, and with `--json` which steps it goes through |
 
@@ -274,7 +274,8 @@ priority:
 | `P1` | no | no: the owner is told when it is merged |
 | `P2` | no | no |
 
-**hold** adds the second gate to any one issue.
+**hold** adds the second gate to any one issue. A fix of a merged issue waits for what its change waited for; taking a change
+out of `main` again waits for nobody.
 
 ## Done when
 

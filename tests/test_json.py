@@ -359,8 +359,30 @@ class Go(Commands):
         self.assertEqual((code, self.labels[7], self.state[0]), (0, {"P0", "grades-approved", "queued"}, "OPEN"), out)
         self.assertEqual(self.comments, [(7, "**dev-1:** Back in the queue: The cart lost an order.")])
 
+    def test_the_fix_of_a_merged_p0_opens_its_issue_and_waits_for_a_new_yes(self):
+        self.labels[7], self.state = {"P0", "grades-approved", "accepted"}, ("CLOSED", "COMPLETED")
+        out, code = self.say("ready", "7", "--as", "dev-1", "--body", "The cart keeps the order.")
+        self.assertEqual((code, self.labels[7], self.state[0]), (0, {"P0", "grades-approved", "ready", "needs-owner"}, "OPEN"), out)
+        self.assertEqual(self.say("merged", "7")[1], 2)
+        self.say("accept", "7")
+        self.assertEqual(self.say("merged", "7")[1], 0)
+
+    def test_nothing_else_that_is_closed_is_made_ready(self):
+        for labels, reason in (({"P1"}, "COMPLETED"), ({"P0"}, "NOT_PLANNED")):
+            with self.subTest(labels):
+                self.labels[7], self.state = set(labels), ("CLOSED", reason)
+                self.assertEqual(self.say("ready", "7", "--as", "dev-1", "--body", "Done.")[1], 2)
+                self.assertEqual((self.labels[7], self.state[0], self.comments), (labels, "CLOSED", []))
+
+    def test_a_change_is_taken_out_while_its_fix_waits_for_the_owner_or_was_sent_back(self):
+        for labels in ({"ready", "needs-owner"}, {"ready", "accepted"}, {"in-progress"}):
+            with self.subTest(labels):
+                self.labels[7], self.state = {"P0"} | labels, ("OPEN", "REOPENED")
+                out, code = self.say("requeue", "7", "--as", "dev-1", "--body", "The cart lost an order.")
+                self.assertEqual((code, self.labels[7]), (0, {"P0", "queued"}), out)
+
     def test_an_agent_puts_nothing_in_the_queue_that_was_not_merged(self):
-        for state in (("OPEN", ""), ("CLOSED", "NOT_PLANNED")):
+        for state in (("OPEN", ""), ("OPEN", "REOPENED"), ("CLOSED", "NOT_PLANNED")):
             with self.subTest(state=state):
                 self.state = state
                 self.assertEqual(self.say("requeue", "7", "--as", "dev-1", "--body", "Why not.")[1], 2)
@@ -516,15 +538,34 @@ class TeamStatus(Commands):
             return 0, json.dumps([{"number": number, "title": title, "body": body} for number, (title, label, body) in issues.items()
                                   if label == cmd[cmd.index("--label") + 1]])
 
-        def watch(known=""):
-            return self.d9r("watch", "--minutes", "3", "--known", known, team=True)[0][9:].strip()
+        def watch(*known):
+            return self.d9r("watch", "--minutes", "3", *known, team=True)[0][9:].strip()
 
+        nothing = "WATCH PERIOD OVER: run-a1 is still running"
         with mock.patch.object(running, "run", gh):
             self.assertEqual(watch(), "NO DONE WHEN: #4 Faster first page")
-            self.assertEqual(watch("4"), "WATCH PERIOD OVER: run-a1 is still running")
+            self.assertEqual(watch("--known-no-done-when", "4"), nothing)
             said.append({"createdAt": running.stamp(now[0]), "body": "**lead:** The plan: first #5, by dev-1."})
-            self.assertEqual(watch("4"), "PLAN: #20 The team's log")
-            self.assertEqual(watch("4,20"), "WATCH PERIOD OVER: run-a1 is still running")
+            self.assertEqual(watch("--known-no-done-when", "4"), "PLAN: #20 The team's log")
+            self.assertEqual(watch("--known-no-done-when", "4", "--known-plan", "20"), nothing)
+            issues[4] = ("Faster first page", "needs-owner", "It is slow.")      # what is known of it is other news than this
+            self.assertEqual(watch("--known-no-done-when", "4", "--known-plan", "4,20"), "NEEDS OWNER: #4 Faster first page")
+            self.assertEqual(watch("--known", "4", "--known-plan", "20"), nothing)
+            issues[4] = ("Faster first page", "queued", "It is slow.")
+            self.assertEqual(watch("--known", "4", "--known-plan", "20"), "NO DONE WHEN: #4 Faster first page")
+
+    def test_an_issue_that_waits_on_the_owner_a_second_time_is_named_again(self):
+        waits, slow, quiet = (0, json.dumps([{"number": 7, "title": "A cart"}])), (1, "HTTP 502"), (0, "[]")
+        for what, answers, named in (("answered, and asked again", [waits, quiet, waits], [7]), ("GitHub did not answer", [waits, slow, waits], [])):
+            with self.subTest(what):
+                known, looks = {7}, iter(answers)
+                with mock.patch.object(running, "run", lambda *_, **__: next(looks)):
+                    for answer in answers:
+                        try:
+                            found = running.labelled("needs-owner", known)
+                        except OSError:
+                            found = []
+                self.assertEqual([issue["number"] for issue in found], named)
 
     def test_a_team_at_work(self):
         self.team()

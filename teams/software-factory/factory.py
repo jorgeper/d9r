@@ -111,7 +111,7 @@ TOOLS = [
      "full test on exactly this code. The tester's brings its tests and has no issue. `see` says what changed for a person who uses the project, how to see it in one minute and, on "
      "a P0 or with ask-before-merge, what was not tried. When the issue waits for the owner's yes, nothing is merged: the "
      "owner is asked, and you call merge again once it is accepted. An issue that was merged in this run gets one more pull request, "
-     "its fix, and after that one only to take its change out. This is the only way into main.",
+     "its fix, which waits for the owner when the change did, and after that one only to take its change out. This is the only way into main.",
      "inputSchema": {"type": "object", "properties": {"pull": {"type": "integer", "description": "the pull request's number"},
                                                       "see": {"type": "string"},
                                                       "takes_out": {"type": "boolean", "description": "this pull request takes a change of "
@@ -391,9 +391,12 @@ def merge(caller, number, see, takes_out=False):
         wrong += [why] if why else []
     if wrong:
         return f"Pull request #{number} is not merged: " + "; ".join(wrong) + ".", True
-    waits = []
-    for issue in first:   # ready is the protocol's word for: built and checked. The owner's gate comes after it
+    waits, marked = [], []      # marked: the issues this merge closes. That of a fix is closed already, unless the fix waits for the owner too
+    for issue in [] if takes_out else issues:   # ready is the protocol's word for: built and checked. The owner's gate comes after it
         mine = names(gh("issue", "view", str(issue), "--json", "labels"))
+        if issue not in first and not rules.gates(mine)["accept"]:
+            continue
+        marked.append(issue)
         if rules.READY not in mine:
             said, failed = step("ready", issue, "--as", caller, text=f"pull request #{number}. {see}")
             if failed:
@@ -421,7 +424,7 @@ def merge(caller, number, see, takes_out=False):
     if takes_out:
         said = [f"#{issue} ({step('requeue', issue, '--as', caller, text=f'taken out of {a.branch} with pull request #{number}. {see}')[0]})" for issue in issues]
     else:
-        said = [f"#{issue} ({step('merged', issue)[0] if issue in first else 'its fix'})" for issue in issues]
+        said = [f"#{issue} ({step('merged', issue)[0] if issue in marked else 'its fix'})" for issue in issues]
     about = f" Failed once and then passed: {', '.join(unsteady)}, {note_unsteady(unsteady, number)}." if unsteady else ""
     left = tidy(caller, pull["headRefName"])
     if a.lead in a.agents:
