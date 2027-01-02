@@ -7,6 +7,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -49,16 +50,30 @@ class Programs:
         return True, ""
 
 
+def git(clone, *args):
+    subprocess.run(["git", "-C", clone, "-c", "user.name=Ana", "-c", "user.email=ana@example.com", *args], check=True, capture_output=True)
+
+
 class Install(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        """The clone is made once, and each test gets a copy of it."""
+        room = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(room.cleanup)
+        cls.made = pathlib.Path(room.name) / "clone"
+        (cls.made / ".claude-plugin").mkdir(parents=True)
+        git(cls.made, "init", "-q", "-b", "main")
+        for version in ("1.0.0", "1.1.0"):
+            (cls.made / ".claude-plugin/plugin.json").write_text(json.dumps({"version": version}), encoding="utf-8")
+            git(cls.made, "add", "-A")
+            git(cls.made, "commit", "-q", "-m", f"Work on {version}")
+            git(cls.made, "tag", f"v{version}")
+
     def setUp(self):
         room = tempfile.TemporaryDirectory()
         self.addCleanup(room.cleanup)
         self.clone, self.home = pathlib.Path(room.name) / "clone", pathlib.Path(room.name) / "home"
-        (self.clone / ".claude-plugin").mkdir(parents=True)
-        self.git("init", "-q", "-b", "main")
-        for version in ("1.0.0", "1.1.0"):
-            self.version(version)
-            self.git("tag", f"v{version}")
+        shutil.copytree(self.made, self.clone)
         self.copilot = pathlib.Path(room.name) / "copilot"
         # A copy: patch.dict would put the real one back value by value, and on Windows that loses each empty value.
         patch = mock.patch.object(install.os, "environ", {**os.environ, "COPILOT_HOME": str(self.copilot)})
@@ -68,14 +83,6 @@ class Install(unittest.TestCase):
             patch = mock.patch.object(install, name, value)
             patch.start()
             self.addCleanup(patch.stop)
-
-    def git(self, *args):
-        subprocess.run(["git", "-C", self.clone, "-c", "user.name=Ana", "-c", "user.email=ana@example.com", *args], check=True, capture_output=True)
-
-    def version(self, number):
-        (self.clone / ".claude-plugin/plugin.json").write_text(json.dumps({"version": number}), encoding="utf-8")
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", f"Work on {number}")
 
     def do(self, programs, *args):
         out = io.StringIO()
@@ -100,7 +107,7 @@ class Install(unittest.TestCase):
 
         self.assertEqual(told("main"), "1.1.0")  # the release is what is on main
         for work in ("one", "two"):
-            self.git("commit", "-q", "--allow-empty", "-m", work)
+            git(self.clone, "commit", "-q", "--allow-empty", "-m", work)
         self.assertEqual(told("main"), "main")
         self.assertEqual(told("1.0.0"), "1.0.0")
         told("main~1")
