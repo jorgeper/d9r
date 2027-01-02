@@ -742,7 +742,8 @@ background has only the time until the agent went on.
 ### What a retrospective keeps
 
 Each retrospective is a file `retro-<n>.json` in the folder of the last run it is about, beside its `timings.json`: 1, 2 and so
-on. To list them all, look for that name in every run's folder. What is not known is `null`.
+on. To list them all, look for that name in every run's folder. `d9r retro show --json` gives the same fields. What is not known is
+`null`.
 
 | Field | What it holds |
 |---|---|
@@ -755,7 +756,7 @@ on. To list them all, look for that name in every run's folder. What is not know
 | `recommendations` | none to four, below |
 | `smoke` | how the smoke test did in each run, below. `null` when it was not looked at |
 | `return` | what each kind of check cost and found, below: always five |
-| `scorecard` | the score, and sections 1, 2 and 4 of the page, below. `null` when only the smoke test was looked at. A retrospective from before there were scores does not have it |
+| `scorecard` | the score, and sections 1, 2 and 4 of the page, below. `null` when only the smoke test was looked at. The file of a retrospective from before there were scores does not have it, and `--json` then gives `null` |
 
 **A recommendation** has `n`, its number; `about`: `run`, `smoke limit` or `smoke missed`; the texts `title`, `what`, `change`,
 `saves`, `loses` and `why_sure`; `sure`: `low`, `medium` or `high`; `seen_in`, the runs that show it; `belongs`: `deliverator`,

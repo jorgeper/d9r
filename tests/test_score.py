@@ -225,6 +225,11 @@ class Page(unittest.TestCase):
                             ("not known", {}), ("not known whether it ran", {"ran": None})):
             self.assertEqual(said(**its), wanted)
 
+    def test_two_checks_together_found_at_least_as_much_when_one_of_them_did(self):
+        doc = sample("scored")
+        next(its for its in doc["return"] if its["check"] == "full test")["at_least"] = True
+        self.assertIn("| **Automated**    |  10 |      ? | at least 1 ", "\n".join(page.page(doc)))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -151,7 +151,8 @@ def checks(doc, card):
     def together(name):
         its = groups[name]
         known = [one["found"] for one in its if one["found"] is not None and one["ran"] != 0]
-        said = "did not run" if all(one["ran"] == 0 for one in its) else UNKNOWN if not known else str(sum(known)) if sum(known) else \
+        said = "did not run" if all(one["ran"] == 0 for one in its) else UNKNOWN if not known else \
+            "at least " * any(one["at_least"] and one["found"] for one in its) + str(sum(known)) if sum(known) else \
             "nothing known" if any(one["at_least"] or one["found"] is None for one in its) else "nothing"
         # what the testers used is not known for each thing they tested, and it is for all of it
         tokens = card["tests"]["tokens"] if card and name == "manual" else None
