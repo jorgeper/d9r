@@ -185,11 +185,14 @@ def pick_team(root, named):
 
 def clear_work(root):
     """Take the agents' worktrees away, .work/<name>, once the team is not at work. One that holds work that is
-    nowhere else stays, and is named. (how many went, what stayed and why)"""
+    nowhere else stays, and is named. (how many went, what stayed and why)
+    A team may be put to work again while this goes on: its fresh folders are not touched."""
     work, gone, kept = root / ".work", 0, []
     if not work.is_dir():
         return 0, []
     for folder in sorted(path for path in work.iterdir() if path.is_dir()):
+        if one(root, None, ("running",)):
+            return gone, kept
         code, changed = run("git", "status", "--porcelain", cwd=folder)
         if code != 0:
             kept.append(f"{folder.name}: not a worktree of this repo")
@@ -284,10 +287,10 @@ def stamp(seconds):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds)) if seconds is not None else None
 
 
-def run_facts(folder, how):
+def run_facts(folder, how, stopping=False):
     """One run, whether it is running, ended or dead: the same fields, None where there is nothing to say. A
     key that starts with _ is for the text a person reads, and is not in the JSON."""
-    facts = {"name": folder.name, "state": how, "started_at": None, "last_sign_at": None, "minutes_left": None,
+    facts = {"name": folder.name, "state": how, "being_stopped": stopping, "started_at": None, "last_sign_at": None, "minutes_left": None,
              "tokens": None, "agents": None, "trouble": None, "_began": None,
              "_last_sign": (folder / "events.db").stat().st_mtime}
     try:
@@ -389,19 +392,20 @@ def show_timings(args):
 def show(args):
     root = project()
     mine = runs(root)
-    now = one(root, None, ("running",))
-    last = now or (mine[0] if mine else None)
-    it = run_facts(last, "running" if now else state(last)) if last else None
+    last = one(root, None, ("running",)) or (mine[0] if mine else None)
+    how, stopping = standing(last) if last else (None, False)
+    now = how == "running"
+    it = run_facts(last, how, stopping) if last else None
     if getattr(args, "json", False):
         rules.emit(rules.document("team status", teams=[team_facts(folder) for folder in teams(root)],
-                                  at_work=bool(now), run=public(it)))
+                                  at_work=now, run=public(it)))
         return
     t = time.time()
     if not now:
         print("The team is not at work: nothing is running for this project.")
         if it:
-            how, since = it["state"], age(t - it["_last_sign"])
-            if how == "dead" and being_stopped(last):
+            since = age(t - it["_last_sign"])
+            if stopping:
                 print(f"Its last run, {it['name']}, is being stopped just now, with `d9r team stop`.")
                 return
             print(f"Its last run, {it['name']}, " + (f"finished {since} ago." if how == "ended" else
@@ -412,7 +416,8 @@ def show(args):
                     print(its_retrospective(root, last))
         return
     print(f"The team is at work: {it['name']}, started {age(t - it['_began'])} ago, last sign of life {t - it['_last_sign']:.0f} s ago."
-          + (f" {it['minutes_left']} minutes left." if it["minutes_left"] is not None else ""))
+          + (f" {it['minutes_left']} minutes left." if it["minutes_left"] is not None else "")
+          + (" It is being stopped just now, with `d9r team stop`." if stopping else ""))
     print(f"  {'agent':<12} {'state':<10} {'turns':>5} {'tokens':>9}  last seen")
     for agent in it["agents"]:
         seen = f"{age(t - agent['_last_seen'])} ago" if agent["_last_seen"] is not None else "never woken"
@@ -424,6 +429,9 @@ def show(args):
 def start(args):
     root = project()
     engine()
+    stopping = next(filter(being_stopped, runs(root)), None)
+    if stopping:
+        raise Refused(f"Nothing was started: {stopping.name} is being stopped just now, with `d9r team stop`. Try again in a minute, when the stop is done.")
     now = one(root, None, ("running",))
     if now:
         raise Refused(f"The team is already at work for this project: {now.name}. It sees what is queued by itself.")
@@ -574,6 +582,14 @@ def being_stopped(folder):
     return held(folder / "stop.lock")
 
 
+def standing(folder):
+    """state(), and whether the run is being stopped. A stop may record the end between the two looks, so a run that seems
+    dead is looked at once more."""
+    how = state(folder)
+    stopping = how != "ended" and being_stopped(folder)
+    return (state(folder) if how == "dead" and not stopping else how), stopping
+
+
 def coming_back(folder):
     """Is the engine bringing this run back? Its mark for that, .resuming, is there until the new main process has
     recorded that the run goes on. When that process died before it did, the mark is left over, and means nothing."""
@@ -640,13 +656,13 @@ def stop(args):
     now = one(root, args.run, ("running", "dead")) or (None if args.run else last_coming_back(root))
     if not now:
         raise Refused("The team is not at work for this project." if not args.run else f"This project has no run {args.run}.")
-    # held until the end is recorded: being_stopped() asks for it, and a revive gives way to it. It waits a second, since
-    # whoever asks holds the lock for a moment too
+    # held until the end is recorded and the agents' folders are gone: being_stopped() asks for it, a revive gives way to it
+    # and no team is started. It waits a second, since whoever asks holds the lock for a moment too
     with timings.alone(now / "stop.lock", wait=1) as mine:
         if not mine:
             raise Refused(f"{now.name} is being stopped already, by an earlier stop. Look with `d9r team status` in a minute.")
         stop_it(root, now)
-    print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root))
+        print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root), flush=True)
     print(where_it_went(root, now))
     print(its_retrospective(root, now))
 
@@ -697,10 +713,10 @@ def revive(args):
     was, last = one(root, args.run, ("dead",)), runs(root)[:1]
     if not was and not args.run:
         was = last_coming_back(root)
+    nothing = ("No run of this project stopped without finishing: there is nothing to bring back."
+               + (f" Its last run, {last[0].name}, has ended. To bring it back all the same: d9r team revive {last[0].name}" if last else ""))
     if not was:
-        raise Refused(f"This project has no run {args.run}." if args.run else
-                      "No run of this project stopped without finishing: there is nothing to bring back."
-                      + (f" Its last run, {last[0].name}, has ended. To bring it back all the same: d9r team revive {last[0].name}" if last else ""))
+        raise Refused(f"This project has no run {args.run}." if args.run else nothing)
     with timings.alone(was / "revive.lock", wait=False) as mine:
         back = not mine or coming_back(was)      # before the state: a run that came back in between is running
         if being_stopped(was):
@@ -711,6 +727,8 @@ def revive(args):
             raise Refused(f"{was.name} is already resuming: an earlier revive is bringing it back. Nothing was changed. Look with "
                           "`d9r team status` in a minute. If it is not back by then, the engine's supervisor, which starts it, "
                           "may not be running: neural-swarm up")
+        if not args.run and state(was) == "ended":      # since it was chosen, by a stop: only its name brings it back
+            raise Refused(nothing)
         (was / ".resuming").unlink(missing_ok=True)      # left over, and the engine would refuse because of it
         print(sweep(was.name), flush=True)
         if being_stopped(was):      # typed after this revive: it waits for this one to be done
@@ -720,11 +738,9 @@ def revive(args):
 
 
 def trouble(folder):
-    how = state(folder)
-    if how == "dead":
-        if being_stopped(folder):
-            return None      # its end is recorded in a moment, and the next look says it
-        how = state(folder)      # a stop may have recorded it just now
+    how, stopping = standing(folder)
+    if how == "dead" and stopping:
+        return None      # its end is recorded in a moment, and the next look says it
     if how == "ended":
         db = events(folder)
         try:

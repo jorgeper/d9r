@@ -16,6 +16,11 @@
   the first always says why it did nothing.
 - While `d9r team stop` is at work, nobody takes the team for one that died: the watcher waits and then says that it was stopped
   on request, `d9r team status` says that it is being stopped, and `d9r team revive` refuses to bring it back.
+  `d9r team start` is refused until the stop is done: the stop could take away the folders of the new team. A watcher that sees the
+  old run end leaves the folders of a new team alone too. Without a name, `d9r team revive` no longer brings back a run whose end
+  the stop recorded a moment before, and `d9r team status` no longer offers it.
+- For another program: a run in `d9r team status --json` has `being_stopped`, which tells a team that is being stopped from one that
+  died.
 
 ## 0.11.0 - 2027-01-01
 

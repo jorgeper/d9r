@@ -319,6 +319,41 @@ class AfterTheMainProcessDied(unittest.TestCase):
         self.assertIn(f"The team has stopped: {self.name} has ended.", stopped)
         self.assertFalse((self.run_folder / "resumed.json").exists())
 
+    def test_no_team_is_started_until_a_stop_is_done(self):
+        with timings.alone(self.run_folder / "stop.lock"):
+            said = self.here("start")
+        self.assertIn(f"Refused: Nothing was started: {self.name} is being stopped just now", said)
+        self.assertIn("Try again", said)
+        self.assertNotIn("is being stopped", self.here("start"))
+        held = []
+        self.here("stop", self.name, cleared=lambda root: held.append(running.being_stopped(self.run_folder)) or "")
+        self.assertEqual(held, [True])      # the stop is not done before the agents' folders are gone
+
+    def test_the_folders_of_a_team_that_is_at_work_are_not_cleared(self):
+        for args in (("commit", "-q", "--allow-empty", "-m", "first"), ("worktree", "add", "-q", "--detach", ".work/dev-1")):
+            subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", *args], cwd=self.root, check=True)
+        self.main_process()
+        with mock.patch.object(running, "RUNS", self.home / "runs"):
+            self.assertEqual(running.clear_work(self.root), (0, []))
+            self.assertTrue((self.root / ".work" / "dev-1").is_dir())
+            self.record("run_done")
+            self.assertEqual(running.clear_work(self.root), (1, []))
+        self.assertFalse((self.root / ".work").exists())
+
+    def test_a_run_whose_end_a_stop_has_just_recorded_is_not_brought_back_or_offered(self):
+        def stopped_meanwhile(folder):
+            self.record("run_done")
+            return False
+
+        for command, stand_in in (("revive", "coming_back"), ("status", "being_stopped")):
+            with self.subTest(command):
+                self.record("run_resumed")      # it runs again, and its main process is gone
+                said = self.here(command, **{stand_in: stopped_meanwhile}, sweep=lambda run_id: self.fail("it was brought back"))
+                self.assertIn(self.name, said)
+                self.assertRegex(said, "has ended|finished")
+                self.assertNotIn("`d9r team revive` brings it back", said)
+        self.assertFalse((self.run_folder / "resumed.json").exists())
+
     def test_a_fresh_mark_stays_fresh_however_long_the_list_of_programs_takes(self):
         self.resuming()
         clock = [time.time()]
