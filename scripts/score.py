@@ -11,14 +11,13 @@ import returns
 import timings
 from returns import BAD, total
 
-RULES = 1
+RULES = 2
 PER_ISSUE, PER_LINE = 2_000_000, 8_000      # the normal tokens for a merged issue, and for a changed line. Fitted to five runs
 PER_BUG = 1_000_000                         # the normal tokens of a review or a test for each bug it finds. Fitted to three runs
 NORMAL = 7                                  # the score of a normal price
 ENOUGH = 3                                  # bugs: with fewer, what one cost says nothing
 SERIOUS = 5                                 # the most that a run with a serious bug after a merge can get
 ROLES = {"dev": "developers", "reviewer": "review", "tester": "testing", "lead": "lead"}
-UNTESTED, UNSURE = "no tester tried these changes", "it is not known whether a tester tried these changes"
 UNCOUNTED = "the bugs found after a merge are not known"
 PRICES = ((0.9, "at a low price"), (1.1, "at a normal price"), (1.3, "at a slightly high price"), (2, "at a high price"))
 
@@ -36,14 +35,6 @@ def after_merge(doc):
     merged = {it["number"]: it["merged_at"] for it in doc["issues"] if it["merged_at"]}
     return {one["number"]: one["priority"] in BAD for one in doc.get("filed", [])
             if one["check"] == timings.JOINT or one["issue"] in merged and merged[one["issue"]] <= one["at"]}
-
-
-def tested(doc):
-    """Whether a tester tried any of the changes, before or after the merge. None when that is not known."""
-    had = [it.get("had_tester") for it in doc["issues"]]
-    if any(had) or any(one["working_seconds"] for one in doc.get("joint_tests", [])):
-        return True
-    return None if None in had or "joint_tests" not in doc else False
 
 
 def time_of(it, on_github):
@@ -68,7 +59,7 @@ def facts(doc):
                    for it in doc["issues"]},
         # older timings have no priorities, and without GitHub nobody knows every issue that was filed
         "priorities_known": doc["from_github"] and all("priority" in it for it in doc["issues"]), "bugs_known": doc["from_github"] and "filed" in doc,
-        "seconds": doc["seconds"], "used": used, "tested": tested(doc), "bugs": after_merge(doc),
+        "seconds": doc["seconds"], "used": used, "bugs": after_merge(doc),
         "checks_used": sure(0 if ran == 0 else None if ran is None else used.get(name) for name, ran in checks.items())}
 
 
@@ -83,10 +74,8 @@ def added_up(runs):
         for name, tokens in its["used"].items():
             used[name] = sure((used.get(name, 0), tokens))
         bugs.update(its["bugs"])
-    had = [its["tested"] for its in runs]
     return {"issues": issues, "used": used, "bugs": bugs, **{key: all(its[key] for its in runs) for key in ("priorities_known", "bugs_known")},
-            "seconds": sum(its["seconds"] for its in runs), "tested": True if any(had) else None if None in had else False,
-            "checks_used": sure(its["checks_used"] for its in runs)}
+            "seconds": sum(its["seconds"] for its in runs), "checks_used": sure(its["checks_used"] for its in runs)}
 
 
 # The rules. Each gives a part with its score not rounded yet
@@ -101,10 +90,10 @@ def delivered(merged, issues):
                 None if issues else "no issue was in work", merged=merged, issues=issues)
 
 
-def quality(serious, small, merged, tried):
+def quality(serious, small, merged):
     found = f"{counted(serious, 'serious bug')} found after merge" if serious else "no serious bug known after merge"
     return part("quality", 10 - 5 * serious / merged if merged and serious is not None else None, found + (f"; {counted(small, 'small one')}" if small else ""),
-                UNTESTED if tried is False else UNSURE if tried is None else UNCOUNTED if serious is None else None if merged else "nothing was merged",
+                UNCOUNTED if serious is None else None if merged else "nothing was merged",
                 serious_bugs=serious, small_bugs=small, merged=merged)
 
 
@@ -140,8 +129,7 @@ def overall(parts, serious):
     known, also when it is not known that it was the only one."""
     by = {its["part"]: its for its in parts}
     known = [its["score"] for its in parts[1:] if its["score"] is not None]
-    untried = by["quality"]["why_none"] if by["quality"]["why_none"] in (UNTESTED, UNSURE) else None
-    why = by["delivered"]["why_none"] or untried or (None if known else "none of its parts can be told")
+    why = by["delivered"]["why_none"] or (None if known else "none of its parts can be told")
     score = None if why else by["delivered"]["score"] / 10 * sum(known) / len(known)
     limited = score is not None and serious and score > SERIOUS
     return {"score": SERIOUS if limited else score, "why_none": why, "limited_to": SERIOUS if limited else None, "summary": summary(by)}
@@ -158,7 +146,7 @@ def card(its, rows):
     waiting = None if None in (time["waiting"], time["ordered"]) else max(0, time["waiting"] - time["ordered"])
     serious = sum(its["bugs"].values())
     bugs = (serious, len(its["bugs"]) - serious) if its["bugs_known"] else (None, None)
-    parts = [delivered(number, len(its["issues"])), quality(*bugs, number, its["tested"]), value(tokens, number, lines),
+    parts = [delivered(number, len(its["issues"])), quality(*bugs, number), value(tokens, number, lines),
              speed(time["redoing"], waiting, sure((time["working"], waiting)), time["ordered"]),
              tests(its["checks_used"], sure(one["found"] for one in rows if one["group"] != "automated"))]
     whole = overall(parts, serious > 0)
@@ -205,5 +193,5 @@ def summary(by):
     serious = by["quality"]["numbers"]["serious_bugs"]
     price = "at a price that is not known" if not tokens or normal is None else f"for {million(tokens)} tokens" if not normal else next(
         (said for most, said in PRICES if tokens / normal <= most), "at a very high price")
-    bugs = f"{counted(serious, 'serious bug')} found after a merge" if serious else by["quality"]["why_none"] if by["quality"]["why_none"] in (UNTESTED, UNSURE, UNCOUNTED) else "no serious bug known"
+    bugs = f"{counted(serious, 'serious bug')} found after a merge" if serious else UNCOUNTED if by["quality"]["why_none"] == UNCOUNTED else "no serious bug known"
     return ("Everything" if merged == issues else f"{merged} of {counted(issues, 'issue')}" if merged else "Nothing") + f" got merged, {price}, {bugs}."

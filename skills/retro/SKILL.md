@@ -48,7 +48,7 @@ it"), or a question about the last one ("how good was it", "tell me more about 2
    project's page `d9r.md`, the team, and the protocol. `yes` needs something in the numbers that it explains. `maybe`: it fits, and the
    numbers do not show it. `no`: you looked, and it is fine.
    - The owner's orders: issues in a row (the numbers say how long each waited since the owner ordered it), a hold. They
-     cost the team no points, and are still said here.
+     cost the team no points, and are still said here. That a run had no tester is how runs are, and no fault: recommend none.
    - The handbook: a rule, or a missing one, that made agents wait, do something twice, or too early.
    - `d9r.md`: what agents had to find out because the page does not say it, or a command on it that is wrong or slow.
    - The team: too many or too few of a role, a model that is too weak or too dear for its work, a limit that was hit.

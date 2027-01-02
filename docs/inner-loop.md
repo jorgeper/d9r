@@ -38,7 +38,7 @@ flowchart LR
     review --> full["Developer<br/>full test"]
     review -.->|must fix| build
     full --> merge(["Merged"])
-    merge -->|once, after the<br/>last one of the run| test["Tester<br/>tries the whole"]
+    merge -.->|when you asked for a tester,<br/>after the last one of the run| test["Tester<br/>tries the whole"]
 ```
 
 | Step | Who | What happens |
@@ -50,16 +50,19 @@ flowchart LR
 | 5. **Fix** | Developer | Fixes what was found, in one go. Only the fixes are looked at again |
 | 6. **Merge** | Developer | Brings in the latest `main`, runs the full test, and merges with the team's tool |
 
-When the queue is empty and the last change is merged, the one tester tries all that was merged together, by hand and once. It also
-writes and runs the integration tests, in a project that asks for them.
+When the queue is empty and the last change is merged, the run is over. Nobody tried it by hand then, and the report says so, with
+what the reviewers would try.
+
+**When you asked for a tester**, it tries all that was merged together, once: first by hand, then with the integration tests, which it
+brings up to date.
 
 | The tester finds | What happens |
 |---|---|
 | A serious bug | It is fixed in the same run, once. When that does not help, the change is taken out of `main` again and its issue is back in the queue |
 | Small bugs | They go into one new issue, which waits for your go |
 
-Then the lead writes its report in the issue labelled `team-log`, and the team stops by itself. The orchestrator tells you whether
-it ended green, and what to look at before you install.
+At the end the lead writes its report in the issue labelled `team-log`, and the team stops by itself. The orchestrator tells you
+what is in it, and what to look at before you install.
 
 **Where the loop waits for you:**
 
@@ -73,17 +76,17 @@ it ended green, and what to look at before you install.
 There are two types of test:
 
 - **Automated:** a script runs them and says pass or fail. **Unit** tests are those nearest to the change.
-  **Integration** tests start the whole and use it, and only some projects have them. **Smoke** is the quick set, 30 seconds at most unless the
-  project's page says otherwise. **Full** is everything.
-- **Manual:** somebody really uses the thing and looks at what happens. Mostly that is the tester, and sometimes you.
+  **Integration** tests start the whole and use it, as people do. **Smoke** is the quick set, 30 seconds at most unless the
+  project's page says otherwise. **Full** is everything but the integration tests.
+- **Manual:** somebody really uses the thing and looks at what happens. That is you, or a tester when you ask for one.
 
 | Type | Test | Who | When |
 |---|---|---|---|
 | Automated | **Unit** | Developer | While building, as often as it wants |
 | Automated | **Smoke** | Developer | While building, before the review, and after every fix |
 | Automated | **Full** | Developer | Once, right before the merge. Again only when it failed, when the change was altered after it, or when `main` moved on |
-| Automated | **Integration**, where the project has them | Tester | At the end of the run |
-| Manual | **Use it**, looking for what the tests miss | Tester | Once, at the end of the run |
+| Automated | **Integration** | Tester, or the skill `d9r:integration-tests` | At the end of a run you asked a tester for, or when you ask for it |
+| Manual | **Use it**, looking for what the tests miss | Tester | Once, at the end of a run you asked one for |
 | Manual | **Try it yourself**, and accept it | You | Before the merge, for a `P0` or when you said "ask me first" |
 
 The reviewer is not in the table: a reviewer reads, and tests nothing. The nine rules that all of them go by are in

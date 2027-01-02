@@ -9,7 +9,7 @@ The agents get these tools:
   board         the work as GitHub has it now: the issues in work, and the pull requests into main
   start         a developer's: take a queued issue
   ask           anyone's: an issue waits on the owner
-  merge         a developer's, and the tester's for its own tests: the only way into main, and only for code on which all tests passed
+  merge         a developer's, and the tester's for its own tests: the only way into main, and only for code on which the full test passed
   close_shift   the lead's: the queue is empty, the shift is over
 
 It writes the protocol's labels through the Deliverator's board and in no other way, so that the
@@ -447,7 +447,8 @@ def close(caller, reason):
 
 
 def handbook(caller):
-    """The team's page, and what it points to that an agent does not have: how to call d9r, and the levels of test."""
+    """The team's page, and what it points to that an agent does not have: how to call d9r, the levels of test, and for the
+    tester how integration tests are written."""
     page = (HERE / "HANDBOOK.md").read_text(encoding="utf-8")
     first = f"You are `{caller}`. The project's page is d9r.md, at the top of the project."
     if PLUGIN:
@@ -456,6 +457,8 @@ def handbook(caller):
         protocol = (PLUGIN / "protocol.md").read_text(encoding="utf-8")
         part = re.search(r"^## The levels of test\n.*?(?=^## |\Z)", protocol, re.S | re.M)
         page += "\n# From the protocol\n\n" + part.group(0) if part else ""
+        if caller.startswith("tester"):
+            page += "\n" + (PLUGIN / "skills" / "integration-tests" / "writing.md").read_text(encoding="utf-8")
     return f"{first}\n\n{page}"
 
 

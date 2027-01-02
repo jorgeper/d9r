@@ -29,7 +29,7 @@ flowchart TB
     gh[("GitHub<br/>issues, labels, comments,<br/>pull requests")]
 
     subgraph engine["neural-swarms, the swarm engine"]
-        team["The team at work<br/>lead, developers,<br/>reviewers, a tester"]
+        team["The team at work<br/>lead, developers,<br/>reviewers, a tester<br/>when you want one"]
     end
 
     owner -->|talks to| orch
@@ -177,9 +177,14 @@ The first holds 14 back until 13 is merged or closed, and a project has one such
 what must wait. How long each waited because of it is in the run's retrospective, and never counts against the team. Commands:
 `d9r go 13 14 --in-a-row` and `d9r go 14 --at-once`.
 
-Each change is built with its unit tests and reviewed once. Nothing is merged before all its tests passed. When the last one of
-a run is merged, one tester tries all of them together. What it finds badly broken is fixed in the same run, or taken out again and
-back in the queue; the small things go into one new issue that waits for your go. The rules about tests are in [`protocol.md`](protocol.md), "The levels of test".
+Each change is built with its unit tests and reviewed once, and nothing is merged before the full test passed. When the last one of
+a run is merged the run is over, and its report says that nobody tried it by hand, and what is worth trying.
+
+> I want a tester this time. &nbsp;?&nbsp; With a tester, for 30 minutes.
+
+Say it when the run starts, or while it goes on. Then a tester tries all that was merged together, by hand and with integration
+tests. What it finds badly broken is fixed in the same run, or taken out again and back in the queue; the small things go into one
+new issue that waits for your go. The rules about tests are in [`protocol.md`](protocol.md), "The levels of test".
 
 ### See where things stand
 
@@ -292,10 +297,9 @@ that cannot be told drops out, and the others share its weight.
 | Speed | 10 x (1 - 2 x the share of time lost). Lost is building again after a failed review or test, and waiting, also for you. The share is of the working and waiting time of all merged issues, added up |
 | Tests | 7 x 1M / tokens of review and manual tests for each bug they found. With fewer than 3 bugs it cannot be told |
 
-- **A serious bug**, a `P0` or `P1` found after a merge, limits the overall score to 5. Found after a merge is what the tester
+- **A serious bug**, a `P0` or `P1` found after a merge, limits the overall score to 5. Found after a merge is what a tester
   filed when it tried the whole, and what was filed in the run about an issue that was merged by then.
-- **When no tester tried the changes**, or nobody knows whether one did, Quality cannot be told and there
-  is no overall score. The other parts keep theirs.
+- **A run without a tester loses nothing for it.** Quality counts the bugs that are known, whoever found them.
 - **What you ordered never counts against the team.** A wait for an issue before it in a row comes out of the lost time and out of
   the time it is a share of. So does the time in which the team was down. Section 4 still says what an order cost.
 - **When GitHub did not answer**, nobody knows how long the issues waited or every bug that was found after a merge, so Speed and
@@ -311,7 +315,7 @@ that cannot be told drops out, and the others share its weight.
 
 "Normal" was fitted to five runs of one project, and the 1M for a bug to three. Quality was never tried on a run with a serious
 bug. They are numbers to look at again after more runs, so each score is kept with the version of its rules, and only scores of
-the same version can be compared. The rules are in [`scripts/score.py`](scripts/score.py).
+the same version can be compared. Version 1 gave a run that no tester tried no overall score. The rules are in [`scripts/score.py`](scripts/score.py).
 
 ### See whether the tests are still fast
 
@@ -319,11 +323,20 @@ the same version can be compared. The rules are in [`scripts/score.py`](scripts/
 
 It runs the smoke test, says how long it took, and warns when that is over its limit: 30 seconds, unless the project's page names
 another. The team runs it the same way, and when it is over the limit you are told: an issue waits on you, once. Other levels:
-"run the full test", and "run the integration tests" where the page names them. What the levels are is in [`protocol.md`](protocol.md), "The levels of test". Command: `d9r check`,
+"run the full test", and "run the integration tests" where there are some. What the levels are is in [`protocol.md`](protocol.md), "The levels of test". Command: `d9r check`,
 `d9r check full`.
 
 Each check leaves a small record in the git folder of the repo on this machine, `.git/d9r-checks`: the level, the agent, which code, when
 it began and ended, whether it passed, and the tests that failed. Nothing of it is committed or pushed. The timings of a run are made from it.
+
+### Have the whole tested by a script
+
+> Write integration tests. &nbsp;?&nbsp; Update the integration tests.
+
+Integration tests start the whole project and use it as people do. Any project can have them, and none is asked for them. The first time
+you see a list of what people do with the project, and which of it would be tested, and say yes to it. Later they are brought up to
+date with what changed since. Then all of them are run. It works with no team running, on a branch of its own, and nothing is
+committed, pushed or merged before you say so. A tester in a run of the team does the same. Skill: `/d9r:integration-tests`.
 
 ### Cut a release, and install it
 
@@ -480,7 +493,7 @@ is one folder:
   and the gate in front of `main`.
 
 The Deliverator comes with one team, the **software factory**: a lead who plans and orders the work,
-four developers, two reviewers on another model, and one tester. Only the lead starts. The others
+four developers, two reviewers on another model, and a tester for the runs you ask one for. Only the lead starts. The others
 sleep, at no cost, until a message wakes them, so a small queue wakes few of them. It knows the
 protocol: its world writes the protocol's states through the `d9r` command and in no other way.
 
@@ -489,15 +502,15 @@ flowchart LR
     lead["lead<br/>plans, orders, unblocks"]
     dev["developer<br/>builds one issue,<br/>opens a pull request"]
     rev["reviewer<br/>another model,<br/>reads it once"]
-    test["tester<br/>tries the whole once,<br/>after the last merge"]
+    test["tester, when you ask for one<br/>tries the whole once,<br/>after the last merge"]
     main[("main")]
 
     lead -->|assigns| dev
     dev -->|asks first| rev
     rev -->|at most three must-fix| dev
     dev -->|merge tool:<br/>the gates hold| main
-    main -->|all that was merged| test
-    test -->|green or red,<br/>what is badly broken| lead
+    main -.->|all that was merged| test
+    test -.->|green or red,<br/>what is badly broken| lead
 ```
 
 ## neural-swarms
@@ -695,7 +708,7 @@ agent typed.
 | `ended_on` | the `issue` the end of the run waited for: the last one merged, or one that was worked on after that. `merged`, `until`, `seconds` since it was started, or since this run began when it was `started_before` or its start is not known, and `seconds_after_the_one_before`, which was merged before it. `null` while the run goes on |
 | `suites` | `smoke` and `full`, by the commands on the project's page or by `d9r check`. Each has its `command`; `runs`, each with `at`, `agent`, `issue`, `times`, `seconds`, `by_hand`, how many of its `times` were the page's command typed by hand and not `d9r check`, and `cut_off`, `true` when it was stopped before it ended, and `null` when that is not known or it still goes on; the totals `times`, `seconds`, `by_hand` and `cut_off`; and `seconds_not_known_for`: how many of the runs have no known time, as one that went on in the background. A test is counted also inside `cmd /c "..."`, and with the path of `d9r` in a variable. `full` has `not_seen_for` too: the issues that were merged and for which no command could be told to be the full test, which does not mean that it was not run. Its `times` is then the least there were, and `null` when none was seen for any. What `d9r check` itself says is more, next row. What was typed by hand is only found in the agents' commands, so it is a rough count |
 | in `suites`, by `d9r check` | from the record that each check keeps, or for an older run from what it printed: each of `runs` has `passed`; `test_seconds`; `code`, a name for the files it ran on, the same for two runs on the same files; and `failed_tests`, the names of those that failed. `smoke` has `limit_seconds`; `middle_seconds`, the middle one of the runs that passed; and `over_limit`, how many of those took longer than the limit. Each run of `full` has `smoke_passed_before`, when the smoke test last passed for that issue before it, and `smoke_let_it_through`: `true` when this one failed and the smoke test had passed on the same code. All are `null` when they cannot be told, as in a run from before `d9r check` said them |
-| `joint_tests` | each time the tester tried what was merged, as a whole: once at the end of a run. `who`, `asked_at`, `ended_at`, `issues` and `working_seconds` |
+| `joint_tests` | each time the tester tried what was merged, as a whole: once at the end of a run that had a tester, and else none. `who`, `asked_at`, `ended_at`, `issues` and `working_seconds` |
 | `filed` | the follow-ups filed in the run: `number`, `title`, `priority`, `state`, `at`, `by`, the `check` that found it (`review`, `test` or `joint test`) and the `issue` that was checked. The last three are `null` when they are not known |
 | `activity_seconds`, `activities_are` | what all agents together did while they worked, and that this is worked out. "What an agent did", below |
 | `issues`, `agents`, `missing` | below. Each of `missing` has `what` and `why` |
@@ -801,7 +814,7 @@ same where the code had changed or is not known; and `full_not_known`, how many 
 
 | Field | What it holds |
 |---|---|
-| `rules` | the version of the rules of the score, now 1 |
+| `rules` | the version of the rules of the score, now 2 |
 | `overall` | `score`, or `null` and `why_none`; `limited_to`, 5 when a serious bug limited the score, or else `null`; and `summary`, the run in one sentence |
 | `parts` | always five, in this order: `delivered`, `quality`, `value`, `speed`, `tests`. Each has its `part`, its `score` or `why_none`, `why`, which is its cell on the page, and the `numbers` that went into it, below |
 | `got` | `issues` of the run, `merged`, `by_priority` of the merged ones, and `lines_changed` |
@@ -819,8 +832,8 @@ same where the code had changed or is not known; and `full_not_known`, how many 
 | `tests` | `tokens`, `bugs`, `tokens_per_bug`, of the review and the manual tests only |
 
 Two samples with made-up runs, which a test holds to these fields:
-[`retro-scored.json`](tests/samples/retro-scored.json), and [`retro-no-score.json`](tests/samples/retro-no-score.json), a run that
-no tester tried.
+[`retro-scored.json`](tests/samples/retro-scored.json), and [`retro-no-score.json`](tests/samples/retro-no-score.json), one that
+was made by version 1 of the score's rules, which gave a run that no tester tried no overall score. It is shown as it was kept.
 
 ## The skills
 
@@ -845,6 +858,7 @@ no tester tried.
 | `d9r:team-design` | Designs a team with you, or makes a project's team a reference | with you |
 | `d9r:project` | Lists the project types, gives a project its page, makes a new type | one command, or with you |
 | `d9r:check` | Runs one level of the project's tests, and says how long it took and whether the smoke test is within its limit | one command |
+| `d9r:integration-tests` | Writes the project's integration tests, or brings them up to date, and runs them | with you |
 | `d9r:engine` | Says which swarm engine is installed, and installs it | one command |
 
 ## What is in here

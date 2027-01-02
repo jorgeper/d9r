@@ -234,6 +234,7 @@ class Check(Project):
         self.assertIn("This project has no integration tests on its page", self.run_it(check, "integration")[0])
         self.assertNotIn("integration", self.run_it(project)[0].lower())
         self.page(PAGE + "| **Integration tests** | `python -c \"print('whole')\"` | none |\n")
+        self.assertNotIn("integration", self.run_it(project)[0].lower())      # its time was never measured, and nobody is asked for it
         self.assertRegex(self.run_it(check, "integration")[0], r"whole\s+Integration tests passed in \d+\.\d seconds\. Code: ")
         out, code, wrote = self.over("integration", "--as", "tester-1", took=3600.0)
         self.assertNotIn("WARNING", out)

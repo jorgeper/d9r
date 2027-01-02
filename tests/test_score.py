@@ -108,8 +108,8 @@ def scores(card):
     return [its["score"] for its in card["parts"]] + [card["overall"]["score"]]
 
 
-def parts(merged, issues, tokens, normal, lost, per_bug, serious=0, tried=True):
-    return [score.delivered(merged, issues), score.quality(serious, 0, merged, tried), score.value(tokens, merged, (normal - score.PER_ISSUE * merged) / score.PER_LINE),
+def parts(merged, issues, tokens, normal, lost, per_bug, serious=0):
+    return [score.delivered(merged, issues), score.quality(serious, 0, merged), score.value(tokens, merged, (normal - score.PER_ISSUE * merged) / score.PER_LINE),
             score.speed(lost, 0, 1, 0), score.tests(per_bug * 10, 10)]
 
 
@@ -139,11 +139,15 @@ class Score(unittest.TestCase):
         low = score.overall(parts(3, 5, 36_000_000, 20_000_000, 0.35, 2_000_000, serious=1), True)      # under 5 by itself: nothing limited it
         self.assertEqual((low["limited_to"], low["score"] < 5), (None, True))
 
-    def test_without_a_tester_there_is_no_overall_score_and_the_parts_keep_theirs(self):
-        card = card_of(made_up(tester=False), rows=sample("no-score")["return"])
-        self.assertEqual(scores(card)[0], 10)
-        self.assertEqual((card["overall"]["score"], card["overall"]["why_none"], card["parts"][1]["score"]), (None, "no tester tried these changes", None))
-        self.assertNotIn(None, [card["parts"][at]["score"] for at in (0, 2, 3, 4)])
+    def test_a_run_without_a_tester_loses_nothing_for_it(self):
+        card, tried = card_of(made_up(tester=False)), card_of(made_up())
+        self.assertEqual([card["parts"][at]["score"] for at in (0, 1, 3)], [tried["parts"][at]["score"] for at in (0, 1, 3)])
+        self.assertEqual((card["parts"][1]["score"], card["overall"]["why_none"]), (10, None))
+        self.assertGreaterEqual(card["overall"]["score"], tried["overall"]["score"])
+        self.assertEqual(card_of(made_up(tester=False, bug="P1"))["overall"]["limited_to"], 5)
+
+    def test_a_retrospective_of_the_older_rules_is_shown_as_it_was_kept(self):
+        self.assertLess(sample("no-score")["scorecard"]["rules"], score.RULES)
         self.assertIn("OVERALL can't tell: no tester tried these changes.", page.page(sample("no-score")))
 
     def test_no_part_leaves_the_scale_and_what_is_not_known_is_no_zero(self):

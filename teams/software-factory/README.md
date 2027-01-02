@@ -1,13 +1,13 @@
 # The software factory
 
-A team of eight that works through the issues the owner has queued: a developer builds each one with its unit tests, another model reviews it once, and it is merged into main. At the end of the run one tester tries the whole, and what it finds broken is fixed once or taken out again.
+A team of eight that works through the issues the owner has queued: a developer builds each one with its unit tests, another model reviews it once, and it is merged into main. When you ask for a tester, one tries the whole at the end of the run, and what it finds broken is fixed once or taken out again.
 
 | Who | How many | Runs on |
 |---|---|---|
 | `lead` | 1 | Claude |
 | developers, `dev-1` to `dev-4` | 4 | Claude |
 | reviewers, `reviewer-1`, `reviewer-2` | 2 | Codex: another model's eyes |
-| the tester, `tester-1` | 1 | Claude |
+| the tester, `tester-1`, only in a run you ask one for | 1 | Claude |
 
 Only `lead` starts when the team is put to work. The others sleep, at no cost, until a message wakes them, so a small
 queue wakes few of them. The team stops by itself when the queue is empty, and after four hours at most.
@@ -27,7 +27,7 @@ Nothing: it can be started as it is copied. These are worth a look, in `team.yam
 
 - **The models.** Each agent names its program and model. A project with no Codex gives the reviewers
   another model than the developers' in some other way, or loses the second pair of eyes.
-- **The limits.** 240 minutes and 600 million tokens for one run of the team, at most; each agent has its own share.
+- **The limits.** 240 minutes and 600 million tokens for one run of the team, at most; each agent has its own share. A developer's turn is cut off after an hour.
 - **The size.** Four developers suit a queue of several issues that do not touch each other.
 
 ## What it makes in a project

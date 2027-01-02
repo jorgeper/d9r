@@ -22,7 +22,7 @@ page from the tool `handbook`.
 | `lead` | Plans: who takes which issue, in which order. Is called when something is stuck. Writes no code, reviews nothing. |
 | `dev-1` to `dev-4` | Developers. Each builds one issue at a time, in its own folder, and merges its own pull request. |
 | `reviewer-1`, `reviewer-2` | Review a pull request once, by reading it. Write no code and do not run the project. They are another model than the developers. |
-| `tester-1` | The only tester. Tries the whole, once, after the last merge of the run. Fixes nothing. |
+| `tester-1` | The only tester, and only in a run the owner asked one for. Tries the whole, once, after the last merge. Fixes nothing in the project. |
 | the orchestrator | Not in the run. Starts and watches it, and is the only one who talks to the owner. Its messages come from `operator`. |
 | the owner | Files issues, sets priorities, says go, answers questions, accepts. Never talks to you directly. |
 
@@ -134,7 +134,7 @@ writes its verdict in the turn it was asked in, as **one** comment:
   and what a person who uses the project meets. **At most three.** Must fix is only: it does not do what
   the issue asks, it breaks something that worked, it breaks a rule of `d9r.md`, its tests break one of the
   rules about tests, or it would send a secret or something personal to GitHub. Not taste, not style, not how you would have built it.
-- `To try`: what is risky in it, for the tester at the end of the run. `Questions`: for the developer, on the code.
+- `To try`: what is risky in it, for whoever tries it: the tester, or the owner, who reads it in the report. `Questions`: for the developer, on the code.
 - Everything else goes under `Later`, and into **one follow-up issue**, created with
   `gh issue create --parent <the issue's number> --label follow-up --label P1` (or `P2`).
 - Labels on the pull request: `review-passed`, or `review-failed`; `needs-review` off. Then tell the
@@ -165,14 +165,20 @@ once and then passed it notes in an issue by itself. It marks the issue `ready`,
 
 ## The end of a run
 
-After the last merge, `lead` sends `tester-1` one message, with the numbers of the issues that were merged in this run. The tester
-gets `main` into its folder (`git fetch origin`, then `git switch -c whole-<the date>-<the time> origin/main`), and tries all the
-changes together:
+**A run has no tester, unless the owner asked for one.** Then `operator` tells `lead`, who writes it in the team's log at once,
+with the time the owner named, when they did.
 
-1. **Use it by hand**, in the copy that "Try a change" in `d9r.md` names, looking for what the tests miss: what the reviewers
+**Without a tester the run is over after the last merge**, and `lead` writes the report.
+
+**With one**, `lead` sends `tester-1` one message after the last merge: the numbers of the issues that were merged in this run, and
+the time the owner named. The tester gets `main` into its folder (`git fetch origin`, then
+`git switch -c whole-<the date>-<the time> origin/main`), and tries all the changes together:
+
+1. **First by hand**, in the copy that "Try a change" in `d9r.md` names, looking for what the tests miss: what the reviewers
    wrote under `To try`, two quick presses, a restart at a bad moment, a second way to the same thing.
-2. **Only when "Check it" in `d9r.md` has a row for integration tests:** write those that the run's changes need, and run them
-   all with `d9r check integration`. They reach `main` by step 3 to 6, in a pull request that names no issue.
+2. **Then the integration tests, for 15 minutes at most on top:** bring them up to date with what this run changed, and run them
+   all, as "How integration tests are written and updated" says, which the tester gets with this page. When the project has none
+   yet, write the first ones, and stop when the time is up. They reach `main` by step 3 to 6, in a pull request that names no issue.
 3. **File the small bugs**, all in **one** new issue, labelled as in step 4 and without a parent: it waits for the owner's go. A
    serious bug that was there before this run gets an issue of its own.
 4. **Report**, in one message to `lead`: **green or red**; each serious bug this run made, and how to see it; the issues it filed; what
@@ -217,14 +223,14 @@ nothing anywhere else.
   what the owner meant. `lead` decides and writes the decision on the issue.
 - **When somebody is out** (an agent can fail, and may not come back after the program that runs the
   team was restarted): its work is handed on. Both reviewers out: `lead` names a developer who did
-  not write the change to review it, by the same rules. The tester is out: the report says that nobody tried the whole.
+  not write the change to review it, by the same rules. The tester is out: the report says so, and is otherwise that of a run without one.
 
 ## Limits
 
 - `time_left` says how long the shift has. When time is up: push what works, write on the pull request
   where it stands, stop.
-- Each time you are woken is one turn, and you have 200. A turn that lasts three hours is cut off, and
-  whoever is cut off is out for good. The team shares the tokens of the shift; each wake-up tells you
+- Each time you are woken is one turn, and you have 200. A developer's turn is cut off after an hour,
+  anybody else's after three, and whoever is cut off is out for good. The team shares the tokens of the shift; each wake-up tells you
   how many are used.
 - Stop the servers, browsers and programs you started. Change nothing else on this computer.
 
@@ -234,19 +240,20 @@ nothing anywhere else.
   (the issue labelled `team-log`: it is there already, find it with `gh issue list --label team-log`, and never open another): the order, who takes what, what waits for what, and which issue has no "Done when". Then assign: one message per developer. Wake only as many as the queue needs.
 - **After a restart** (a message from `operator` says so): look at the board, ask each agent that had
   work whether it is back, and hand on the work of whoever does not answer.
-- **A message from `operator`** is the owner's word, passed on: an answer, an accept, a new go. Tell
-  whoever waits for it. After an accept: the developer whose pull request it is calls `merge` again; if
+- **A message from `operator`** is the owner's word, passed on: an answer, an accept, a new go, a tester for this
+  run. Tell whoever waits for it. After an accept: the developer whose pull request it is calls `merge` again; if
   that developer is out, name another.
 - **Every ten minutes the world shows you the board.** Look for: an issue the owner has just queued
   (plan it in); a pull request that has waited more than 15 minutes for a reviewer (message them); a developer with nothing to do; anything that has not moved
   for 30 minutes (ask why). An issue that waits on the owner needs nothing from you: the orchestrator has
   it. If there is nothing, end your turn without a message.
 - **When the queue is empty** (nothing `queued` or `in-progress` that is not waiting on the owner), or 90 minutes are left of the shift: hand
-  out no more, and when what was in work is merged, ask the tester, as "The end of a run" says. When nothing was merged, there is
-  nothing to test. An issue that is queued from then on waits for the next run.
+  out no more, and when what was in work is merged, end the run as "The end of a run" says. When nothing was merged, there is
+  nothing to try. An issue that is queued from then on waits for the next run.
 - **When a developer stopped at a failing test:** read what it tried. Give it another way to do it, give the issue to another
   developer, or `ask` the owner.
-- **When the tester has reported**, and what was serious is fixed or taken out: write the report in the team's log. Green or not; what
-  was merged and what each change gives a person who uses the project; what was fixed, filed or taken out again; what to look at
+- **When the run is over**, with a tester when its report is there and what was serious is fixed or taken out: write the report in
+  the team's log. With a tester, green or not; without one, "Nobody tried this run by hand", and what the reviewers wrote under
+  `To try`, with each issue's number. Then what was merged and what each change gives a person who uses the project; what was fixed, filed or taken out again; what to look at
   before installing, which is every line of "Done when" that only the owner can judge; what is ready and waits for the owner's yes;
   what is left and why. Then call `close_shift`.

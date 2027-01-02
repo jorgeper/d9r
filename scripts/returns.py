@@ -122,7 +122,7 @@ def why_not(doc, check):
     if GROUPS[check] == "automated":
         return "nobody ran it"
     if check == timings.JOINT:
-        return "the team asked for none" if any(it["merged_at"] for it in doc["issues"]) else "nothing was merged"
+        return "no tester was asked for" if any(it["merged_at"] for it in doc["issues"]) else "nothing was merged"
     chose = {it.get("no_tester_from") for it in doc["issues"] if it["merged_at"] or it.get("ready_for_review_at")}
     if check == "test" and chose and chose <= {"owner", "suggestion"}:
         return "my order" if chose == {"owner"} else "no change was big or risky" if chose == {"suggestion"} else "my order, or no change was big or risky"

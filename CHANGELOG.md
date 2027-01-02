@@ -4,21 +4,28 @@
 
 - **The rules about tests are nine, and they are the same in every project**: `protocol.md`, "The levels of test". Every agent of the
   software factory gets them, and no other page says them again. A project's page that says its own rules about tests can take them out.
-- A run of the software factory has one tester, who tries the whole once, after the last merge. There is no tester for a single issue
-  any more, so a go asks and suggests nothing about one: `d9r tester`, its skill, and what `d9r go` took about a tester are gone.
-  **Update the team of a project before its next run** ("Bring this project up to date"): an older copy asks for what is gone.
-- **The software factory merges nothing before all its tests passed** on exactly that code: its tool `merge` looks for a passed full
+- **A run of the software factory has no tester, unless you ask for one**, in words: "I want a tester this time". It then tries
+  the whole once, after the last merge, by hand and with the integration tests. Without one the report says "Nobody tried this run
+  by hand", with what the reviewers would try. There is no tester for a single issue any more, so a go asks and suggests nothing
+  about one: `d9r tester`, its skill, and what `d9r go` took about a tester are gone. **Update the team of a project before its
+  next run** ("Bring this project up to date"): an older copy asks for what is gone.
+- **The software factory merges nothing before the full test passed** on exactly that code: its tool `merge` looks for a passed full
   test, or for a smoke test where the project's page has no full one, and merges nothing where the page names neither. A test that
   fails once and then passes does not stop a merge: it is noted in one issue, "Tests that fail now and then".
-- **A run ends green.** A serious bug that the tester finds is fixed in the same run, once. When that does not help, the change is
-  taken out of `main` again and its issue is back in the queue, with what was found. Small bugs go into one new issue that waits for
-  your go. The report says whether the run ended green, and what to look at before you install.
+- **A run with a tester ends green.** A serious bug that the tester finds is fixed in the same run, once. When that does not help,
+  the change is taken out of `main` again and its issue is back in the queue, with what was found. Small bugs go into one new
+  issue that waits for your go. The report says whether the run ended green, and what to look at before you install.
 - **"Done when" is short, and you see it before an issue is built.** Whoever files an issue writes it and shows it to you, in at most
   five lines that each say who proves it. An issue that has none gets one at your go. You can correct it, and nothing waits for that:
   only a `P0` still needs your yes. The team cannot start an issue without it, also one that was queued before this version.
 - An issue says what it waits for, in a line `Waits for #12`, and you hear the lead's plan when a run starts. `d9r team watch` has two new
   lines for the orchestrator, `NO DONE WHEN` and `PLAN`.
-- A project can have **integration tests**, and needs none: where its page names a command for them, `d9r check integration` runs it.
+- **Any project can have integration tests**, which start the whole and use it as people do. Say "write integration tests" or "update
+  the integration tests": the new skill `d9r:integration-tests` does it, with no team running. `d9r check integration` runs them. A
+  project without them lacks nothing, and nothing asks for them.
+- **A run that no tester tried has an overall score now**, and loses nothing for it. This is version 2 of the score's rules: scores of
+  earlier runs cannot be compared with it.
+- A developer's turn in the software factory is cut off after one hour, not three.
 - For another program: the JSON documents are schema 2, since an issue has no `tester` any more. The timings and retrospectives of
   earlier runs can still be read.
 - The Deliverator works on a Mac too, where there is no `python` but only `python3`. A project's tests and its team can go on saying

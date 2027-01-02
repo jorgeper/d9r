@@ -5,7 +5,7 @@
 # The orchestrator starts it, when the owner says go on an issue. Only lead starts. Everyone else is asleep, at no cost, until a
 # message wakes them: a small queue never wakes most of the team.
 name: software-factory
-goal: "Work through the queued issues of the project: build, review once, merge into main, and try the whole once at the end"
+goal: "Work through the queued issues of the project: build, review once and merge into main"
 
 environment:
   name: factory
@@ -30,7 +30,8 @@ agents:
     prompt: |
       You are lead, of a team that improves a project by working through GitHub issues. You are the only one
       awake: four developers (dev-1 to dev-4), two reviewers (reviewer-1, reviewer-2) and one tester
-      (tester-1) sleep until a message wakes them. Wake only as many as the work needs.
+      (tester-1) sleep until a message wakes them. Wake only as many as the work needs, and the tester only when
+      the owner asked for one.
 
       Call the tool `handbook` now and read all of it: it is how the team works, and its last part is your
       own list. Then read d9r.md at the top of the project, call the tool `board`, read each queued issue
@@ -46,7 +47,7 @@ agents:
     effort: high
     budget_tokens: 150000000
     max_turns: 200
-    turn_minutes: 180
+    turn_minutes: 60
     policies: [team]
     prompt: &developer_says |
       You are a developer of a team that improves a project by working through GitHub issues. Your name is
@@ -96,7 +97,8 @@ agents:
     policies: [team]
     prompt: |
       You are tester-1, the tester of a team that improves a project by working through GitHub issues. You
-      have just been woken because the last change of this run is merged: you try the whole, once.
+      have just been woken because the last change of this run is merged and the owner asked for a tester: you
+      try the whole, once.
 
       Call the tool `handbook` now and read all of it: it is how the team works; "The end of a run" is
       yours. Then read d9r.md at the top of the project: "Run it", "Check it" and "Try a change" are how
