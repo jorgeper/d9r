@@ -143,7 +143,7 @@ def state(folder):
     if not life or life[0] == "run_done":
         return "ended"
     try:
-        return "running" if alive(int((folder / "harness.pid").read_text().strip())) else "dead"
+        return "running" if alive(int((folder / "harness.pid").read_text(encoding="utf-8").strip())) else "dead"
     except (OSError, ValueError):
         return "dead"
 
@@ -637,7 +637,7 @@ def coming_back(folder):
             return True
     except (OSError, ValueError, subprocess.SubprocessError):
         try:
-            if alive(int((folder / "harness.pid").read_text())):
+            if alive(int((folder / "harness.pid").read_text(encoding="utf-8"))):
                 return True
         except (OSError, ValueError):
             pass

@@ -74,8 +74,29 @@ neural-swarms, the swarm engine, is another person's project. Everything of ours
 fork, `jorgeper/neural-swarms`: its issues, its branches, its pull requests. Nothing is written to the
 repo it was forked from. `protocol.md`, "Primitives on this machine", has the rule for every agent.
 
+## It works on Windows and on a Mac
+
+The owner works on either, one at a time, and no machine tests the other one for you. So a change is made for both, and
+before it is done its diff is read once more with the other system in mind:
+
+- **`python`**: a Mac may have only `python3`. A page or a team says `python`, and `scripts/stand_in.py` makes that work in
+  all that `d9r` starts. A script starts another with `sys.executable`. What the owner types outside `d9r` is given for both.
+- **Files**: `pathlib`, `Path.home()` and `tempfile`, never a `\`, a drive letter or `/tmp` written out. Text is read and
+  written with `encoding="utf-8"`, which is not what Windows does by itself. Two paths are compared after `resolve()`: a
+  Mac's temporary folder is a link.
+- **Programs**: `taskkill` and PowerShell are on Windows only; `ps`, `killpg` and a shell script that is started by its name are
+  not on Windows. What only one system has stands behind `os.name == "nt"`, with what the other one does beside it. That
+  includes the import of a module that only one has, such as `fcntl` or `msvcrt`.
+- **What works on the other system stays as it is.** A branch for the system you are not on is not changed, removed or
+  tidied on a guess. A test is skipped on one system only when what it tests is not there, and it says so.
+- **Say what was not tried.** The commit or the pull request names the system the tests ran on, and what of the change could
+  differ on the other.
+
+`tests/test_both_systems.py` finds the plainest mistakes, on either system. That it passes does not prove the rest.
+
 ## Before a change is done
 
+- It was read for the other system too: "It works on Windows and on a Mac", above.
 - The two tests that `d9r.md` names under "Check it" pass. The unit tests call no GitHub and need no team at work. A change to what
   `--json` gives has its test there, and its field in `README.md`, "For another program": a field that is
   removed or changed raises `SCHEMA` in `scripts/board.py`.
