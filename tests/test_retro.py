@@ -15,6 +15,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import board           # noqa: E402
+import page            # noqa: E402
 import retro           # noqa: E402
 import returns         # noqa: E402
 import running         # noqa: E402
@@ -26,13 +27,30 @@ T = test_timings.T
 def one(**fields):
     return {"about": "run", "title": "Test after the review", "what": "1 test began during a review, of #7", "change": "The test waits", "saves": "9 minutes of testing",
             "loses": "It found nothing here", "sure": "medium", "why_sure": "One run only", "seen_in": ["run-a1"], "belongs": "deliverator",
-            "issue": "A test begins before the review is done.", **fields}
+            "issue": "A test begins before the review is done.", "where": "handbook", "saves_seconds": {"from": 300, "to": 540},
+            "short": {"change": "Test after the review", "saves": "5-9 min", "loses": "nothing"}, **fields}
+
+
+def held_back(**fields):
+    """What held the run back, with these fields for the owner's orders."""
+    its = [{"where": where, "answer": "no", "why": "nothing in the numbers points to it"} for where in page.WHERE]
+    return [{**its[0], **fields}, *its[1:]]
 
 
 def verdicts(**said):
     """Of every kind of check, as it must be of the story: only the review and the test ran."""
     every = {**dict.fromkeys(("review", "test"), "worth it"), **dict.fromkeys(("joint test", "smoke test", "full test"), "too little to tell")}
     return {check: {"verdict": said.get(check.replace(" ", "_"), verdict), "why": "As the numbers say"} for check, verdict in every.items()}
+
+
+def fields(its, path=""):
+    """Every field of a document, and what it holds: {path: kind}. Each part of the score has numbers of its own."""
+    if isinstance(its, dict):
+        return {path: "object", **{key: kind for name, value in its.items() for key, kind in fields(value, f"{path}.{name}").items()}}
+    if isinstance(its, list):
+        assert len({tuple(sorted(one)) for one in its if isinstance(one, dict) and "part" not in one}) < 2, f"{path}: one of them has other fields than the rest"
+        return {path: "list", **{key: kind for one in its for key, kind in fields(one, f"{path}[{one['part'] if isinstance(one, dict) and 'part' in one else ''}]").items()}}
+    return {path: None if its is None else "number" if type(its) in (int, float) else type(its).__name__}
 
 
 def checks(*ran, merged=True):
@@ -66,7 +84,7 @@ class Retro(unittest.TestCase):
 
     def write(self, folder, *recommendations, **fields):
         (folder / retro.DRAFT).write_text(json.dumps({"where_it_went": "Into building.", "since_last": "", "recommendations": list(recommendations),
-                                                       "verdicts": verdicts(), **fields}), encoding="utf-8")
+                                                       "verdicts": verdicts(), "held_back": held_back(), **fields}), encoding="utf-8")
 
     def made(self, *recommendations, name="run-a1"):
         folder = self.ended(name)
@@ -75,6 +93,63 @@ class Retro(unittest.TestCase):
         out, code = self.d9r("save")
         self.assertEqual(code, 0, out)
         return folder, out
+
+    def test_the_score_is_worked_out_before_it_is_written_and_the_page_is_what_is_shown(self):
+        folder = self.ended()
+        out, _ = self.d9r("numbers")
+        self.assertIn("## The score, which is worked out already and not yours to change", out)
+        self.assertIn("- delivered: 10. 1 of 1 issue merged", out)
+        self.write(folder, one(title="Last", saves_seconds=None), one(title="First", saves_seconds={"from": 1, "to": 2000}), one(title="Second"),
+                   scorecard={"overall": {"score": 10}}, held_back=held_back(answer="yes", why="in a row: #7 waited", issues=[7]))
+        out, code = self.d9r("save")
+        self.assertEqual((code, out.splitlines()[0][:10]), (0, "# run-a1: "), out)
+        self.assertEqual([self.d9r()[0], self.d9r("show", "run-a1")[0]], [out, out])
+        kept = json.loads((folder / "retro-1.json").read_text(encoding="utf-8"))
+        self.assertEqual([its["title"] for its in kept["recommendations"]], ["First", "Second", "Last"])
+        self.assertEqual(kept["scorecard"]["parts"][0]["score"], 10)
+        self.assertIsNone(kept["scorecard"]["paid"]["tokens"])      # this run's were never counted
+        self.assertEqual(kept["scorecard"]["held_back"][0], {"where": "orders", "answer": "yes", "why": "in a row: #7 waited", "issues": [7]})
+        shown = json.loads(self.d9r("show", "--json")[0])
+        self.assertEqual((shown["command"], shown["schema"], shown["scorecard"], shown["recommendations"]), ("retro show", 1, kept["scorecard"], kept["recommendations"]))
+
+    def test_what_is_kept_has_the_fields_of_the_samples_that_another_program_is_built_against(self):
+        folder = self.ended(record=checks(SMOKE, MISSED))
+        self.d9r("numbers")
+        self.write(folder, one(about="smoke missed"), verdicts=verdicts(smoke_test="worth it", full_test="worth it"))
+        self.assertEqual(self.d9r("save")[1], 0)
+        kept = json.loads((folder / "retro-1.json").read_text(encoding="utf-8"))
+        for name in ("scored", "no-score"):
+            sample = json.loads((pathlib.Path(__file__).resolve().parent / "samples" / f"retro-{name}.json").read_text(encoding="utf-8"))
+            self.assertEqual([list(its) for its in (kept, kept["scorecard"])], [list(its) for its in (sample, sample["scorecard"])])
+            mine, its = fields(kept), fields(sample)
+            for one_side, other in ((mine, its), (its, mine)):
+                for path, kind in one_side.items():      # below a list that is empty, or what is not known, nothing can be compared
+                    above = [path[:at] for at in range(len(path)) if path[at] in ".["]
+                    if all(other.get(up) and (other[up] != "list" or any(key.startswith(f"{up}[") for key in other)) for up in above):
+                        self.assertIn(path, other, name)
+                        self.assertIn(None if None in (kind, other[path]) else kind, (None, other[path]), path)
+
+    def test_one_that_was_kept_before_there_was_a_score_says_so(self):
+        folder, _ = self.made(one())
+        doc = json.loads((folder / "retro-1.json").read_text(encoding="utf-8"))
+        del doc["scorecard"]
+        (folder / "retro-1.json").write_text(json.dumps(doc), encoding="utf-8")
+        self.assertIn("# run-a1: no score", self.d9r()[0])
+        self.assertIsNone(json.loads(self.d9r("show", "--json")[0])["scorecard"])
+
+    def test_what_the_run_went_by_is_given_in_pieces_that_both_programs_show_whole(self):
+        self.ended()
+        (self.root / "team" / "crew").mkdir(parents=True, exist_ok=True)
+        out, _ = self.d9r("numbers")
+        pieces = [self.d9r("pages", str(at)) for at in range(1, out.count("d9r retro pages ") + 1)]
+        self.assertGreater(len(pieces), 1)
+        self.assertEqual({code for _, code in pieces}, {0})
+        self.assertLess(max(len(text.encode("utf-8")) for text, _ in pieces), 20_000)
+        text = "".join(text for text, _ in pieces)
+        for wanted in ("# THE FILE d9r.md", "# THE FILE team/", "HANDBOOK.md", "# THE PROTOCOL", "## Primitives on an issue"):
+            self.assertIn(wanted, text)
+        self.assertEqual(self.d9r("pages", "99")[1], 2)
+        self.assertNotIn("d9r retro pages", self.d9r("numbers", "--only", "smoke")[0])
 
     def test_a_suite_that_runs_again_and_again_and_a_test_during_the_review_are_in_the_numbers(self):
         record = test_timings.story().add(36, None, "run_done", outcome="quiescent")
@@ -174,7 +249,7 @@ class Retro(unittest.TestCase):
         self.write(last)
         out, code = self.d9r("save")
         self.assertEqual((code, (last / "retro-2.json").is_file()), (0, True))
-        self.assertIn("Nothing to recommend", out)
+        self.assertIn("nothing in these numbers is worth a change", out)
 
     def test_what_is_not_as_it_must_be_is_not_kept(self):
         folder = self.ended()
@@ -193,6 +268,16 @@ class Retro(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertIn(said, out)
                 self.assertFalse(list(folder.glob("retro-[0-9].json")))
+        for name, fields, said in (
+                ("no place", {"recommendations": [one(where="lead")]}, '1: "where" is one of orders, handbook'),
+                ("too long for its cell", {"recommendations": [one(short={"change": "x" * 41, "saves": "a", "loses": "b"})]}, '1: "short" is'),
+                ("a guess turned round", {"recommendations": [one(saves_seconds={"from": 9, "to": 3})]}, '1: "saves_seconds" is'),
+                ("four of the five", {"held_back": held_back()[1:]}, '"held_back" has these five, in this order: orders, handbook, d9r.md, team, protocol'),
+                ("another answer", {"held_back": held_back(answer="perhaps")}, '"held_back", orders'),
+                ("an issue of another run", {"held_back": held_back(issues=[99])}, '"held_back", orders')):
+            with self.subTest(name):
+                self.write(folder, **fields)
+                self.assertIn(said, self.d9r("save")[0])
         self.write(folder, one(belongs="project", issue="As seen in #7."))      # it stays in this repo
         self.assertEqual(self.d9r("save")[1], 0)
 
@@ -297,7 +382,8 @@ class Retro(unittest.TestCase):
         self.write(folder, one(about="smoke limit"), **found)
         self.assertIn('1: "about" is one of run', self.d9r("save")[0])
         self.write(folder, one(), **found)
-        self.assertIn("The retrospective of run-a1, without its smoke test, made", self.d9r("save")[0])
+        self.assertEqual(self.d9r("save")[1], 0)
+        self.assertIn("The retrospective of run-a1, without its smoke test, made", self.d9r("show", "--details")[0])
         doc = json.loads((folder / "retro-1.json").read_text(encoding="utf-8"))
         self.assertEqual((doc["looks_at"], doc["smoke"], len(doc["return"])), (["run"], None, 5))
 
@@ -307,13 +393,13 @@ class Retro(unittest.TestCase):
         self.write(folder, one(), verdicts=verdicts(smoke_test="worth it", full_test="worth it"))
         out, code = self.d9r("save")
         self.assertEqual(code, 0, out)
-        self.assertIn("- review: ran 2 times, 5 min; found 1 (in #7): 1 fixed before the merge. Worth it: As the numbers say", out)
+        self.assertIn("- review: ran 2 times, 5 min; found 1 (in #7): 1 fixed before the merge. Worth it: As the numbers say", self.d9r("show", "--details")[0])
         doc = json.loads((folder / "retro-1.json").read_text(encoding="utf-8"))
         self.assertEqual(doc["schema"], board.SCHEMA)
         rows = {its["check"]: its for its in doc["return"]}
         self.assertEqual(list(rows), ["review", "test", "joint test", "smoke test", "full test"])
         self.assertEqual(rows["review"], {"check": "review", "ran": 2, "seconds": 300, "tokens": None, "found": 1, "at_least": False, "issues": [7], "filed": [], "noticed": 0,
-                                          "became": {"fixed": 1, "filed": 0, "nothing": 0}, "let_through": 0, "verdict": "worth it", "why": "As the numbers say"})
+                                          "became": {"fixed": 1, "filed": 0, "nothing": 0}, "let_through": 0, "group": "review", "why_not_run": None, "verdict": "worth it", "why": "As the numbers say"})
         self.assertEqual((rows["full test"]["ran"], rows["full test"]["seconds"], rows["full test"]["found"]), (2, 120, 0))      # it then passed on the same code
         self.assertEqual(rows["full test"]["noticed"], 1)
 
@@ -365,7 +451,8 @@ class Retro(unittest.TestCase):
             out, _ = self.d9r("numbers")
         self.assertRegex(out, r'"No tester" \(.*\): the owner said no on .*: "the tests are worth it"')
         self.assertRegex(out, r'"Test after the review" \(.*\): the owner said yes on .*: "do it"\. Filed as https://github.com/acme/tools/issues/3, closed 2027-01-02')
-        self.assertIn("You said no: the tests are worth it", self.d9r()[0])
+        self.assertIn("You said no: the tests are worth it", self.d9r("show", "--details")[0])
+        self.assertIn("You said", self.d9r()[0].splitlines()[-1])
         self.assertEqual(self.d9r("decide", "3", "yes", "do it")[1], 2)
 
 

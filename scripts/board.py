@@ -8,6 +8,7 @@ name: it runs one of these commands, in the repo the issue belongs to. Needs the
     d9r file "<title>" --priority P1 --body-file <file>
     d9r go 7 9 --suggest-no-tester "9: a text"  the owner said go. What an agent suggests about a tester, and why
     d9r go 7 9 --owner-said-no-tester 9         the same, and what the owner said about one
+    d9r go 7 9 --in-a-row                       the same, and the owner ordered to build them one after the other
     d9r start 7                                 an agent begins to build it
     d9r grades 7 --body-file <file> --approved  write "Done when" into the issue
     d9r ready 7 --as dev-1 --body-file <file>   built and checked
@@ -42,6 +43,7 @@ PRIORITIES = ("P0", "P1", "P2")
 QUEUED, IN_PROGRESS, READY, ACCEPTED = "queued", "in-progress", "ready", "accepted"
 GRADES_APPROVED, NEEDS_OWNER, ASK_BEFORE_MERGE = "grades-approved", "needs-owner", "ask-before-merge"
 TESTER, NO_TESTER, OWNER_CHOSE = "tester", "no-tester", "owner-chose"     # the last one: it is not only suggested
+IN_A_ROW = "in-a-row"
 BACKLOG, MERGED, CLOSED = "backlog", "merged", "closed"      # where an issue stands when no label says it
 STEPS = ("file", "go", "grade", "build", "ready", "accept", "merge")      # protocol.md, "The order"
 ASKED = {"question": "answer", "grades": "grade", "accept": "accept"}     # what a comment asks with: the owner's primitive
@@ -61,6 +63,7 @@ LABELS = {
     TESTER: ("bfd4f2", "Its change gets a tester"),
     NO_TESTER: ("bfd4f2", "Its change is merged without a tester"),
     OWNER_CHOSE: ("bfd4f2", "Tester or no tester is the owner's word, and not a suggestion"),
+    IN_A_ROW: ("c5def5", "The owner ordered: not begun while another one with this label is in work"),
 }
 
 DRY = False
@@ -212,6 +215,7 @@ def facts(node):
     return {
         "repo": node["repository"]["nameWithOwner"], "number": node["number"], "title": node["title"],
         "url": node["url"], "priority": priority(labels), "state": state, "hold": ASK_BEFORE_MERGE in labels,
+        "in_a_row": IN_A_ROW in labels,
         "tester": testing(labels), "changed_at": node["updatedAt"], "labels": [name for name in labels if name not in LABELS],
         "gates": {"grade": {"needed": which["grades"], "passed": GRADES_APPROVED in labels},
                   "accept": {"needed": which["accept"], "passed": ACCEPTED in labels}},
@@ -365,6 +369,9 @@ def owner_said(args):
 
 def go(args):
     asked, word = suggested(args), owner_said(args)
+    row = (f"**d9r:** In a row, on the owner's word: {', '.join(f'#{one}' for one in args.numbers)}. "
+           f"It is not begun while another issue with the label `{IN_A_ROW}` is in work.")      # the label has no order, and the owner may have named one
+    asks = {}      # what the issues that wait on the owner already ask: it must stay their last comment
     for number in args.numbers:
         it = open_issue(number)
         if not priority(it["labels"]):
@@ -377,15 +384,25 @@ def go(args):
             needed, why = was["needed"], "the owner's word" if was["owner_chose"] else "suggested before"
         else:
             needed, why = asked.get(number, (True, "nobody has judged how big or risky it is"))
-        relabel(number, add=[QUEUED, TESTER if needed else NO_TESTER] + ([OWNER_CHOSE] if number in word else [])
-                + ([NEEDS_OWNER] if ungraded else []),
-                remove=[NO_TESTER if needed else TESTER], have=it["labels"])
+        begun = (args.in_a_row or args.at_once) and (IN_PROGRESS in it["labels"] or READY in it["labels"])      # "9 after 7", and 7 is in work
+        relabel(number, add=[*([] if begun else [QUEUED]), TESTER if needed else NO_TESTER] + ([OWNER_CHOSE] if number in word else [])
+                + ([NEEDS_OWNER] if ungraded else []) + ([IN_A_ROW] if args.in_a_row else []),
+                remove=[NO_TESTER if needed else TESTER] + ([IN_A_ROW] if args.at_once else []), have=it["labels"])
+        if NEEDS_OWNER in it["labels"]:
+            asks[number] = it["comments"][-1]["body"] if it["comments"] else None
+        elif args.in_a_row:
+            comment(number, row)
         if ungraded and NEEDS_OWNER not in it["labels"]:      # so that it is on the list of what waits on the owner
             comment(number, f"**d9r:** {opening('grades')} this is a P0, and it is not built before the owner has said yes to its Done when.")
         waits = " It waits for the owner's yes on its Done when before it is built." if ungraded else ""
-        print(f"#{number} {it['title']}: queued. {'Tester' if needed else 'No tester'}: {why}.{waits}")
+        print(f"#{number} {it['title']}: {'in work already' if begun else 'queued'}. {'Tester' if needed else 'No tester'}: {why}.{waits}"
+              + (" In a row: it is not begun while another one of the row is in work." if args.in_a_row else ""))
         if NEEDS_OWNER in it["labels"] and not ungraded:      # a go is no answer: what was asked may be something else
             print(f"  What was asked on it still waits for the owner's answer: d9r answer {number}")
+    if args.in_a_row and len(asks) == len(set(args.numbers)):      # no other issue has the order: it goes before what is asked, which is said again
+        comment(args.numbers[0], row)
+        if asks[args.numbers[0]]:
+            comment(args.numbers[0], asks[args.numbers[0]])
 
 
 def start(args):
@@ -480,7 +497,7 @@ def back(args):
         relabel(args.number, add=[QUEUED], remove=[IN_PROGRESS, NEEDS_OWNER], have=have)
         print(f"#{args.number} {it['title']}: nobody builds it now. It is queued again, and what was built is on its branch.")
         return
-    relabel(args.number, remove=[READY, ACCEPTED, IN_PROGRESS, QUEUED, NEEDS_OWNER], have=have)
+    relabel(args.number, remove=[READY, ACCEPTED, IN_PROGRESS, QUEUED, NEEDS_OWNER, IN_A_ROW], have=have)
     print(f"#{args.number} {it['title']}: the go is taken back. It is backlog: nobody's work until the owner says go.")
 
 
@@ -501,7 +518,7 @@ def close(args):
     signed = f"**owner, through {args.name}:** " if args.name else ""
     comment(args.number, f"{signed}Closed without being built. {why}")
     relabel(args.number, remove=[READY, ACCEPTED, IN_PROGRESS, QUEUED, NEEDS_OWNER, ASK_BEFORE_MERGE,
-                                 TESTER, NO_TESTER, OWNER_CHOSE], have=have)
+                                 TESTER, NO_TESTER, OWNER_CHOSE, IN_A_ROW], have=have)
     gh("issue", "close", str(args.number), "--reason", "not planned", mutate=True)
     print(f"#{args.number} {it['title']}: closed without being built. {why}")
 
@@ -606,6 +623,7 @@ def board(args):
             test = it["tester"]
             line += ", tester not chosen" if not test else (", tester" if test["needed"] else ", no tester") + (
                 ", the owner's word" if test["owner_chose"] else ", suggested")
+            line += ", in a row" * it["in_a_row"]
         line += ")"
         if it["waits_on_owner"]:
             groups[NEEDS_OWNER].append(line)
@@ -658,6 +676,9 @@ def main():
     sub.add_argument("--suggest-tester", action="append", default=[], metavar='"7: WHY"', help="an agent's suggestion: this one "
                      "gets a tester. So does one that nothing is said of. What the owner chose stands")
     sub.add_argument("--suggest-no-tester", action="append", default=[], metavar='"9: WHY"', help="an agent's suggestion: this one gets none")
+    row = sub.add_mutually_exclusive_group()
+    row.add_argument("--in-a-row", action="store_true", help="the owner's word: these are built one after the other, in this order")
+    row.add_argument("--at-once", action="store_true", help="the owner's word: these are in no row any more")
     command("start", start, number=True)
     command("grades", grades, number=True, text=True).add_argument("--approved", action="store_true")
     command("ready", ready, number=True, text=True, name_needed=True)

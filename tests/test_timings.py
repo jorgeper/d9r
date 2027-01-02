@@ -343,6 +343,24 @@ class Timings(unittest.TestCase):
         self.assertEqual([(span["to"], span["for"]) for span in issue["spans"]][-2:], [(at(8), "review"), (at(34), "merge")])
         self.assertEqual((issue["passed_at"], issue["had_tester"]), (at(8), False))
 
+    def test_which_waits_came_from_the_owners_order_to_build_in_a_row(self):
+        def label(minutes, name, on=True):
+            return {"__typename": "LabeledEvent" if on else "UnlabeledEvent", "createdAt": at(minutes), "label": {"name": name}}
+        row, off = [label(-60, "in-a-row")], [label(20, "in-a-row", on=False)]
+        for name, first, second, ordered in (("row", row, row, 34), ("only one of them", [], row, 0), ("no row", [], [], 0), ("taken back", row, row + off, 20),
+                                             ("the first one leaves it", row + off, row, 20)):
+            with self.subTest(name):
+                hub = GitHub(more=[issue(8, -70, "The sum", "P2", "no-tester", "owner-chose", events=sorted(
+                    [*second, label(-60, "queued"), label(40, "queued", on=False), label(40, "in-progress")], key=lambda event: event["createdAt"]))])
+                hub.issue["events"] = sorted([*first, *hub.issue["events"]], key=lambda event: event["createdAt"])
+                with mock.patch.object(board, "gh", hub):
+                    doc = self.count(story().add(50, None, "run_done", outcome="quiescent"), name.replace(" ", "-"))
+                its = {it["number"]: it for it in doc["issues"]}
+                self.assertEqual((its[7]["ordered_wait_seconds"], its[8]["ordered_wait_seconds"]), (0, ordered * 60))      # the first one waited for nobody
+                self.assertGreaterEqual(sum(its[8]["waiting_seconds"].values()), 40 * 60)      # it is a part of the waits
+                self.assertEqual((its[8]["priority"], its[8]["no_tester_from"], its[7]["no_tester_from"]), ("P2", "owner", None))
+                self.assertEqual(f"in a row, which is a part of the waits above: #8 {ordered} min." in "\n".join(timings.lines(doc)), bool(ordered))
+
     def test_without_github_it_keeps_what_it_can_and_loses_nothing_later(self):
         record = story().add(36, None, "run_done", outcome="quiescent")
         with mock.patch.object(board, "gh", GitHub(away=True)):

@@ -11,6 +11,7 @@ import timings
 from timings import added, long, role
 
 CHECKS = ("review", "test", timings.JOINT, "smoke test", "full test")
+GROUPS = {"review": "review", "test": "manual", timings.JOINT: "manual", "smoke test": "automated", "full test": "automated"}
 BAD = ("P0", "P1")
 
 
@@ -20,7 +21,7 @@ def total(values):
 
 
 def row(check, **fields):
-    return {"check": check, "ran": None, "seconds": None, "tokens": None, "found": None, "at_least": False, "issues": [], "filed": [], "noticed": 0,
+    return {"check": check, "group": GROUPS[check], "why_not_run": None, "ran": None, "seconds": None, "tokens": None, "found": None, "at_least": False, "issues": [], "filed": [], "noticed": 0,
             "became": {"fixed": 0, "filed": 0, "nothing": 0}, "let_through": 0, **fields}
 
 
@@ -105,7 +106,20 @@ def rows(doc):
             out[f"{level} test"]["let_through"] += any(run["issue"] == it["number"] and run.get("passed") for run in doc["suites"][level]["runs"] or [])
     for its in out.values():
         its["issues"] = sorted(set(its["issues"]))
+        its["why_not_run"] = why_not(doc, its["check"]) if its["ran"] == 0 else None
     return list(out.values())
+
+
+def why_not(doc, check):
+    """Why a check did not run at all, in a few words of the owner's."""
+    if GROUPS[check] == "automated":
+        return "nobody ran it"
+    if check == timings.JOINT:
+        return "the team asked for none" if sum(bool(it["merged_at"]) for it in doc["issues"]) > 1 else "fewer than two changes were merged"
+    chose = {it.get("no_tester_from") for it in doc["issues"] if it["merged_at"] or it.get("ready_for_review_at")}
+    if check == "test" and chose and chose <= {"owner", "suggestion"}:
+        return "my order" if chose == {"owner"} else "no change was big or risky" if chose == {"suggestion"} else "my order, or no change was big or risky"
+    return f"no change got as far as a {check}"
 
 
 def together(of_runs):
@@ -113,7 +127,8 @@ def together(of_runs):
     out = []
     for its in zip(*of_runs):
         known = [one for one in its if one["found"] is not None]
-        out.append(row(its[0]["check"], **{key: total(one[key] for one in its) for key in ("ran", "seconds", "found")},
+        why = list(dict.fromkeys(one["why_not_run"] for one in its if one["why_not_run"]))
+        out.append(row(its[0]["check"], why_not_run="; ".join(why) if all(one["ran"] == 0 for one in its) else None, **{key: total(one[key] for one in its) for key in ("ran", "seconds", "found")},
                        tokens=None if any(one["tokens"] is None and one["ran"] for one in its) else total(one["tokens"] for one in its),
                        at_least=bool(known) and (len(known) < len(its) or any(one["at_least"] for one in its)),
                        issues=sorted({number for one in its for number in one["issues"]}), filed=[filed for one in its for filed in one["filed"]],

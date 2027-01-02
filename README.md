@@ -165,8 +165,14 @@ yet: it is backlog. Skill: `/d9r:file`.
 
 That is your go. The issue is queued. If the team is not at work, the orchestrator tells you what the
 team may cost at most and asks whether to put it to work: it never starts a team without your yes. If the team is at work, "this one too" only queues: the
-lead sees the issue within minutes and plans it in. You start and stop nothing, and you set no order:
+lead sees the issue within minutes and plans it in. You start and stop nothing, and you need not set an order:
 the lead does, `P0` before `P1` before `P2`. Command: `d9r go 13`.
+
+> Build 13, then 14, one after the other. &nbsp;?&nbsp; 14 need not wait any more.
+
+The first holds 14 back until 13 is merged or closed, and a project has one such row at a time. It costs time, so say it only of
+what must wait. How long each waited because of it is in the run's retrospective, and never counts against the team. Commands:
+`d9r go 13 14 --in-a-row` and `d9r go 14 --at-once`.
 
 The answer also says for each issue whether its change gets a tester, and why. A big or risky one does, and a small one goes
 from its review to the merge. That is a suggestion, and nothing waits for it:
@@ -238,16 +244,27 @@ Commands: `d9r team stop`, `d9r team tell "<text>"`. A team with nothing queued 
 
 ### Look back at a run
 
-After every run of the team you get a retrospective with the report, without asking. A helper reads the numbers of the run, and
-comes back with four recommendations at most, or none: what was inefficient, what to change, about how much that saves, what
-would be lost, and how sure it is. It takes ten minutes and 400,000 tokens at most. A run that was stopped or that died gets
-one too, and one too short to learn from does not. It looks at three things:
+After every run of the team you get a retrospective with the report, without asking. It takes ten minutes and 400,000 tokens at
+most. A run that was stopped or that died gets one too, and one too short to learn from does not. It is one page:
 
-- **The run**: where the time and the tokens went.
-- **The smoke test**: whether it is within its limit, and what the full test caught that it had let through. When either is
-  wrong there is a recommendation for it.
-- **What each kind of check was worth**: the review, the test of one issue, the joint test at the end, the smoke test and the
-  full test. For each what it cost, what it found, what became of that, and a verdict: worth it, not worth it, or too little to tell.
+1. **The scorecard**: a score from 0 to 10 for the run, and for what was delivered, its quality, its value, the speed and the
+   tests. A command works them out by fixed rules, so that two runs can be compared: "The score of a run", below.
+2. **What you got, and what you paid**: issues, lines, time and tokens.
+3. **What the tests got you**: for the smoke test, the full test, the test of an issue, the joint test and the review, what each
+   cost, what it found, what became of that, and whether it was worth it. When the smoke test is over its limit, or let something
+   through that the full test caught, there is a recommendation for it.
+4. **What held it back**: your orders, the handbook, `d9r.md`, the team and the protocol, each with yes, maybe or no.
+5. **What to change**, fastest first: four recommendations at most, or none, with what each saves, what you would lose and how
+   sure it is.
+
+Sections 1 and 2 and the numbers in 3 are counted. A helper, a model, writes the rest from those numbers and from what the run
+went by: the handbook, the team's file, the project's page and the protocol. A number that is not known is shown as `?`.
+
+> How good was that run? &nbsp;?&nbsp; Tell me more about 2.
+
+The second gives a recommendation in full: what was inefficient, what would be different and why it is that sure. Commands:
+`d9r retro show`, for an earlier run `d9r retro show <run>`, and with `--details` the recommendations in full. One that was made
+before there were scores says "no score".
 
 > No retrospective this time. &nbsp;·&nbsp; Look back at the last three runs. &nbsp;·&nbsp; Is the smoke test still right? Only that.
 
@@ -259,6 +276,42 @@ The first is for the run that is at work. For a project for good, put a line of 
 Nothing is changed or filed before you say so, for each one. Your word is kept with it: what you said no to does not come
 again without something new, and the next one says whether what was changed has helped. Skill: `/d9r:retro`, or
 `/d9r:retro <run>`. Command, to read the last one again: `d9r retro`.
+
+### The score of a run
+
+The rules are fixed and no model is asked, so the same run always gets the same score. Each part goes from 0 to 10.
+
+**Overall** is the share of the run's issues that were merged, times the plain average of Quality, Value, Speed and Tests. A part
+that cannot be told drops out, and the others share its weight.
+
+| Part | Rule |
+|---|---|
+| Delivered | 10 x merged issues / issues of the run, which are all that were in it, also one that was never begun |
+| Quality | 10 - 5 x (`P0` and `P1` bugs found after a merge / merged issues). `P2` bugs are shown and do not count |
+| Value | 7 x normal tokens / tokens used. Normal is 2M for each merged issue, and 0.8M for each 100 changed lines |
+| Speed | 10 x (1 - 2 x the share of time lost). Lost is building again after a failed review or test, and waiting, also for you. The share is of the working and waiting time of all merged issues, added up |
+| Tests | 7 x 1M / tokens of review and manual tests for each bug they found. With fewer than 3 bugs it cannot be told |
+
+- **A serious bug**, a `P0` or `P1` found after a merge, limits the overall score to 5. Found after a merge is what the joint test
+  filed, and what was filed in the run about an issue that was merged by then.
+- **When no tester tried any change**, before or after the merge, or nobody knows whether one did, Quality cannot be told and there
+  is no overall score. The other parts keep theirs.
+- **What you ordered never counts against the team.** A wait for an issue before it in a row comes out of the lost time and out of
+  the time it is a share of. So does the time in which the team was down. Section 4 still says what an order cost.
+- **When GitHub did not answer**, nobody knows how long the issues waited or every bug that was found after a merge, so Speed and
+  Quality cannot be told. A serious bug that is known still limits the overall score.
+- The tokens of the smoke test and the full test are not known, so the two are shown and do not count in Tests.
+- Several runs are scored added together.
+
+| Overall | Merged | Tokens against normal | Time lost | Tokens for a bug |
+|---|---|---|---|---|
+| 9 | 5 of 5 | 20% below | 7% | 0.8M |
+| 6 | 5 of 5 | 60% above | 30% | 1.2M |
+| 3 | 3 of 5 | 80% above | 35% | 2M |
+
+"Normal" was fitted to five runs of one project, and the 1M for a bug to three. Quality was never tried on a run with a serious
+bug. They are numbers to look at again after more runs, so each score is kept with the version of its rules, and only scores of
+the same version can be compared. The rules are in [`scripts/score.py`](scripts/score.py).
 
 ### See whether the tests are still fast
 
@@ -558,16 +611,17 @@ reads, and keeps no copy of the protocol's labels and rules. It asks for JSON:
     d9r gates 7 --json                   one issue, with the steps of the protocol it goes through
     d9r team status --json               this project's teams, and the run of the one at work
     d9r team timings [run] --json        where the time of a run went
+    d9r retro show [run] --json          the last retrospective that was kept, or a run's last one, with its score
 
 `--repo owner/name`, before or after the command, makes the first three work from any folder, also for a
-repo that is not on this computer. The two of `d9r team` are about the project of the folder they are run in.
+repo that is not on this computer. The last three are about the project of the folder they are run in.
 
 **Stdout holds one JSON document and nothing else.** Every document has these three:
 
 | Field | What it holds |
 |---|---|
 | `schema` | `1`. A field may be added within schema 1, so a reader ignores what it does not know. A field that is removed, or whose meaning changes, makes it schema 2 |
-| `command` | `board`, `waiting`, `gates`, `team status` or `team timings` |
+| `command` | `board`, `waiting`, `gates`, `team status`, `team timings` or `retro show` |
 | `result` | `ok`; `refused`: the protocol does not allow it; `failed`: it could not be done, GitHub did not answer or the command line could not be read. The last two have a `message`, and nothing else |
 
 The exit code is what it is without `--json`: 0, 2 for a refusal and 1 for a failure. A command line that
@@ -583,6 +637,7 @@ cannot be read exits with 2 as well, so `result` says which it is, not the exit 
 | `state` | where it stands: `backlog`, `queued`, `in-progress` or `ready`; a closed one is `merged`, or `closed` when it was closed without being built |
 | `hold` | the owner wants to say yes to this one before it is merged |
 | `tester` | `null` when nobody has said, or whether its change gets a tester. `needed`: it does; `owner_chose`: that is the owner's word, and not a suggestion |
+| `in_a_row` | the owner wants it built one after the other with the others that have this, and not at the same time |
 | `gates` | `grade` and `accept`, each with `needed`: the issue waits for that yes of the owner's, and `passed`: the owner gave it |
 | `waits_on_owner` | `null`, or what it waits for. `for`: `answer`, `grade` or `accept`, and `null` when the last comment does not say which. `asked_by`, `asked_at`, and `text`: the whole of what is asked, without the name and the word in front |
 | `latest` | the last comment, or `null`. `by`: the name it is signed with, and `owner` for one without a name; `at`; `text`: its first line |
@@ -639,7 +694,8 @@ agent typed.
 An issue has `number`, `title`, `pull`, `developer`, and `started_before`: it was begun in an earlier run. An issue of
 two runs has in each the times of that run. Then its moments, `queued_at`, `started_at`, `ready_for_review_at`,
 `passed_at`, `accepted_at` and `merged_at`; `commit`, the one that was merged, and `merged_as`; `had_tester`,
-in this run or an earlier one; `lines`, `added` and `removed`; and its time, as below.
+in this run or an earlier one; `no_tester_from`, whose word it was that it gets none: `owner`, `suggestion`, or `null` when it
+gets one or that is not known; `priority`; `lines`, `added` and `removed`; and its time, as below.
 
 **Its `rounds`** are each time it was built, reviewed, tested or merged, in order, also where two went on at once:
 
@@ -648,6 +704,7 @@ in this run or an earlier one; `lines`, `added` and `removed`; and its time, as 
 | `kind`, `who` | `build`, `review`, `test` or `merge`, and the agent |
 | `asked_at`, `began_at`, `ended_at` | asked for, begun, and done. `began_before`: it was begun in an earlier run |
 | `result` | `built`, `passed`, `failed` or `merged`; `null` when the run ended first |
+| `again_after` | of a build: `review` or `test`, the one that had failed and made it necessary. `null` for a first build |
 | `faults` | how many faults a review or a test that failed wrote down under "Must fix". `null` when that is not known |
 | `commit`, `commit_from` | what it was done on, and how that is known: `comment`, the agent named it; `time`, the newest one, and no other came while it went on; `merge`. `null` when that cannot be told |
 | `of_merged`, `commits_after` | whether that is the commit that was merged, and how many came after it, without merges |
@@ -662,6 +719,10 @@ agent's says which `issue` it was about, an issue's who worked on it, `by`. An a
 hand, or `gone`: `asleep_seconds`, `gone_seconds`. What is waited for is one of: `agent`, one that is free; `issue`,
 another one; `owner`; `review`; `test`; `review and test`; `merge`, its turn; `answer`, another agent's; `run`, the team
 was down; `not known`.
+
+**A wait that the owner ordered** has `ordered` in an issue's span: before it was begun, while an issue before it in the owner's
+row was not done. `ordered_wait_seconds` of the issue is all of them together. They are in `waiting_seconds` as well, under what
+was waited for. `null` when GitHub did not answer.
 
 **What an agent did** while it worked is `activity_seconds`, a number for each activity, which add up to the time it worked:
 of each agent, of each of its spans in which it was `working`, of each round, and of the run. Waiting is never in it. An
@@ -683,7 +744,8 @@ background has only the time until the agent went on.
 ### What a retrospective keeps
 
 Each retrospective is a file `retro-<n>.json` in the folder of the last run it is about, beside its `timings.json`: 1, 2 and so
-on. To list them all, look for that name in every run's folder. What is not known is `null`.
+on. To list them all, look for that name in every run's folder. `d9r retro show --json` gives the same fields. What is not known is
+`null`.
 
 | Field | What it holds |
 |---|---|
@@ -696,10 +758,13 @@ on. To list them all, look for that name in every run's folder. What is not know
 | `recommendations` | none to four, below |
 | `smoke` | how the smoke test did in each run, below. `null` when it was not looked at |
 | `return` | what each kind of check cost and found, below: always five |
+| `scorecard` | the score, and sections 1, 2 and 4 of the page, below. `null` when only the smoke test was looked at. The file of a retrospective from before there were scores does not have it, and `--json` then gives `null` |
 
 **A recommendation** has `n`, its number; `about`: `run`, `smoke limit` or `smoke missed`; the texts `title`, `what`, `change`,
 `saves`, `loses` and `why_sure`; `sure`: `low`, `medium` or `high`; `seen_in`, the runs that show it; `belongs`: `deliverator`,
-`engine` or `project`; and `issue`, the text of the issue it would become. Its `decision` is `null` until the owner has said
+`engine` or `project`; and `issue`, the text of the issue it would become. For section 5 of the page it has `where` it belongs,
+`orders`, `handbook`, `d9r.md`, `team` or `protocol`; `short`, the cells of its row, `change`, `saves` and `loses`; and
+`saves_seconds`, `from` and `to`, or `null` when that is not known. They are in the order of the page, what saves most first. Its `decision` is `null` until the owner has said
 something, and then has `answer`, `yes` or `no`, the owner's `words`, `at`, and `filed`, the address of the issue it became, or `null`.
 
 **One of `smoke`** has the `run`; `limit_seconds`, `middle_seconds` and `over_limit`, as in the timings; `missed`, each with the
@@ -711,7 +776,9 @@ same where the code had changed or is not known; and `full_not_known`, how many 
 | Field | What it holds |
 |---|---|
 | `check` | `review`, `test`, `joint test`, `smoke test` or `full test` |
+| `group` | `automated`, `manual` or `review` |
 | `ran`, `seconds`, `tokens` | how often, and what it cost |
+| `why_not_run` | why it did not run, as `my order`, or `null` when it did |
 | `found`, `at_least` | how many faults it found, and whether there may have been more |
 | `issues` | those in which it found them |
 | `filed` | what it filed for later, each with `number`, `priority` and `state` |
@@ -720,13 +787,38 @@ same where the code had changed or is not known; and `full_not_known`, how many 
 | `let_through` | how many faults came out later in what it had passed |
 | `verdict`, `why` | `worth it`, `not worth it` or `too little to tell`, and why in a sentence. These two are a model's, the rest is counted |
 
+**The `scorecard`.** Times are in seconds.
+
+| Field | What it holds |
+|---|---|
+| `rules` | the version of the rules of the score, now 1 |
+| `overall` | `score`, or `null` and `why_none`; `limited_to`, 5 when a serious bug limited the score, or else `null`; and `summary`, the run in one sentence |
+| `parts` | always five, in this order: `delivered`, `quality`, `value`, `speed`, `tests`. Each has its `part`, its `score` or `why_none`, `why`, which is its cell on the page, and the `numbers` that went into it, below |
+| `got` | `issues` of the run, `merged`, `by_priority` of the merged ones, and `lines_changed` |
+| `paid` | `seconds` and `tokens` of the run, and `by_role`, each with its `role` and `tokens` |
+| `each_issue` | `seconds` and `tokens` of the run for each merged issue |
+| `tests` | all five checks together: bugs `found`, `fixed` before the merge and `filed`; `seconds`; `tokens` of the review and the manual tests; and `tokens_not_known`, the checks whose tokens are not in there |
+| `held_back` | always five, in this order: `orders`, `handbook`, `d9r.md`, `team`, `protocol`. Each has `where`, `answer`, which is `yes`, `maybe` or `no`, `why`, and the `issues` where it shows. These are a model's |
+
+| Part | Its `numbers` |
+|---|---|
+| `delivered` | `merged`, `issues` |
+| `quality` | `serious_bugs` and `small_bugs`, both found after a merge, and `merged` |
+| `value` | `tokens`, `normal_tokens` |
+| `speed` | `lost_seconds`, which is `redoing_seconds` and `waiting_seconds`; `of_seconds`, which it is a share of; and `ordered_wait_seconds`, which the owner ordered and which is in none of the others |
+| `tests` | `tokens`, `bugs`, `tokens_per_bug`, of the review and the manual tests only |
+
+Two samples with made-up runs, which a test holds to these fields:
+[`retro-scored.json`](tests/samples/retro-scored.json), and [`retro-no-score.json`](tests/samples/retro-no-score.json), a run that
+no tester tried.
+
 ## The skills
 
 | Skill | What it does | Runs |
 |---|---|---|
 | `d9r:setup` | Sets a project up, or brings it up to date: its type and page, its team, its labels | with you |
 | `d9r:file` | Files an issue, with a priority, into the backlog | with you |
-| `d9r:go` | Says go on issues, and for each whether its change gets a tester: what you said of it, or a suggestion | one command |
+| `d9r:go` | Says go on issues, and for each whether its change gets a tester: what you said of it, or a suggestion. Also keeps your order to build some in a row | one command |
 | `d9r:grade` | Writes an issue's "Done when" with you, and records your yes | with you |
 | `d9r:answer` | Writes your answer, or your word on how to build it, on an issue | one command |
 | `d9r:hold` | Makes one issue wait for your yes before it is merged | one command |
@@ -740,7 +832,7 @@ same where the code had changed or is not known; and `full_not_known`, how many 
 | `d9r:release` | Cuts a version: a number, a tag, a GitHub release | in a helper; in Copilot CLI in your session |
 | `d9r:install` | Puts a version where it is used, with the project's own command | in a helper; in Copilot CLI in your session |
 | `d9r:team` | Lists, adds, updates and removes teams; says how the team at work is doing, and where the time of a run went; stops it | one command |
-| `d9r:retro` | Says what to do otherwise in a team's next run and in the smoke test, from the numbers of runs that are over, and keeps your word on it. After a run it comes by itself | in a helper; in Copilot CLI in your session |
+| `d9r:retro` | Makes one page on runs of a team that are over: their score, what they gave and cost, what held them back and what to change. Shows it again, and keeps your word on it. After a run it comes by itself | in a helper; in Copilot CLI in your session |
 | `d9r:team-design` | Designs a team with you, or makes a project's team a reference | with you |
 | `d9r:project` | Lists the project types, gives a project its page, makes a new type | one command, or with you |
 | `d9r:check` | Runs one level of the project's tests, and says how long it took and whether the smoke test is within its limit | one command |

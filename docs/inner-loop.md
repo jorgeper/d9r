@@ -111,17 +111,22 @@ was run.
 
 ## The retrospective
 
-After every run you hear what the team should do differently next time, without asking. A helper that had no part in the work
-reads the numbers of the run and suggests **four things at most**, or none.
+After every run you get one page on it, without asking: how good it was, what it gave and cost, and what to do differently next
+time. The score is worked out by a command, by fixed rules. A helper that had no part in the work writes the rest, and suggests
+**four things at most**, or none.
 
 | Question | Answer |
 |---|---|
 | Who starts it? | The orchestrator, when a run is over, and gives it to you with the report. Or you, at any time: say "what should we do differently next time?", or type `/d9r:retro` |
 | How do you turn it off? | For one run: "no retrospective this time". For a project: the line `Retrospective after a run: no` on its page |
+| What is on the page? | Five sections: the scorecard; what you got and paid; what the tests got you; what held it back; what to change, fastest first |
+| What is the score? | From 0 to 10: the share of the issues that were merged, times the average of quality, value, speed and tests. What you ordered never counts against the team. The rules are in the README, "The score of a run" |
+| What can hold a run back? | Your orders, the handbook, the project's page, the team, the protocol. Each always gets a yes, maybe or no |
+| What does the helper read? | The numbers of the run, and the project's page, the team's file, its handbook and the protocol |
 | What does it look at? | The run, and the smoke test: its time against the limit, and what the full test caught that smoke had let through. You can ask for one of the two |
 | What does it always say? | What each kind of check cost and found, and whether it was worth it |
 | Which run? | The newest one that is over. Or name one, `/d9r:retro <run>`, or say "the last 3" |
-| What does each suggestion say? | What was inefficient, what to change, what it saves, what would be lost, and how sure it is |
+| What does each suggestion say? | One row: what to change, what it saves, what would be lost, and how sure it is. Ask for more and you get what was inefficient, and why it is that sure |
 | Where can a suggestion belong? | The Deliverator, the swarm engine, or the project itself |
 | What happens with it? | You say yes or no to each. A yes becomes an issue, once you have seen its text |
 | Does it remember? | Your answers are kept, and the next one says whether what was changed has helped |

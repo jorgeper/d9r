@@ -1,7 +1,7 @@
 ---
 name: go
-description: The owner's go on one or more issues - they are queued, and from then on they are an agent's work. Use when the owner says "go on 7", "queue 7 and 9", "let's work on the slow search", "go, use your judgement". Only ever on the owner's own word.
-argument-hint: <issue numbers> [no tester for ..., or use your judgement]
+description: The owner's go on one or more issues - they are queued, and from then on they are an agent's work - and their order to build some of them in a row. Use when the owner says "go on 7", "queue 7 and 9", "let's work on the slow search", "go, use your judgement", "7, then 9, one after the other", "9 need not wait any more". Only ever on the owner's own word.
+argument-hint: <issue numbers> [no tester for ..., or use your judgement] [in a row]
 ---
 
 # Go
@@ -20,6 +20,10 @@ sounds big or risky gets one, and so does one you cannot tell. When there is no 
 All of it in one call. Here the owner said "no tester for 12", and nothing of the other two:
 
     d9r go 7 9 12 --owner-said-no-tester 12 --suggest-tester "7: it changes how people sign in" --suggest-no-tester "9: only the text of one page"
+
+**Only when the owner said that they are built one after the other** ("in a row", "9 after 7"), add `--in-a-row`, with the
+numbers in the order they named. Name also the one that is in work already: it stays in work. The
+order holds the later ones up, so never add it on your own view. "9 need not wait any more" is `d9r go 9 --at-once`.
 
 Say what it said, with each issue by its title and number, "tester" or "no tester", and the reason in a few words. Of a
 suggestion, say that a few words change it ("no tester for 7"), and **ask nothing and wait for nothing**. When the

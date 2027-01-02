@@ -182,7 +182,7 @@ class Check(Project):
 
         def gh(*args, **_):
             if args[:2] == ("issue", "view"):
-                return json.dumps({"number": 31, "title": check.OVER, "state": "OPEN", "body": "", "labels": [{"name": name} for name in labels]})
+                return json.dumps({"number": 31, "title": check.OVER, "state": "OPEN", "body": "", "comments": [], "labels": [{"name": name} for name in labels]})
             labels.update(args[at + 1] for at, word in enumerate(args) if word == "--add-label")
             labels.difference_update(args[at + 1] for at, word in enumerate(args) if word == "--remove-label")
             return ""
