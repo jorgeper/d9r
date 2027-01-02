@@ -94,7 +94,7 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 | **make a reference** | A project's team becomes a reference team, with everything of the project taken out | the owner's | skill `d9r:team-design` | the folder `teams/<name>/` in the Deliverator's own repo |
 | **team status** | See whether the project's team is at work, and how each agent is doing | nobody's | command `d9r team status` | nothing: it only reads |
 | **timings** | See where the time of a run went, the newest one or one that is named | nobody's | command `d9r team timings` | `timings.json` in the run's folder, among the engine's records. However a run ends, it is kept by itself |
-| **retrospective** | One page on a run that is over, or on several: its score, worked out by fixed rules; what it gave and cost; what each kind of check gave and cost; what held it back; and what to change, about the run, the smoke test or both. Four recommendations at most, and the owner's yes or no to each | nobody's after a run of the team, unless the owner turned it off ("The retrospective after a run", below); else the owner's. The owner's again for each recommendation. A yes to one is no yes to file it before the owner has seen its text | skill `d9r:retro`, in a helper, with the command `d9r retro` | `retro-<n>.json` in the folder of the last run it is about, beside its timings: all of the page, the numbers behind it, and what the owner said to each recommendation; and `retro-skip.json` there, when the owner wants none for that run. One the owner wants becomes an issue, by **file** |
+| **retrospective** | One page on a run that is over, or on several: its score, worked out by fixed rules; what it gave and cost; what each kind of check gave and cost; what held it back; and what to change, about the run, the smoke test or both. Four recommendations at most, and the owner's yes or no to each | the owner's. After a run of the team it is offered to them ("The retrospective after a run", below). The owner's again for each recommendation. A yes to one is no yes to file it before the owner has seen its text | skill `d9r:retro`, in a helper, with the command `d9r retro` | `retro-<n>.json` in the folder of the last run it is about, beside its timings: all of the page, the numbers behind it, and what the owner said to each recommendation. One the owner wants becomes an issue, by **file** |
 | **check a team** | See whether the swarm engine would take a team's file, held against the limits the team is started with | nobody's | command `d9r team check` | nothing: it only reads |
 | **stop the team** | The team is stopped before its queue is empty | the owner's | command `d9r team stop` | the swarm engine's record of the run |
 | **tell the team** | The owner's word is passed to the team's lead | the owner's | command `d9r team tell` | the swarm engine's record of the run |
@@ -174,13 +174,13 @@ the owner is not there adds `--as <its name>`, and the command puts it on the li
 
 ## The retrospective after a run
 
-A run of the team that is over gets a retrospective without anybody asking: the line that says the run has ended, from
-`d9r team watch` or `d9r team stop`, also says whether this run gets one, and who looks after the team makes it then.
-A run too short to learn from gets none. When nobody was there as it ended, `d9r team status` says so, and the owner is asked.
-The owner turns it off, and can still ask for one:
+When a run of the team is over, the owner is offered a retrospective of it, in one line that says what it may take at most. It is
+made only on their yes. The line that says the run has ended, from `d9r team watch` or `d9r team stop`, also says whether
+there is one to offer, and who looks after the team passes that on. When nobody was there as it ended, the next `d9r team status`
+says it, once.
 
-- **For one run:** "no retrospective this time", recorded with `d9r retro skip "<the owner's words>"`.
-- **For a project:** a line of its own on its page, `Retrospective after a run: no`. Without that line it is on.
+There is no offer for a run too short to learn from, and none in a project whose page has this line of its own:
+`Retrospective after a run: no`. The owner can still ask for one.
 
 **Its score is worked out by a command, by fixed rules, and never by a model.** What the owner ordered never counts against the
 team: a wait for an issue before it in a row is no lost time. `README.md`, "The score of a run", has the rules.

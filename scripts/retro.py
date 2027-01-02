@@ -4,18 +4,15 @@
     d9r retro [show [run]] [--details]
                                   the last retrospective that was kept, as one page. --details: all that is
                                   known of each recommendation, and the owner's words on it
-    d9r retro numbers [run ...] [--last 3] [--only smoke|run] [--after-run]
+    d9r retro numbers [run ...] [--last 3] [--only smoke|run]
                                   what one is made from: the numbers of the newest run that is over, of the
                                   ones named, or of the last few, and the retrospectives before it. Only of the
-                                  smoke test, or only of the run, when that is asked for. --after-run: nobody
-                                  asked, so it stops where the owner wants none
+                                  smoke test, or only of the run, when that is asked for
     d9r retro pages <n>           what the run went by, a piece at a time: the team's handbook and its file, the
                                   project's page and the protocol. `numbers` says how many pieces there are
     d9r retro save                check and keep what was written to the file that `numbers` named
     d9r retro decide <n> yes|no "<the owner's words>" [--run <run>] [--filed <address>]
                                   keep the owner's word on one recommendation, and where it was filed
-    d9r retro skip "<the owner's words>" [--run <run>]
-                                  the run that is at work gets none by itself when it is over
 
 No step here needs a model, and none counts a run: scripts/timings.py does, and scripts/returns.py what each check
 found, scripts/score.py works out the score, and scripts/page.py makes the page. What held a run back, what to recommend, and
@@ -47,7 +44,7 @@ RUNS, BEFORE = 5, 5                # the runs one looks at, and those before the
 MOST = 4                           # recommendations
 STEPS = 6                          # of the longest ones, in the numbers
 SHORT = 600                        # seconds: a run over sooner has nothing to learn from
-DRAFT, BEGUN, SKIP = "retro-draft.json", "retro-begun.json", "retro-skip.json"
+DRAFT, BEGUN = "retro-draft.json", "retro-begun.json"
 PARTS = ("run", "smoke")           # what one can look at: both, or only one of them
 LIMIT, MISSED = "smoke limit", "smoke missed"
 VERDICTS = ("worth it", "not worth it", "too little to tell")
@@ -110,15 +107,13 @@ def every(root):
     return sorted((one for folder in running.runs(root) for one in kept(folder) if one[1]), key=lambda one: one[1].get("made_at") or "", reverse=True)
 
 
-# The one that is made by itself after a run
+# The offer of one after a run
 
-def none_by_itself(root, folder):
-    """Why this run gets no retrospective that nobody asked for, or None."""
+def no_offer(root, folder):
+    """Why the owner is offered no retrospective of this run, or None."""
     page = root / "d9r.md"
     if page.is_file() and OFF.search(page.read_text(encoding="utf-8-sig")):
         return "this project's page, d9r.md, turns it off"
-    if (folder / SKIP).is_file():
-        return f"the owner said so for this run: \"{timings.loaded(folder / SKIP).get('words')}\""
     if kept(folder):
         return "it has one already"
     doc = timings.loaded(folder / timings.FILE)
@@ -129,24 +124,12 @@ def none_by_itself(root, folder):
 def cue(root, folder):
     """What whoever saw a run end is told about its retrospective."""
     try:
-        why = none_by_itself(root, folder)
+        why = no_offer(root, folder)
     except Exception as error:  # noqa: BLE001 - it never stands in the way of what it is said with
-        why = f"it could not be told whether it gets one: {error}"
-    return (f"RETROSPECTIVE: none by itself for {folder.name}, since {why}. The owner can still ask for one." if why else
-            f"RETROSPECTIVE: this run gets one now, without the owner asking: the d9r:retro skill, with \"after the run {folder.name}\".")
-
-
-def skip(args):
-    root = running.project()
-    words = args.words.strip()
-    if not words:
-        raise Refused("The owner's words are missing.")
-    folder = running.one(root, args.run, ("running",) if not args.run else ("running", "dead", "ended"))
-    if not folder:
-        raise Refused(f"This project has no run {args.run}." if args.run else
-                      "No team is at work for this project. For a run that is not started yet: say it again once it is. For one that is over: --run <run>.")
-    written_to(folder / SKIP, {"at": timings.stamp(time.time()), "words": words})
-    print(f"Kept: {folder.name} gets no retrospective by itself. The next run does, and the owner can still ask for one of this run.")
+        why = f"it could not be told whether there is one to make: {error}"
+    return (f"RETROSPECTIVE: none for {folder.name}, since {why}. Offer none." if why else
+            f"RETROSPECTIVE: offer the owner one of {folder.name}, in one line, with its limit: {MINUTES} minutes and {TOKENS:,} tokens. "
+            f"Begin none before their yes to that. On a yes: the d9r:retro skill, with \"{folder.name}\".")
 
 
 # What the numbers say
@@ -393,9 +376,6 @@ def numbers(args):
     root = running.project()
     folders = chosen(root, args.run, args.last)
     looks_at = [args.only] if args.only else list(PARTS)
-    if args.after_run and (why := none_by_itself(root, folders[-1])):
-        print(f"STOP HERE: nobody asked for it, and {folders[-1].name} gets no retrospective by itself, since {why}. Say so in one line.")
-        return
     docs = [(folder, counted(root, folder)) for folder in folders]
     short = [(folder, why) for folder, doc in docs if (why := too_short(doc))]
     for folder, why in short:
@@ -415,7 +395,7 @@ def numbers(args):
     must, may = about_smoke(facts, root) if facts else ({}, set())
     rows = returns.together(of_runs)
     card = score.card(score.added_up([score.facts(doc) for _, doc in docs]), rows) if "run" in looks_at else None
-    written_to(last / BEGUN, {"at": now, "runs": [folder.name for folder, _ in docs], "looks_at": looks_at, "by_itself": args.after_run, "must": must,
+    written_to(last / BEGUN, {"at": now, "runs": [folder.name for folder, _ in docs], "looks_at": looks_at, "must": must,
                               "may": sorted(may), "smoke": facts, "return": rows, "nothing_in": nothing, "scorecard": card})
     pieces = [f"d9r retro pages {at}" for at in range(1, len(went_by(root, last)) + 1)] if card else []
     until = time.strftime("%H:%M", time.localtime(now + MINUTES * 60))
@@ -577,7 +557,7 @@ def save(args):
     card = start["scorecard"] and {**start["scorecard"], "held_back": [
         {**{field: one[field] for field in ("where", "answer", "why")}, "issues": one.get("issues", [])} for one in written["held_back"]]}
     doc = {"schema": rules.SCHEMA, "made_at": timings.stamp(time.time()), "runs": start["runs"], "looks_at": start["looks_at"],
-           "by_itself": start["by_itself"], "took_seconds": round(time.time() - start["at"]),
+           "by_itself": False, "took_seconds": round(time.time() - start["at"]),
            "where_it_went": written["where_it_went"], "since_last": written["since_last"],
            "recommendations": [{"n": number, **{field: one[field] for field in ("about", *FIELDS, "sure", "seen_in", "belongs", "issue", "where", "saves_seconds")},
                                 "short": {key: one["short"][key] for key in page.SHORT}, "decision": None} for number, one in enumerate(first, 1)],
@@ -645,7 +625,6 @@ def main(argv=None):
     sub.add_argument("run", nargs="*", help="runs of this project: the newest that is over when none is named")
     sub.add_argument("--last", type=int, default=1, help="the last few runs, when none is named")
     sub.add_argument("--only", choices=("smoke", "run"), help="look at the smoke test only, or at the run only, and not at both")
-    sub.add_argument("--after-run", action="store_true", help="the owner did not ask: a run has just ended")
     commands.add_parser("pages", help="what the run went by, for the one who makes a retrospective").add_argument("number", type=int)
     commands.add_parser("save", help="check and keep the retrospective that was written")
     sub = commands.add_parser("decide", help="keep the owner's word on one recommendation")
@@ -654,12 +633,9 @@ def main(argv=None):
     sub.add_argument("words")
     sub.add_argument("--run", help="the run whose retrospective it is, when it is not the last one made")
     sub.add_argument("--filed", help="the address of the issue it became")
-    sub = commands.add_parser("skip", help="no retrospective by itself after the run that is at work")
-    sub.add_argument("words", help="what the owner said")
-    sub.add_argument("--run", help="a run that is over, when it is not the one at work")
     args = parser.parse_args(argv)
     try:
-        {"numbers": numbers, "pages": pages, "save": save, "decide": decide, "skip": skip}.get(args.command, show)(args)
+        {"numbers": numbers, "pages": pages, "save": save, "decide": decide}.get(args.command, show)(args)
     except Refused as refusal:
         rules.emit(rules.document("retro show", "refused", message=str(refusal))) if getattr(args, "json", False) else print(f"Refused: {refusal}")
         sys.exit(2)

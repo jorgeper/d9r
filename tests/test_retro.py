@@ -282,34 +282,22 @@ class Retro(unittest.TestCase):
         self.write(folder, one(belongs="project", issue="As seen in #7."))      # it stays in this repo
         self.assertEqual(self.d9r("save")[1], 0)
 
-    def test_after_a_run_one_is_made_unless_the_owner_wants_none_and_never_twice(self):
+    def test_after_a_run_one_is_offered_with_its_limit_unless_there_is_none_to_offer(self):
         folder = self.ended()
         running.counted(self.root, folder)
-
-        def after():
-            out, code = self.d9r("numbers", "--after-run", "run-a1")
-            self.assertEqual(code, 0, out)
-            cue = retro.cue(self.root, folder)
-            self.assertEqual("STOP HERE" in out, "none by itself" in cue, (out, cue))
-            return cue
-        self.assertIn('with "after the run run-a1"', after())
-        self.assertTrue(json.loads((folder / retro.BEGUN).read_text(encoding="utf-8"))["by_itself"])
+        offer = retro.cue(self.root, folder)
+        for said in ("offer the owner one of run-a1", "10 minutes and 400,000 tokens", "Begin none before their yes"):
+            self.assertIn(said, offer)
         for line, off in (("**Retrospective after a run:** no", True), ("Retrospective after a run: off, they cost too much", True), ("Retrospective after a run: yes", False)):
             with self.subTest(line):
                 (self.root / "d9r.md").write_text(f"{test_timings.PAGE}\n{line}\n", encoding="utf-8")
-                self.assertEqual("turns it off" in after(), off)
+                self.assertEqual(retro.cue(self.root, folder), "RETROSPECTIVE: none for run-a1, since this project's page, d9r.md, turns it off. Offer none." if off else offer)
                 self.assertIn("## run-a1", self.d9r("numbers")[0])      # the owner asks: it is made
-        self.assertEqual(self.d9r("skip", "not this time")[1], 2)      # no team is at work: an older run is not meant
-        with mock.patch.object(running, "state", lambda folder: "running"):
-            self.assertIn("run-a1 gets no retrospective by itself. The next run does", self.d9r("skip", "no retrospective this time")[0])
-        self.assertIn('the owner said so for this run: "no retrospective this time"', after())
-        self.assertIn("## run-a1", self.d9r("numbers")[0])
-        other = self.ended("run-b2", at=9)
-        self.assertIn("gets one now", retro.cue(self.root, other))
-        self.d9r("numbers", "--after-run", "run-b2")
-        self.write(other)
+        with mock.patch.object(retro, "SHORT", 10 ** 6):
+            self.assertRegex(retro.cue(self.root, folder), "none for run-a1, since it is too short to learn from: it went on for .*Offer none")
+        self.write(folder)
         self.assertEqual(self.d9r("save")[1], 0)
-        self.assertIn("it has one already", retro.cue(self.root, other))
+        self.assertIn("none for run-a1, since it has one already", retro.cue(self.root, folder))
 
     def test_whoever_sees_the_end_is_told_of_it(self):
         self.ended()
@@ -317,7 +305,7 @@ class Retro(unittest.TestCase):
                 mock.patch.object(running, "cleared", lambda root: ""), mock.patch.object(running, "for_owner", lambda known: None), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             running.main(["watch"])
-        self.assertRegex(out.getvalue(), r"(?s)TEAM FINISHED.*run-a1 took.*RETROSPECTIVE: this run gets one now")
+        self.assertRegex(out.getvalue(), r"(?s)TEAM FINISHED.*run-a1 took.*RETROSPECTIVE: offer the owner one of run-a1")
 
     def test_the_smoke_test_is_recommended_something_only_when_the_numbers_say_so(self):
         limit, missed = one(about="smoke limit", belongs="project"), one(about="smoke missed", belongs="project")

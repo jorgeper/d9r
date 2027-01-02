@@ -47,8 +47,9 @@ class MadeUpProject(unittest.TestCase):
         self.assertNotEqual(run("neural-swarm", "up").returncode, 0)
 
         name = subprocess.run([*tool, "run", str(folder)], capture_output=True, text=True, check=True).stdout.strip()
-        self.assertIn("It has no retrospective", run(*D9R, "team", "status").stdout)
-        numbers = run(*D9R, "retro", "numbers", "--after-run", name).stdout
+        self.assertIn("RETROSPECTIVE: offer the owner one", run(*D9R, "team", "status").stdout)
+        self.assertNotIn("RETROSPECTIVE", run(*D9R, "team", "status").stdout)      # once: a no is not asked about again
+        numbers = run(*D9R, "retro", "numbers", name).stdout
         for about in ("smoke limit", "smoke missed"):
             self.assertIn(f'NEEDS A RECOMMENDATION with "about": "{about}"', numbers)
         self.assertIn("it filed #46 P1", numbers)

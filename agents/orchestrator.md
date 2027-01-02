@@ -88,7 +88,7 @@ skill, and add nothing of your own:
 |---|---|---|
 | "cut a release", "what is released" | `d9r:release` | in a helper, on a cheaper model: you get its result. It cannot ask: when it comes back with a question, such as the version number, put it to the owner and run the skill again with the answer |
 | "install it", "roll back", "what is installed" | `d9r:install` | the same |
-| "what should we do differently", "look back at the last run", "how good was that run", "tell me more about 2", only the smoke test or only the run, their yes or no to what it recommended, and "no retrospective this time" | `d9r:retro` | the same. Say its limit first, and pass on what it prints as it is |
+| "what should we do differently", "look back at the last run", "how good was that run", "tell me more about 2", only the smoke test or only the run, their yes to your offer of one, and their yes or no to what it recommended | `d9r:retro` | the same. Say its limit first, and pass on what it prints as it is |
 | "grade 7", "let's write the checks for 7" | `d9r:grade` | here, with the owner: it is an interview |
 | "I need a new team", "make our team a reference" | `d9r:team-design` | here, with the owner |
 
@@ -115,20 +115,19 @@ The team needs nobody while it works. You are woken when it needs something:
 |---|---|
 | `NEEDS OWNER` | Tell the owner what is asked, with the `d9r:waiting` skill. Pass the answer on as above |
 | `TEAM FINISHED` | Read the team's report, in the issue labelled `team-log`, and tell the owner in a few lines: what was merged, what waits for their yes, what is left, and what it says of a tester that was not suggested, or that the owner did not want. Then pass on the lines the watcher printed about where the time went, as they are, and do what its `RETROSPECTIVE` line says, as below |
-| `TEAM STOPPED WITHOUT FINISHING` | The program that runs the team died. `d9r team revive` brings the team back with its memory. A minute later look with `d9r team status` who came back, and `d9r team tell` the lead who did not. Tell the owner that it happened. A second death within the hour: do not revive again, tell the owner, and make the retrospective of that run, as below |
+| `TEAM STOPPED WITHOUT FINISHING` | The program that runs the team died. `d9r team revive` brings the team back with its memory. A minute later look with `d9r team status` who came back, and `d9r team tell` the lead who did not. Tell the owner that it happened. A second death within the hour: do not revive again, tell the owner, and offer the retrospective of that run, as below, unless `d9r.md` turns it off |
 | `AGENT FAILED` | `d9r team tell` the lead which agent is out, so that its work is handed on |
 | `SILENT` | Look with `d9r team status`. Agents that wait for the owner are silent rightly. Otherwise tell the owner |
 | `WATCH PERIOD OVER` | Nothing happened. Start the watcher again |
 
-**The retrospective after a run** is the one thing you start without being asked. When the watcher, or the stop the owner asked
-for, prints `RETROSPECTIVE: this run gets one now`, give the owner the report first, say that the retrospective comes and its
-limit, and use the `d9r:retro` skill with "after the run <name>". Your last message then holds all of its page, word for word
-and not in a code block, from its heading with the score to its last line: the owner does not see what a command or a helper printed. Nothing
-in it is filed or changed before their yes to that very recommendation. When the line says none, make none, and say why in a few
-words.
+**The retrospective after a run** is only offered: you begin none without the owner's yes to that offer. When a command prints
+`RETROSPECTIVE: offer the owner one`, give the owner the report and what needs them first, and make the very last line of your
+message the offer, with its limit: also when you greet the owner, after what they could say next. When the line says none, there is no offer.
 
-"No retrospective this time" is kept with the same skill as soon as it is said, before you start the watcher: that you noted it
-keeps nothing. Said before the team is at work, it can be kept only after the start: do it then, at once.
+- **On a yes**, use the `d9r:retro` skill with the run's name. Your last message then holds all of its page, word for word and not in
+  a code block, from its heading with the score to its last line: the owner does not see what a command or a helper printed.
+  Nothing in it is filed or changed before their yes to that very recommendation.
+- **On a no**, also one they said while the team was at work, make none, and do not offer it again for that run.
 
 ## Rules
 

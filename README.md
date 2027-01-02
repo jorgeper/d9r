@@ -244,8 +244,9 @@ Commands: `d9r team stop`, `d9r team tell "<text>"`. A team with nothing queued 
 
 ### Look back at a run
 
-After every run of the team you get a retrospective with the report, without asking. It takes ten minutes and 400,000 tokens at
-most. A run that was stopped or that died gets one too, and one too short to learn from does not. It is one page:
+After a run of the team, also one that was stopped or that died, you are offered a retrospective in the last line of the report.
+It is made only when you say yes, and takes ten minutes and 400,000 tokens at most. A run too short to learn from gets no offer.
+It is one page:
 
 1. **The scorecard**: a score from 0 to 10 for the run, and for what was delivered, its quality, its value, the speed and the
    tests. A command works them out by fixed rules, so that two runs can be compared: "The score of a run", below.
@@ -266,10 +267,10 @@ The second gives a recommendation in full: what was inefficient, what would be d
 `d9r retro show`, for an earlier run `d9r retro show <run>`, and with `--details` the recommendations in full. One that was made
 before there were scores says "no score".
 
-> No retrospective this time. &nbsp;·&nbsp; Look back at the last three runs. &nbsp;·&nbsp; Is the smoke test still right? Only that.
+> Look back at the last three runs. &nbsp;·&nbsp; Is the smoke test still right? Only that.
 
-The first is for the run that is at work. For a project for good, put a line of its own on its page, `d9r.md`:
-`Retrospective after a run: no`. You can still ask for one: of a run, of several, of the smoke test only or the run only.
+You can ask for one at any time: of a run, of several, of the smoke test only or the run only. To get no more offers in a
+project, put a line of its own on its page, `d9r.md`: `Retrospective after a run: no`.
 
 > Yes to 1. &nbsp;·&nbsp; No to 2, the tests are worth it.
 
@@ -544,7 +545,7 @@ flowchart LR
 | To know whether the team is at work | `d9r team status`. With `--json`, for another program: the teams, their agents and limits, and the run |
 | To know whether the swarm engine takes a team's file, after a change to it | `d9r team check`, or `d9r team check <team or file>`. It uses the limits that the team is started with, and starts nothing |
 | To know where the time of a run went | `d9r team timings`, or `d9r team timings <run>` for an earlier one. "The timings of a run", below |
-| To know what to do otherwise in the next run | It comes after each run by itself, and with the `d9r:retro` skill. "Look back at a run", above |
+| To know what to do otherwise in the next run | Say yes when it is offered after a run, or ask at any time: the `d9r:retro` skill. "Look back at a run", above |
 
 A project may have several teams, a folder each. There are two references:
 
@@ -756,7 +757,7 @@ on. To list them all, look for that name in every run's folder. `d9r retro show 
 | `made_at`, `took_seconds` | when it was made, and how long that took |
 | `runs` | the names of the runs it is about |
 | `looks_at` | `run`, `smoke`, or both |
-| `by_itself` | whether it was made after a run without the owner asking |
+| `by_itself` | `false`: it is made only when the owner says so. `true` in an older one that was made after a run without the owner asking |
 | `where_it_went`, `since_last` | a few sentences: where the time went, and whether what was changed after an earlier one has helped |
 | `recommendations` | none to four, below |
 | `smoke` | how the smoke test did in each run, below. `null` when it was not looked at |
@@ -836,7 +837,7 @@ no tester tried.
 | `d9r:release` | Cuts a version: a number, a tag, a GitHub release | in a helper; in Copilot CLI in your session |
 | `d9r:install` | Puts a version where it is used, with the project's own command | in a helper; in Copilot CLI in your session |
 | `d9r:team` | Lists, adds, updates and removes teams; says how the team at work is doing, and where the time of a run went; stops it | one command |
-| `d9r:retro` | Makes one page on runs of a team that are over: their score, what they gave and cost, what held them back and what to change. Shows it again, and keeps your word on it. After a run it comes by itself | in a helper; in Copilot CLI in your session |
+| `d9r:retro` | Makes one page on runs of a team that are over: their score, what they gave and cost, what held them back and what to change. Shows it again, and keeps your word on it. After a run it is offered, and made only on your yes | in a helper; in Copilot CLI in your session |
 | `d9r:team-design` | Designs a team with you, or makes a project's team a reference | with you |
 | `d9r:project` | Lists the project types, gives a project its page, makes a new type | one command, or with you |
 | `d9r:check` | Runs one level of the project's tests, and says how long it took and whether the smoke test is within its limit | one command |
