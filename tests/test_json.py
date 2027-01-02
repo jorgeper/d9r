@@ -22,6 +22,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts
 
 import board      # noqa: E402
 import running    # noqa: E402
+import timings    # noqa: E402
 
 
 def node(number, title, labels=(), comment=None, state="OPEN", reason=None, repo="acme/shop"):
@@ -501,7 +502,7 @@ class TeamStatus(Commands):
         doc, code = self.json("status", "--json", team=True)
         run = doc["run"]
         self.assertEqual((doc["at_work"], code, sorted(run)), (True, 0, sorted(
-            ["name", "state", "started_at", "last_sign_at", "minutes_left", "tokens", "agents", "trouble"])))
+            ["name", "state", "being_stopped", "started_at", "last_sign_at", "minutes_left", "tokens", "agents", "trouble"])))
         self.assertEqual((run["name"], run["state"], run["minutes_left"], run["tokens"]), ("run-a1", "running", 154, 5200000))
         self.assertEqual((run["started_at"], run["last_sign_at"]), (running.stamp(t - 3600), running.stamp(t - 60)))
         self.assertRegex(run["started_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
@@ -536,7 +537,7 @@ class TeamStatus(Commands):
 
     def test_a_run_that_ended_and_one_that_died_have_the_same_fields(self):
         t = time.time()
-        fields = sorted(["name", "state", "started_at", "last_sign_at", "minutes_left", "tokens", "agents", "trouble"])
+        fields = sorted(["name", "state", "being_stopped", "started_at", "last_sign_at", "minutes_left", "tokens", "agents", "trouble"])
         folder = self.run_of_the_team("run-b2", [(t - 7200, None, "run_start", None),
                                                  (t - 7000, "lead", "turn_end", json.dumps({"tokens": 500})),
                                                  (t - 6000, None, "run_done", "{}")], status={"lead": {"state": "done"}})
@@ -551,6 +552,17 @@ class TeamStatus(Commands):
         doc, _ = self.json("status", "--json", team=True)
         self.assertEqual((doc["at_work"], sorted(doc["run"]), doc["run"]["name"], doc["run"]["state"]), (False, fields, "run-c3", "dead"))
         self.assertIn("Its last run, run-c3, stopped without ending, 0 min ago: `d9r team revive` brings it back", self.d9r("status", team=True)[0])
+
+    def test_a_run_that_is_being_stopped_is_told_from_one_that_died(self):
+        folder = self.run_of_the_team("run-d4", [(time.time() - 300, None, "run_start", None)])
+        for alive, how in ((True, "running"), (False, "dead")):
+            with self.subTest(how):
+                running.alive = lambda pid: alive
+                with timings.alone(folder / "stop.lock"):
+                    doc, _ = self.json("status", "--json", team=True)
+                    self.assertIn("is being stopped just now", self.d9r("status", team=True)[0])
+                self.assertEqual((doc["run"]["state"], doc["run"]["being_stopped"], doc["at_work"]), (how, True, alive))
+                self.assertFalse(self.json("status", "--json", team=True)[0]["run"]["being_stopped"])
 
     def test_a_refusal(self):
         def nowhere():

@@ -664,9 +664,10 @@ order, each with its `step` and its `status`: `done`, `next` or `later`. A step 
 |---|---|
 | `teams` | the project's teams. Each has its `name`; `agents`, each with `name`, `program`, `model` and `tokens`, its limit, as `team.yaml` has them; and `limits` for one run: `tokens` and `minutes`. What a `team.yaml` does not say, or what could not be read of it, is `null` |
 | `at_work` | whether a team is at work for this project |
-| `run` | the run that is at work, or else the last one, or `null` when there never was one. The same fields whatever its `state`: `running`, `ended`, or `dead`, which is stopped without ending |
+| `run` | the run that is at work, or else the last one, or `null` when there never was one. The same fields whatever its `state`: `running`, `ended`, or `dead`, which is stopped without ending. A run that `d9r team stop` is ending just now can look `dead` for a moment: `being_stopped` tells it from one that died |
 
-A run has `name`, the engine's own id of it; `started_at`; `last_sign_at`; `minutes_left`, while it runs;
+A run has `name`, the engine's own id of it; `being_stopped`, whether `d9r team stop` is ending it just now;
+`started_at`; `last_sign_at`; `minutes_left`, while it runs;
 `tokens`, what was used so far, as the engine's record had it when an agent last began or ended a turn; `agents`, each with
 `name`, `state` (the engine's own word), `turns`, those that were finished, `tokens`, its own part of them, and
 `last_seen_at`; and `trouble`, each with `at`, `agent` and `what`.
