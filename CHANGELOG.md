@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0 - 2027-01-01
+
 - The retrospective of a run is one page now, and its first line is a score from 0 to 10, worked out by fixed rules. Under it: a
   scorecard, what you got and paid, what the tests got you, what held the run back, and what to change, fastest first. Ask "tell
   me more about 2", or use `d9r retro show --details`, for a recommendation in full. A run that no tester tried gets no overall
