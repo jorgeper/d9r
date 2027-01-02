@@ -410,6 +410,9 @@ def show(args):
         print("The team is not at work: nothing is running for this project.")
         if it:
             how, since = it["state"], age(t - it["_last_sign"])
+            if how == "dead" and being_stopped(last):
+                print(f"Its last run, {it['name']}, is being stopped just now, with `d9r team stop`.")
+                return
             print(f"Its last run, {it['name']}, " + (f"finished {since} ago." if how == "ended" else
                   f"stopped without ending, {since} ago: `d9r team revive` brings it back, `d9r team stop` ends it."))
             if uncounted(last):
@@ -564,6 +567,15 @@ def sweep(run_id):
         f" Could not stop {len(kept)}, by number: {', '.join(kept)}." if kept else "")
 
 
+def being_stopped(folder):
+    """Is `d9r team stop` at work on this run? Its main process may be gone then, before its end is recorded. A stop that
+    was cut off is not at work: the system lets go of its lock."""
+    if not (folder / "stop.lock").exists():
+        return False
+    with timings.alone(folder / "stop.lock", wait=False) as free:
+        return not free
+
+
 def coming_back(folder):
     """Is the engine bringing this run back? Its mark for that, .resuming, is there until the new main process has
     recorded that the run goes on. When that process died before it did, the mark is left over, and means nothing."""
@@ -609,19 +621,22 @@ def stop(args):
     now = one(root, args.run, ("running", "dead"))
     if not now:
         raise Refused("The team is not at work for this project." if not args.run else f"This project has no run {args.run}.")
-    if state(now) == "ended":
-        raise Refused(f"{now.name} has ended already.")
-    ended = "died" if state(now) == "dead" else "stopped"
-    if ended == "stopped":
-        engine()
-        run(ENGINE, "stop", now.name)
-        for _ in range(20):
-            if state(now) == "ended":
-                break
-            time.sleep(1)
-    if state(now) != "ended":          # on Windows the stop kills the main process, and records no end
-        print(sweep(now.name), flush=True)
-        in_engine(now.name, ended)
+    with timings.alone(now / "stop.lock", wait=False) as mine:      # until the end is recorded: being_stopped() asks for it
+        if state(now) == "ended":
+            raise Refused(f"{now.name} has ended already.")
+        if not mine:
+            raise Refused(f"{now.name} is being stopped already, by an earlier stop. Look with `d9r team status` in a minute.")
+        ended = "died" if state(now) == "dead" else "stopped"
+        if ended == "stopped":
+            engine()
+            run(ENGINE, "stop", now.name)
+            for _ in range(20):
+                if state(now) == "ended":
+                    break
+                time.sleep(1)
+        if state(now) != "ended":          # on Windows the stop kills the main process, and records no end
+            print(sweep(now.name), flush=True)
+            in_engine(now.name, ended)
     print(f"The team has stopped: {now.name} has ended. What was pushed is on GitHub. " + cleared(root))
     print(where_it_went(root, now))
     print(its_retrospective(root, now))
@@ -649,6 +664,8 @@ def revive(args):
                       + (f" Its last run, {last[0].name}, has ended. To bring it back all the same: d9r team revive {last[0].name}" if last else ""))
     with timings.alone(was / "revive.lock", wait=False) as mine:
         back = not mine or coming_back(was)      # before the state: a run that came back in between is running
+        if being_stopped(was):
+            raise Refused(f"{was.name} is being stopped, with `d9r team stop`. Nothing was changed.")
         if state(was) == "running":
             raise Refused(f"{was.name} is running.")
         if back:
@@ -663,13 +680,20 @@ def revive(args):
 
 def trouble(folder):
     how = state(folder)
+    if how == "dead":
+        if being_stopped(folder):
+            return None      # its end is recorded in a moment, and the next look says it
+        how = state(folder)      # a stop may have recorded it just now
     if how == "ended":
         db = events(folder)
         try:
             row = db.execute("select data from events where type = 'run_done' order by id desc limit 1").fetchone()
         finally:
             db.close()
-        return "TEAM FINISHED: " + (row[0][:200] if row and row[0] else "")
+        fields = json.loads(row[0]) if row and row[0] else {}
+        asked = fields.get("outcome") == "stopped" and fields.get("ended") != "died"
+        return "TEAM FINISHED: " + ("it was stopped on request, and is not to be brought back. " if asked else "") + (
+            row[0][:200] if row and row[0] else "")
     if how == "dead":
         return "TEAM STOPPED WITHOUT FINISHING: its main process is gone. d9r team revive brings it back"
     db = events(folder)
