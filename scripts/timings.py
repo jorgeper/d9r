@@ -273,7 +273,7 @@ class Issues:
                 continue
             label = event["label"]["name"]
             what = {rules.QUEUED: "queued", rules.IN_PROGRESS: "started", rules.READY: "ready", rules.NEEDS_OWNER: "owner",
-                    rules.ACCEPTED: "accepted", BLOCKED: "blocked", rules.NO_TESTER: "untested"}.get(label)
+                    rules.ACCEPTED: "accepted", BLOCKED: "blocked", rules.NO_TESTER: "untested", rules.IN_A_ROW: "in a row"}.get(label)
             if what:
                 self.add(number, at, what, on=on)
             elif label in self.names and on:
@@ -420,12 +420,12 @@ class Issues:
 def standing(happenings, at):
     """Where an issue stood at a moment."""
     now = {"queued": False, "started": False, "ready": False, "owner": False, "blocked": False, "over": False,
-           "untested": False, "review": None, "test": None}
+           "untested": False, "in a row": False, "review": None, "test": None}
     for what in happenings:
         if what["at"] > at:
             break
         kind = what["what"]
-        if kind in ("queued", "started", "ready", "owner", "blocked", "untested"):
+        if kind in ("queued", "started", "ready", "owner", "blocked", "untested", "in a row"):
             now[kind] = what["on"]
         elif kind == "asked":
             now[what["kind"]] = "asked"
@@ -458,6 +458,26 @@ def waits_for(now):
     if now["review"] == "passed":      # the test comes after the review, for an issue that gets one
         return "merge" if now["test"] == "passed" or now["untested"] else "test"
     return UNKNOWN
+
+
+def rows_before(issues):
+    """{number: when the last of the issues that went before it in the owner's row was done}. The owner says with a go that some
+    issues are built one after the other: until then an issue of the row waits since that was ordered, and not for the team."""
+    def begun(number):
+        return first(issues[number]["happenings"], float("-inf"), float("inf"), "started") or float("inf")
+
+    def done(number):
+        """When it was out of the way of the next one: merged, closed, or out of the row."""
+        in_work = False
+        for what in issues[number]["happenings"]:
+            now = standing(issues[number]["happenings"], what["at"])
+            goes_on = now["in a row"] and now["building"] and not now["over"]
+            if in_work and not goes_on:
+                return what["at"]
+            in_work = goes_on
+        return float("inf")
+    row = [number for number, it in issues.items() if any(what["what"] == "in a row" for what in it["happenings"])]
+    return {number: max((done(other) for other in row if other != number and begun(other) < begun(number)), default=None) for number in row}
 
 
 # The agents' time
@@ -570,7 +590,7 @@ def rounds_of(number, it, issues, worked):
 
     def begin(kind, who, asked_at=None, began_at=None):
         found.append({"issue": number, "kind": kind, "who": who, "asked_at": asked_at, "began_at": began_at,
-                      "ended_at": None, "result": None, "faults": None, "commit": None, "commit_from": None})
+                      "ended_at": None, "result": None, "faults": None, "commit": None, "commit_from": None, "again_after": None})
         return found[-1]
 
     def built(at):
@@ -595,8 +615,8 @@ def rounds_of(number, it, issues, worked):
             passed = at if what["result"] == "passed" else None
             if what["result"] == "failed" and not build:
                 build = begin("build", issues.developer(number, at), asked_at=at)
-                build["after"] = what["kind"]
-            elif what["result"] == "passed" and build and build.get("after") == what["kind"]:
+                build["again_after"] = what["kind"]
+            elif what["result"] == "passed" and build and build["again_after"] == what["kind"]:
                 built(at)
                 build = None
         elif kind == "merged":
@@ -605,7 +625,6 @@ def rounds_of(number, it, issues, worked):
             begin("merge", issues.developer(number, at), asked_at=passed).update(
                 ended_at=at, result="merged", commit=it.get("head"), commit_from="merge" if it.get("head") else None)
     for entry in found:
-        entry.pop("after", None)
         if entry["began_at"] is None and entry["who"]:
             others = [other for other in found if other is not entry and other["who"] == entry["who"]]
             shared = entry["kind"] == "test" and any(
@@ -634,14 +653,15 @@ def rounds_of(number, it, issues, worked):
     return found
 
 
-def time_of_issue(it, number, record, worked):
-    """All of an issue's time in the run: worked on, and by whom, or waiting, and for what."""
+def time_of_issue(it, number, record, worked, before_it=None):
+    """All of an issue's time in the run: worked on, and by whom, or waiting, and for what. before_it: when the last of those
+    that the owner ordered to go before it was done."""
     spans, before = [], None
     its_work = [(span["from"], span["to"], agent) for agent, mine in worked.items() for span in mine if span["issue"] == number]
     for stretch in record["stretches"]:
         if before is not None and standing(it["happenings"], before)["active"]:
-            spans.append({"from": before, "to": stretch["from"], "state": "waiting", "by": None, "for": "run"})
-        points = {what["at"] for what in it["happenings"]} | {at for start, end, _ in its_work for at in (start, end)}
+            spans.append({"from": before, "to": stretch["from"], "state": "waiting", "by": None, "for": "run", "ordered": False})
+        points = {what["at"] for what in it["happenings"]} | {before_it or 0} | {at for start, end, _ in its_work for at in (start, end)}
         cuts = sorted({stretch["from"], stretch["to"]} | {at for at in points if stretch["from"] < at < stretch["to"]})
         for start, end in zip(cuts, cuts[1:]):
             middle = (start + end) / 2
@@ -649,8 +669,9 @@ def time_of_issue(it, number, record, worked):
             if not now["active"]:
                 continue
             by = sorted({agent for from_, to, agent in its_work if from_ <= middle < to})
-            spans.append({"from": start, "to": end, "state": "working" if by else "waiting", "by": by or None,
-                          "for": None if by else waits_for(now)})
+            why = None if by else waits_for(now)
+            spans.append({"from": start, "to": end, "state": "working" if by else "waiting", "by": by or None, "for": why,
+                          "ordered": why in ("agent", "issue") and not now["building"] and now["in a row"] and middle < (before_it or 0)})
         before = stretch["to"]
     return joined(spans)
 
@@ -909,16 +930,17 @@ def whole(folder, db, how, root):
             took = activities.seconds(doing(number, entry["who"], entry["began_at"], entry["ended_at"] or end)) if entry["who"] and entry["began_at"] else None
             entry.update(working_seconds=None if took is None else sum(took.values()), activity_seconds=took)
 
-    listed = []
+    listed, before = [], rows_before(everything)
     for number, it in issues.all.items():
-        happened, its = it["happenings"], time_of_issue(it, number, record, worked)
+        happened, its = it["happenings"], time_of_issue(it, number, record, worked, before.get(number))
+        labels = [label["name"] for label in from_hub["issues"].get(number, {}).get("labels", {}).get("nodes", [])]
         passed = {kind: max((entry["ended_at"] for entry in rounds[number] if entry["kind"] == kind and entry["result"] == "passed"), default=None) for kind in KINDS}
         merged = first(happened, begin, end, "merged")
         if standing(happened, end)["untested"] and all(entry["kind"] != "test" for entry in rounds[number]):
             del passed["test"]
         queued = max((what["at"] for what in happened if what["what"] == "queued" and what["on"]), default=None)
         listed.append({
-            "number": number, "title": it["title"], "pull": it["pull"], "developer": issues.developer(number, end),
+            "number": number, "title": it["title"], "priority": rules.priority(labels), "pull": it["pull"], "developer": issues.developer(number, end),
             "started_before": standing(happened, begin)["building"],
             "queued_at": queued, "started_at": first(happened, begin, end, "started"),
             "ready_for_review_at": first(happened, begin, end, "asked"),
@@ -926,8 +948,11 @@ def whole(folder, db, how, root):
             "accepted_at": first(happened, begin, end, "accepted"), "merged_at": merged,
             "commit": it.get("head") if merged else None, "merged_as": it.get("merged_as") if merged else None,
             "had_tester": tried[number],
+            "no_tester_from": None if rules.NO_TESTER not in labels else "owner" if rules.OWNER_CHOSE in labels else "suggestion",
             "lines": dict(zip(("added", "removed"), it["lines"])) if it.get("lines") else None,
-            "working_seconds": totals(its, "working"), "waiting_seconds": waited(its), "activity_seconds": activities.seconds(doing(number)),
+            "working_seconds": totals(its, "working"), "waiting_seconds": waited(its),
+            "ordered_wait_seconds": round(sum(span["to"] - span["from"] for span in its if span["ordered"])) if on_github else None,
+            "activity_seconds": activities.seconds(doing(number)),
             "rounds": [{key: value for key, value in entry.items() if key != "issue"} for entry in rounds[number]], "spans": its})
 
     merged = [it["number"] for it in sorted(listed, key=lambda it: it["merged_at"] or 0) if it["merged_at"]]
@@ -1101,6 +1126,9 @@ def lines(doc):
     going = [it for it in doc["issues"] if not it["merged_at"] and it["working_seconds"]] if doc["state"] == "running" else []
     if going:
         out.append("Not merged yet: " + "; ".join(f"#{it['number']}, worked on for {long(it['working_seconds'])}" for it in going) + ".")
+    ordered = [f"#{it['number']} {long(it['ordered_wait_seconds'])}" for it in doc["issues"] if it.get("ordered_wait_seconds")]
+    if ordered:
+        out.append(f"Waited since the owner ordered to build them in a row, which is a part of the waits above: {', '.join(ordered)}.")
     if doc.get("activity_seconds"):
         out.append(f"What the agents did, {doc['activities_are']}: {did(doc['activity_seconds'])}.")
     odd = stands_out(doc)
