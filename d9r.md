@@ -21,9 +21,13 @@ one, and with `--write` it writes the time here.
 
 | Level | Command | It takes |
 |---|---|---|
-| **Unit tests** | `python -m unittest discover tests` | 63 seconds, measured 2027-01-01 |
-| **Smoke test**: does it still load | `python tests/smoke.py` | 1 second, measured 2027-01-01 |
-| **Full test**: everything | `python -m unittest discover tests`, then `python tests/smoke.py` | 62 seconds, measured 2027-01-01 |
+| **Unit tests**: the test files near the change | `python tests/run.py <the test files>` | 6 seconds, measured 2027-01-01 |
+| **Smoke test**: everything, and does it still load | `python tests/run.py`, then `python tests/smoke.py` | 21 seconds, measured 2027-01-01 |
+| **Full test**: the same | `python tests/run.py`, then `python tests/smoke.py` | 19 seconds, measured 2027-01-01 |
+
+While building, name the test file of each script that changed, and of what uses it: `d9r check unit tests/test_check.py` for
+`scripts/check.py`. `tests/run.py` finds every `tests/test*.py` by itself and runs several at a time, so a test never counts on
+another one, on a folder or a name that another could use, or on how long something takes.
 
 Every change brings its own unit tests, and a fix brings a test that fails without it. No test calls GitHub, asks a model,
 or reads or changes what is installed on this machine. What a page tells an agent cannot be tested this way: it is tried,

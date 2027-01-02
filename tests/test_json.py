@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -446,6 +447,7 @@ class TeamStatus(Commands):
         (folder / "harness.pid").write_text("4242", encoding="utf-8")
         (folder / "status.json").write_text(json.dumps(status or {}), encoding="utf-8")
         db = sqlite3.connect(folder / "events.db")
+        db.execute("pragma synchronous = off")      # as in test_timings.py
         db.execute("create table events (id integer primary key, ts real, agent text, type text, data text)")
         db.executemany("insert into events (ts, agent, type, data) values (?, ?, ?, ?)", events)
         db.commit()
@@ -485,6 +487,9 @@ class TeamStatus(Commands):
     def test_a_team_at_work(self):
         self.team()
         t = time.time()
+        clock = mock.patch.object(time, "time", lambda: t)      # seconds are compared here, and a busy machine may take some
+        clock.start()
+        self.addCleanup(clock.stop)
         self.run_of_the_team("run-a1", [
             (t - 3600, None, "run_start", None),
             (t - 3000, "lead", "turn_end", json.dumps({"tokens": 1840000})),

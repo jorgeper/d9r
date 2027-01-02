@@ -152,6 +152,7 @@ def write_run(folder, root, record, begin=T):
     (folder / "swarm.json").write_text(json.dumps({"name": "factory", "agents": []}), encoding="utf-8")
     (folder / "state.json").write_text(json.dumps({"agents": {"dev-1": {"tokens": 3000}}}), encoding="utf-8")
     with contextlib.closing(sqlite3.connect(folder / "events.db")) as db:
+        db.execute("pragma synchronous = off")      # waiting for the disk was half the time of these tests, and a made-up run may be lost
         db.execute("create table events (id integer primary key, ts real, agent text, type text, data text)")
         db.execute("create table messages (id integer primary key, ts real, sender text, recipient text, text text, expect_reply integer)")
         db.executemany("insert into events (ts, agent, type, data) values (?, ?, ?, ?)",
@@ -162,6 +163,22 @@ def write_run(folder, root, record, begin=T):
     return folder
 
 
+START = subprocess.run
+
+
+def start(command, **given):
+    """subprocess.run, but git is not started in a folder that is in no repo, as the made-up project is in most tests. It says the
+    same there each time, and to ask it took most of the time of these tests. In a repo it is git itself."""
+    if command[0] == "git" and "init" not in command:
+        folder = pathlib.Path(command[2] if command[1] == "-C" else given.get("cwd") or ".").resolve()
+        if not any((its / ".git").exists() for its in (folder, *folder.parents)):
+            done = subprocess.CompletedProcess(command, 128, "", "fatal: not a git repository (or any of the parent directories): .git\n")
+            if given.get("check"):
+                done.check_returncode()
+            return done
+    return START(command, **given)
+
+
 class Timings(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -170,7 +187,8 @@ class Timings(unittest.TestCase):
         (self.root / "d9r.md").write_text(PAGE, encoding="utf-8")
         self.alive = False
         for patch in (mock.patch.object(running, "RUNS", self.root.parent / "runs"), mock.patch.object(running, "project", lambda: self.root),
-                      mock.patch.object(running, "alive", lambda pid: self.alive), mock.patch.object(board, "gh", GitHub())):
+                      mock.patch.object(running, "alive", lambda pid: self.alive), mock.patch.object(board, "gh", GitHub()),
+                      mock.patch.object(subprocess, "run", start)):
             patch.start()
             self.addCleanup(patch.stop)
         self.addCleanup(self.folder.cleanup)
@@ -202,6 +220,12 @@ class Timings(unittest.TestCase):
     @staticmethod
     def waits(its):
         return [(span["from"], span["to"], span["for"]) for span in its["spans"] if span["state"] == "waiting"]
+
+    def test_outside_a_repo_git_says_what_its_stand_in_says(self):
+        for command in (["git", "-C", str(self.root), "rev-list", "-1", "HEAD"], ["git", "rev-parse", "--git-common-dir"]):
+            its, real = (run(command, cwd=self.root, capture_output=True, text=True) for run in (start, START))
+            self.assertEqual((its.returncode, its.stdout), (real.returncode, real.stdout))
+            self.assertRaises(subprocess.CalledProcessError, start, command, cwd=self.root, check=True)
 
     def test_every_round_has_its_own_times_also_when_a_review_and_a_test_go_on_at_once(self):
         doc = self.count(story().add(36, None, "run_done", stopped=False, outcome="quiescent"))
