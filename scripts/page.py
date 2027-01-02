@@ -1,4 +1,5 @@
-"""The page of a retrospective, from what was kept of it: five sections in markdown, with the columns of its tables lined up.
+"""The page of a retrospective, from what was kept of it: five sections in markdown, with the columns of its tables lined up,
+and a last line on how long it took to make.
 
 Nothing is worked out here but sums, and nothing is made up: what was not kept is said to be not known. A text that a model
 wrote has a limit for its cell, so that no line is wider than WIDE. README.md, "Look back at a run", says what is on it.
@@ -11,6 +12,7 @@ from score import counted, million
 from timings import JOINT, long
 
 WIDE = 120
+MINUTES = 10      # the limit of one retrospective. skills/retro/SKILL.md says it before it starts
 WHERE = {"orders": "My orders", "handbook": "Handbook", "d9r.md": "d9r.md", "team": "Team", "protocol": "Protocol"}      # what can be changed
 ANSWERS = ("yes", "maybe", "no")
 WHY = 88                                                 # characters, of why one of them held the run back or did not
@@ -43,6 +45,13 @@ def mark(score):
     return "?" if score is None else "10" if score == 10 else f"{score:.1f}"
 
 
+def making(doc):
+    """How long it took to make, to the second: in whole minutes one just over its limit would look as if it had kept it."""
+    took = doc["took_seconds"]
+    return (f"Making this retrospective took {f'{took // 60} min ' * (took >= 60)}{took % 60} s, "
+            f"{'over' if took > MINUTES * 60 else 'within'} its limit of {MINUTES} minutes.")
+
+
 def page(doc):
     """A retrospective as the owner reads it: [line]."""
     card, runs = doc.get("scorecard"), doc["runs"]
@@ -66,7 +75,7 @@ def page(doc):
     out += ["", "## 3. What the tests got me" + (f": {score['tests']}" if card else ""), *checks(doc, card)]
     out += ["", "## 4. What held it back", "", *(table(("Where", "Held it back?", "Why"), [(WHERE[its["where"]], its["answer"], cut(its["why"], WHY)) for its in card["held_back"]])
                                              if card else ["Not known."])]
-    return [*out, "", "## 5. What to change, fastest first", "", *changes(doc)]
+    return [*out, "", "## 5. What to change, fastest first", "", *changes(doc), "", making(doc)]
 
 
 def paid(card):
