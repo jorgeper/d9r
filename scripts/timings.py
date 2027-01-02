@@ -33,6 +33,7 @@ FILE = "timings.json"
 UNKNOWN = "not known"
 MANY = 4            # a suite that ran this often for one issue stands out
 LATER = 120         # seconds without a sign of life, before the end was written: nobody was there to see it
+AROUND = 10         # seconds that a check may begin before or after the call, or the run, that it is of
 NEAR = 300          # seconds between a comment and a label that say the same result
 KINDS = ("review", "test")
 CHECKS = {"reviewer": "review", "tester": "test"}
@@ -724,32 +725,68 @@ def commands(page):
     return found
 
 
-def suites(record, have, worked, merged=(), limit=check.LIMIT):
-    """How often the smoke test and the full test ran, and how long. One call counts at the highest level it holds;
-    where both levels have the same command, as the smoke test. An issue that was merged without a full test that could be
-    recognised is named: it is not known that there was none."""
+def recorded(record, kept, going):
+    """The checks of this run that `d9r check` kept a record of, as runs of their level, and the calls of the agents that they were
+    found in. A record that names no agent of the run is somebody else's, unless an agent's own call fits it. going: whether the
+    run is, and with it perhaps a check that has no end yet."""
+    import running      # which needs this page itself
+    calls = [(call, levels) for call in record["calls"] if (levels := {activities.checked(words, call["printed"]) for words in call["ran"]} - {None})]
+    runs, of = [], {}
+    for one in sorted(kept, key=lambda one: one["agent"] not in record["agents"]):
+        at, level, named = one["started_at"], one["level"], one["agent"] in record["agents"]
+        if level not in ("smoke", "full") or not any(stretch["from"] - AROUND <= at <= stretch["to"] + AROUND for stretch in record["stretches"]):
+            continue
+        fits = [call for call, levels in calls if level in levels and (call["agent"] == one["agent"] or not named and not of.get(id(call)))
+                and call["at"] - AROUND <= at <= (call["to"] or float("inf")) + AROUND]
+        call = min(fits, key=lambda call: abs(call["at"] - at), default=None)
+        if not call and not named:
+            continue
+        if call:
+            of.setdefault(id(call), named)
+        ended, its = one["ended_at"], {"passed": one["passed"], "test_seconds": one["seconds"], "code": one["code"], "failed_tests": one["failed_tests"]}
+        goes_on = not ended and going and running.alive(one["pid"])
+        runs.append({"level": level, "at": at, "agent": call["agent"] if call else one["agent"], "times": 1,
+                     "seconds": round(ended - at, 1) if ended else round(call["to"] - at, 1) if call and call["to"] and not goes_on else None,
+                     **its, "by_hand": 0, "cut_off": None if goes_on else not ended})
+    return runs, set(of)
+
+
+def suites(record, have, worked, merged=(), limit=check.LIMIT, kept=(), going=False):
+    """How often the smoke test and the full test ran, and how long. What `d9r check` kept a record of is counted from that.
+    The rest is found in the calls of the agents, where one call counts at the highest level it holds; where both levels have
+    the same command, as the smoke test. An issue that was merged without a full test that could be recognised is named: it is
+    not known that there was none."""
     have = {level: have[level] for level in ("smoke", "full")}
     look = {level: [each for command in its for each in activities.wanted(command)] for level, its in have.items()}
     if have["full"] == have["smoke"]:
         look["full"] = []
     found = {level: {"command": its or None, "runs": [] if its else None} for level, its in have.items()}
     smoke = []      # every result of it, also of one that is counted as a part of a full test
+    runs, known = recorded(record, kept, going)
+    for run in runs:
+        its = found[run.pop("level")]
+        run["issue"] = about(worked, run["agent"], run["at"])
+        its["runs"] = [*(its["runs"] or []), run]
+        smoke += [run] if its is found["smoke"] and run["passed"] is not None else []
     for call in record["calls"]:
         ran = call["ran"]
-        times = {level: min((sum(activities.same(words, *each) for words in ran) for each in its), default=0) for level, its in look.items()}
-        for words in ran:
+        by_hand = {level: min((sum(activities.same(words, *each) for words in ran) for each in its), default=0) for level, its in look.items()}
+        times = dict(by_hand)
+        for words in ran if id(call) not in known else ():
             level = activities.checked(words, call["printed"])
             if level in times:
                 times[level] += 1
         level = "full" if times["full"] else "smoke" if times["smoke"] else None
-        said = results(call["printed"]) if level else {}
+        said = results(call["printed"]) if level and id(call) not in known else {}
         if level:
             issue = about(worked, call["agent"], call["at"])
             smoke += [{**said["smoke"], "at": call["at"], "issue": issue}] if "smoke" in said else []
             found[level]["runs"] = found[level]["runs"] or []
             found[level]["runs"].append({"at": call["at"], "agent": call["agent"], "issue": issue, "times": times[level],
                                          "seconds": round(call["to"] - call["at"], 1) if call["to"] else None,
-                                         **(said.get(level) or NOT_SAID)})
+                                         **(said.get(level) or NOT_SAID), "by_hand": by_hand[level], "cut_off": None})
+    for its in (smoke, *(its["runs"] or [] for its in found.values())):
+        its.sort(key=lambda one: one["at"])
     seen = found["full"]["runs"]
     unseen = [number for number in merged if all(run["issue"] != number for run in seen)] if seen is not None else None
     for its in found.values():
@@ -757,6 +794,8 @@ def suites(record, have, worked, merged=(), limit=check.LIMIT):
         if its is found["full"] and unseen and not runs:
             runs = None
         its["times"] = sum(run["times"] for run in runs) if runs is not None else None
+        its["by_hand"] = sum(run["by_hand"] for run in runs) if runs is not None else None
+        its["cut_off"] = sum(bool(run["cut_off"]) for run in runs) if runs is not None else None
         its["seconds"] = round(sum(run["seconds"] or 0 for run in runs)) if runs is not None and any(run["seconds"] is not None for run in runs) else None
         its["seconds_not_known_for"] = sum(run["seconds"] is None for run in runs) if runs is not None else None
     took = [one["test_seconds"] for one in smoke if one["passed"]]
@@ -957,7 +996,7 @@ def whole(folder, db, how, root):
 
     merged = [it["number"] for it in sorted(listed, key=lambda it: it["merged_at"] or 0) if it["merged_at"]]
     last = last_of(listed, worked, begin) if how != "running" else None
-    tests = suites(record, tests, worked, merged, check.limit_of(page or ""))
+    tests = suites(record, tests, worked, merged, check.limit_of(page or ""), check.records(root, begin - AROUND, end + AROUND), how == "running")
     team = team_of(swarm, root, begin)
     agents = []
     for name, facts in record["agents"].items():
@@ -1151,9 +1190,13 @@ def stands_out(doc):
                        + ", ".join(f"#{number}" for number in dict.fromkeys(number for number, _ in late)) + ")")
     for level, its in doc["suites"].items():
         per = added({run["issue"]: run["times"]} for run in its["runs"] or [] if run["issue"])
-        many = [f"{times} times for #{number}" for number, times in sorted(per.items(), key=lambda pair: -pair[1]) if times >= MANY]
+        typed = added({run["issue"]: run.get("by_hand", 0)} for run in its["runs"] or [])
+        many = [f"{times} times for #{number}" + (f" ({typed[number]} of them typed by hand)" if typed[number] else "")
+                for number, times in sorted(per.items(), key=lambda pair: -pair[1]) if times >= MANY]
         if many:
             odd.append(f"the {level} test ran " + ", ".join(many[:3]) + (f", and {MANY} times or more for {len(many) - 3} others" if many[3:] else ""))
+        if its.get("cut_off"):
+            odd.append(f"the {level} test was cut off {its['cut_off']} time{'s' * (its['cut_off'] > 1)}")
     again = {it["number"]: sum(entry["result"] == "failed" for entry in it["rounds"]) for it in doc["issues"]}
     often = [f"#{number} ({times} times)" for number, times in sorted(again.items(), key=lambda pair: -pair[1]) if times > 1]
     if often:

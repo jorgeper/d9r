@@ -9,6 +9,7 @@ import json
 import os
 import pathlib
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -19,6 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts
 
 import activities # noqa: E402
 import board      # noqa: E402
+import check      # noqa: E402
 import running    # noqa: E402
 import team       # noqa: E402
 import timings    # noqa: E402
@@ -525,6 +527,74 @@ class Timings(unittest.TestCase):
                 self.assertEqual((run["passed"], run["test_seconds"], run["code"], run["failed_tests"]), (False, 60.5, full[1], ["Cart.test_total", "a b"]))
                 self.assertEqual((run["smoke_let_it_through"], run["smoke_passed_before"]), said)
 
+    def test_a_check_that_prints_a_lot_is_known_though_the_log_keeps_only_the_beginning(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (self.root / "d9r.md").write_text(PAGE.replace("\n\n", "\n\n## Check it\n\n", 1).replace(
+            "the two above, one after the other", "`python -m unittest discover tests`, then `python tests/smoke.py`"), encoding="utf-8")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        (self.root / "tests").mkdir()
+        (self.root / "tests" / "smoke.py").write_text("print('a line of the smoke test\\n' * 500)", encoding="utf-8")
+        (self.root / "tests" / "test_cart.py").write_text(
+            "import unittest\n\n\nclass Cart(unittest.TestCase):\n    def test_total(self):\n        print('a line of a test\\n' * 500)\n        self.fail()\n", encoding="utf-8")
+        record = story()
+        for minute, level in ((12, "smoke"), (14, "full")):
+            out = io.StringIO()
+            with (contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), mock.patch.object(check.time, "time", side_effect=[T + minute * 60 + 1, T + minute * 60 + 46]),
+                  self.assertRaises(SystemExit) as leaving):
+                check.main([level, "--as", "dev-1"])
+            self.assertEqual((leaving.exception.code, len(out.getvalue()) > 4000), (int(level == "full"), True))
+            record.shell("dev-1", minute, minute + 1, f"d9r check {level} --as dev-1", out.getvalue()[:2000])      # as the engine cuts it
+        found = self.count(record.add(36, None, "run_done", outcome="quiescent"))["suites"]
+        by_hand, smoke = found["smoke"]["runs"]      # the first is typed by hand, in the story
+        full, = found["full"]["runs"]
+        self.assertEqual([(run["passed"], run["seconds"], run["issue"], run["agent"], run["times"], run["by_hand"], run["cut_off"], run["failed_tests"]) for run in (smoke, full)],
+                         [(True, 45, 7, "dev-1", 1, 0, False, None), (False, 45, 7, "dev-1", 1, 0, False, ["test_cart.Cart.test_total"])])
+        self.assertEqual((by_hand["by_hand"], by_hand["passed"], found["smoke"]["by_hand"], found["full"]["by_hand"]), (1, None, 1, 0))
+        self.assertRegex(smoke["code"], "^[0-9a-f]{12}$")
+        self.assertIsNotNone(smoke["test_seconds"])
+        self.assertTrue(full["smoke_let_it_through"])
+
+    def test_the_records_of_this_run_are_counted_once_and_one_without_an_end_was_cut_off(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+
+        def kept(minutes, level, agent, passed=None, pid=1):
+            path = check.records_of(self.root) / f"{T * 1000 + minutes * 60_000}-{pid}.jsonl"
+            check.noted(path, level=level, agent=agent, code="1a" * 6, pid=pid, started_at=T + minutes * 60)
+            if passed is not None:
+                check.noted(path, ended_at=T + minutes * 60 + 30, passed=passed, seconds=29.5, failed_tests=None)
+        record = Record().turn("dev-1", 1, 60).turn("lead", 1, 60)
+        record.shell("dev-1", 5, 7, "d9r check smoke")
+        kept(5, "smoke", "dev-1")                              # cut off
+        record.shell("dev-1", 10, 11, "d9r check full", "Command was moved to the background")
+        kept(10, "full", "dev-1", pid=99)                      # goes on, while the run does
+        record.shell("dev-1", 20, 21, "./everything.sh")
+        kept(20, "full", "dev-1", True)                        # in a script, where the log cannot show it
+        kept(-30, "full", "dev-1", True)                       # of an earlier run
+        kept(25, "full", "dev-9", True)                        # of nobody in this run
+        kept(26, "unit", "dev-1", True)
+        record.shell("lead", 31, 32, "d9r check smoke")
+        kept(31, "smoke", None, True)                          # its folder does not say whose it is, and the call does
+        record.shell("dev-1", 35, 36, "d9r check smoke && d9r check full")
+        kept(35, "smoke", "dev-1", False)                      # so the full test was not begun
+        record.shell("dev-1", 40, 41, "d9r check full", checked("Full", "passed in", 60))      # by a version that keeps no record
+        record.shell("dev-1", 45, 46, "python tests/smoke.py")
+
+        def counted(name):
+            out, code = self.d9r("timings", name, "--json")
+            self.assertEqual(code, 0, out)
+            its = json.loads(out)["suites"]
+            return its, [[(run["at"], run["agent"], run["passed"], run["seconds"], run["by_hand"], run["cut_off"]) for run in its[level]["runs"]] for level in ("smoke", "full")]
+        self.run_of(record, "going")
+        with mock.patch.object(running, "alive", lambda pid: pid in (4242, 99)):
+            its, (smoke, full) = counted("going")
+        self.assertEqual(smoke, [(at(5), "dev-1", None, 120, 0, True), (at(31), "lead", True, 30, 0, False), (at(35), "dev-1", False, 30, 0, False), (at(45), "dev-1", None, 60, 1, None)])
+        self.assertEqual(full, [(at(10), "dev-1", None, None, 0, None), (at(20), "dev-1", True, 30, 0, False), (at(40), "dev-1", True, 60, 0, None)])
+        self.assertEqual([(its[level]["times"], its[level]["by_hand"], its[level]["cut_off"]) for level in ("smoke", "full")], [(4, 1, 1), (3, 0, 0)])
+        self.run_of(record.add(61, None, "run_done", outcome="quiescent"), "over")
+        self.assertEqual(counted("over")[1][1][0], (at(10), "dev-1", None, None, 0, True))
+        self.assertIn("the smoke test was cut off 1 time; the full test was cut off 1 time", self.d9r("timings", "over")[0])
+
     def test_the_smoke_test_is_held_against_the_limit_on_the_page(self):
         (self.root / "d9r.md").write_text(PAGE + "\nSmoke limit: 20 seconds\n", encoding="utf-8")
         record = story()
@@ -566,7 +636,7 @@ class Timings(unittest.TestCase):
         record = story().add(36, None, "run_done", outcome="quiescent")
         record.events = [(minutes, agent, kind, {**data, "effort": None} if kind == "agent_start" else data) for minutes, agent, kind, data in record.events]
         doc = self.count(record)
-        self.assertEqual(doc["suites"]["smoke"], {"command": None, "runs": None, "times": None, "seconds": None, "seconds_not_known_for": None,
+        self.assertEqual(doc["suites"]["smoke"], {"command": None, "runs": None, "times": None, "by_hand": None, "cut_off": None, "seconds": None, "seconds_not_known_for": None,
                                                   "limit_seconds": None, "middle_seconds": None, "over_limit": None})
         self.assertTrue(all(agent["effort"] is None for agent in doc["agents"]))
         said = " ".join(one["what"] for one in doc["missing"])
