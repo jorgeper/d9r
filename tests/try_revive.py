@@ -1,9 +1,9 @@
 """Real `d9r team revive` and `d9r team stop` commands racing each other on made-up runs, with a stand-in for the engine that goes through
 the real engine's steps: mark, request, .claimed, process, harness.pid, run_resumed, mark removed.
 
-  python try_revive.py <the scripts folder to try> [only this kind: race, stopped, killed, ...]
+  python try_revive.py <the scripts folder to try> [only these kinds: race stopped killed ...]
 
-It prints what it saw, and judges nothing."""
+It prints what it saw. The rounds that end with a stop also say BROKE when that stop was not true; the others judge nothing."""
 import concurrent.futures as cf
 import contextlib, json, os, pathlib, shutil, sqlite3, subprocess, sys, tempfile, time, uuid
 
@@ -261,11 +261,173 @@ def lost_request():
     finally: w.close()
 
 
+def verdict(w, said, boot):
+    """Was the last stop true?"""
+    time.sleep(boot + 4)
+    f = w.facts()
+    if not said.replace("[ok]", "").replace("[refused]", "").strip(" |"):
+        return f"*** BROKE: no word. {f}"
+    if "The team has stopped" in said and (f["state"] == "running" or any(f["alive"])):
+        return f"*** BROKE: said stopped, and it runs. {f}"
+    return f"fine {f}"
+
+
+def same_second(gap, named):
+    """The supervisor is started `gap` seconds after the stop is typed (before it, when below 0)."""
+    w = World(3)
+    try:
+        w.leave()
+        ta = short(w.d9r("revive", w.name).communicate(timeout=90)[0], w)
+        if gap < 0:
+            w.up(); time.sleep(-gap)
+        b = w.d9r("stop", *([w.name] if named else []))
+        if gap >= 0:
+            time.sleep(gap); w.up()
+        tb = short(b.communicate(timeout=120)[0], w)
+        return f"supervisor {gap}s after the stop, named={named}", ta[-90:], tb, verdict(w, tb, 3)
+    finally: w.close()
+
+
+def slow(boot):
+    """A start that takes longer than a stop waits."""
+    w = World(boot)
+    try:
+        w.up(); w.leave()
+        a = w.d9r("revive", w.name)
+        while not w.starts(): time.sleep(0.05)
+        began = time.time()
+        one = short(w.d9r("stop", w.name).communicate(timeout=150)[0], w); took = time.time() - began
+        two = short(w.d9r("stop", w.name).communicate(timeout=150)[0], w)
+        return f"boot {boot}s", short(a.communicate()[0], w)[-90:], f"{took:.0f}s: {one}", "second stop: " + two, verdict(w, two, 1)
+    finally: w.close()
+
+
+def forced(after, then):
+    """A stop ended by force while it waits for a run that is starting."""
+    w = World(25)
+    try:
+        w.up(); w.leave()
+        w.d9r("revive", w.name).communicate(timeout=90)
+        b = w.d9r("stop", w.name); time.sleep(after)
+        waiting = b.poll() is None
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(b.pid)], capture_output=True)
+        cut = short(b.communicate()[0], w)
+        began = time.time()
+        c = short(w.d9r(then, w.name).communicate(timeout=150)[0], w); took = time.time() - began
+        out = [f"stop forced after {after}s (still waiting: {waiting}), then {then}", "cut: " + cut, f"{took:.0f}s: {c}"]
+        return *out, (verdict(w, c, 1) if then == "stop" else w.settle(35))
+    finally: w.close()
+
+
+def git_bash(gap, how):
+    """Both typed in Git Bash, through a pipe or a launcher script as bin/d9r is."""
+    w = World(4)
+    try:
+        w.up(); w.leave()
+        here = (w.home / "d9r_here.py").as_posix(); py = pathlib.Path(sys.executable).as_posix(); sc = SCRIPTS.as_posix()
+        (w.home / "d9r").write_text(f'#!/bin/sh\nexec "{py}" "{here}" "{sc}" "$@"\n', newline="\n")
+        launcher = (w.home / "d9r").as_posix()
+        line = {"launcher": lambda c: f'"{launcher}" team {c} {w.name}; echo "[code $?]"',
+                "pipe": lambda c: f'"{launcher}" team {c} {w.name} 2>&1 | cat; echo "[end]"',
+                "captured": lambda c: f'x=$("{launcher}" team {c} {w.name} 2>&1); echo "$x"; echo "[end]"',
+                "variable": lambda c: f'r={w.name}; "{launcher}" team {c} "$r"; echo "[end]"'}[how]
+        go = lambda c: subprocess.Popen([str(pathlib.Path(shutil.which("git")).parents[1] / "bin/bash.exe"), "-c", line(c)], cwd=w.root, env=w.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+        a = go("revive"); time.sleep(gap); b = go("stop")
+        ta, tb = short(a.communicate(timeout=120)[0], w), short(b.communicate(timeout=120)[0], w)
+        v = verdict(w, tb, 4)
+        if "[" not in tb: v = "*** BROKE: the shell was ended. " + v
+        return f"git bash, {how}, stop {gap}s after", ta[-150:], tb, v
+    finally: w.close()
+
+
+def back_and_forth(gap):
+    """revive, stop, revive, stop."""
+    w = World(3)
+    try:
+        w.up(); w.leave()
+        ps = []
+        for c in ("revive", "stop", "revive", "stop"):
+            ps.append(w.d9r(c, w.name)); time.sleep(gap)
+        said = [short(p.communicate(timeout=150)[0], w) for p in ps]
+        v = verdict(w, said[-1], 3)
+        if any(not s.replace("[ok]", "").replace("[refused]", "").strip(" |") for s in said): v = "*** BROKE: one without a word. " + v
+        return f"revive, stop, revive, stop, {gap}s apart", *said, v
+    finally: w.close()
+
+
+def two_stops(gap, named):
+    w = World(8)
+    try:
+        w.up(); w.leave()
+        a = w.d9r("revive", w.name); time.sleep(1)
+        b = w.d9r("stop", w.name); time.sleep(gap); c = w.d9r("stop", *([w.name] if named else []))
+        said = [short(p.communicate(timeout=150)[0], w) for p in (a, b, c)]
+        return f"two stops {gap}s apart, second named={named}", *said, verdict(w, said[1], 8)
+    finally: w.close()
+
+
+def dies_starting():
+    """The new main process dies while the stop waits for it."""
+    w = World(20)
+    try:
+        w.up(); w.leave()
+        w.d9r("revive", w.name).communicate(timeout=90)
+        while not w.starts(): time.sleep(0.05)
+        b = w.d9r("stop", w.name); time.sleep(3); os.kill(w.starts()[-1], 15)
+        tb = short(b.communicate(timeout=150)[0], w)
+        return "main dies while the stop waits", tb, verdict(w, tb, 2)
+    finally: w.close()
+
+
+def powershell(gap, how):
+    """Both typed in PowerShell."""
+    w = World(4)
+    try:
+        w.up(); w.leave()
+        call = f"& '{sys.executable}' '{w.home / 'd9r_here.py'}' '{SCRIPTS}' team"
+        line = {"literal": lambda c: f"{call} {c} {w.name}; 'end'", "variable": lambda c: f"$r = '{w.name}'; {call} {c} $r; 'end'"}[how]
+        go = lambda c: subprocess.Popen(["powershell", "-NoProfile", "-Command", line(c)], cwd=w.root, env=w.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+        a = go("revive"); time.sleep(gap); b = go("stop")
+        ta, tb = short(a.communicate(timeout=120)[0], w), short(b.communicate(timeout=120)[0], w)
+        return f"powershell, {how}, stop {gap}s after", ta[-130:], tb, verdict(w, tb, 4)
+    finally: w.close()
+
+
+def revive_cut(after):
+    """A revive ended by force while a stop waits for it."""
+    w = World(4)
+    try:
+        w.up(); w.leave()
+        a = w.d9r("revive", w.name); time.sleep(0.3); b = w.d9r("stop", w.name); time.sleep(after)
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(a.pid)], capture_output=True)
+        ta, tb = short(a.communicate()[0], w), short(b.communicate(timeout=150)[0], w)
+        return f"revive forced {after}s after the stop was typed", ta, tb, verdict(w, tb, 4)
+    finally: w.close()
+
+
+def half_taken():
+    """A stop cut off after it removed the request and before it removed the mark."""
+    w = World(3)
+    try:
+        w.up()
+        db = sqlite3.connect(w.f / "events.db"); db.execute("insert into events (ts, type, data) values (2, 'run_done', '{}')"); db.commit(); db.close()
+        (w.f / ".resuming").write_text("{}")
+        began = time.time(); one = short(w.d9r("stop", w.name).communicate(timeout=150)[0], w); took = time.time() - began
+        v = verdict(w, one, 1)
+        two = short(w.d9r("revive", w.name).communicate(timeout=90)[0], w)
+        return "mark without a request, then stop, then revive", f"{took:.0f}s: {one}", v, two[-130:], w.settle()
+    finally: w.close()
+
+
 jobs = [(race, g, n) for g in (0.3, 1, 2, 4) for n in (True, False)] + [(race, 6, True), (race, 8, True, 8), (race, 3, False, 8)] + \
        [(killed, t) for t in (0.4, 1.0, 1.5, 2.0, 3.0, 5.0)] + [(no_supervisor,), (main_dies, True), (main_dies, False)]
 jobs += [(tree, t) for t in (0.5, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2)] + [(five, False), (five, True), (lost_request,)]
 jobs += [(stopped, g, n) for g in (0.0, 0.2, 0.6, 1.2, 2, 4) for n in (True, False)] + [(stopped, 3, True, 8), (stopped, 3, True, 4, False), (stopped, 0.6, False, 4, False)]
-if len(sys.argv) > 2: jobs = [job for job in jobs if job[0].__name__ == sys.argv[2]]
+jobs += [(same_second, g, n) for g in (-1, -0.5, -0.2, 0, 0.2, 0.4, 0.8, 1.5) for n in (True, False)] + [(slow, 75), (slow, 62)]
+jobs += [(forced, 3, "stop"), (forced, 3, "revive"), (half_taken,), (dies_starting,)] + [(revive_cut, a) for a in (0.3, 0.9)]
+jobs += [(git_bash, g, h) for g in (0.2, 0.6, 1.2) for h in ("launcher", "pipe", "captured", "variable")] + [(powershell, g, h) for g in (0.2, 0.8) for h in ("literal", "variable")]
+jobs += [(back_and_forth, g) for g in (0.2, 0.6, 1.5)] + [(two_stops, 0.3, True), (two_stops, 1, False)]
+if len(sys.argv) > 2: jobs = [job for job in jobs if job[0].__name__ in sys.argv[2:]]
 began = time.time()
 with cf.ThreadPoolExecutor(5) as pool:
     todo = [pool.submit(*job) for job in jobs]
