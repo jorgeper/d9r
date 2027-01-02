@@ -20,6 +20,7 @@ SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import running    # noqa: E402
+import timings    # noqa: E402
 
 # d9r, but with this Python for the engine's, and without GitHub
 D9R = """import pathlib, sys
@@ -29,7 +30,7 @@ running.engine_python = lambda: sys.executable
 running.where_it_went = lambda root, folder: ""
 running.main(sys.argv[2:])
 """
-ENGINE = """import json, os, pathlib, sqlite3
+ENGINE = """import json, os, pathlib, sqlite3, time
 RUNS = pathlib.Path(os.environ["NEURAL_SWARMS_HOME"]) / "runs"
 def run_finished(db):
     return db.execute("select type from events order by id desc limit 1").fetchone()[0] == "run_done"
@@ -41,6 +42,8 @@ def resume(run, messages, sender):
     (RUNS / run / "resumed.json").write_text(json.dumps(messages))
 def supervisor():
     return None if (RUNS / "no-supervisor").exists() else {"pid": 1}
+if __name__ == "__main__":      # a main process that has not yet recorded that the run goes on
+    time.sleep(120)
 """
 # what a run leaves behind: a program that names the run, and one it started, which does not
 LEFT = """import subprocess, sys, time
@@ -96,6 +99,29 @@ class AfterTheMainProcessDied(unittest.TestCase):
         self.assertIn("the shell is still here", done.stdout, done.stderr)
         return done.stdout
 
+    def resuming(self, seconds_ago=0):
+        """What a first revive leaves until the new main process records that the run goes on."""
+        with contextlib.closing(sqlite3.connect(self.run_folder / "events.db")) as db:
+            db.execute("insert into events (ts, type, data) values (2, 'run_done', '{}')")
+            db.commit()
+        mark = self.run_folder / ".resuming"
+        mark.touch()
+        os.utime(mark, (time.time() - seconds_ago,) * 2)
+
+    def main_process(self):
+        main = subprocess.Popen([sys.executable, "-m", "neural_swarms.swarm", "run", self.name], env=self.env)
+        self.addCleanup(main.wait)
+        self.addCleanup(main.kill)
+        (self.run_folder / "harness.pid").write_text(str(main.pid))
+        return main
+
+    def refused_and_unharmed(self, said, *programs):
+        self.assertIn(f"Refused: {self.name} is already resuming", said)
+        self.assertNotIn("Stopped", said)
+        for number in programs:
+            self.assertTrue(running.alive(number))
+        self.assertFalse((self.run_folder / "resumed.json").exists())
+
     def gone(self, left, child):
         left.wait(timeout=20)
         for _ in range(100):
@@ -112,6 +138,46 @@ class AfterTheMainProcessDied(unittest.TestCase):
         self.assertIn("resumed: lead\n", said)
         self.assertIn(f"{self.name} is back.", said)
         self.assertEqual([who for who, _ in json.loads((self.run_folder / "resumed.json").read_text())], ["lead"])
+
+    def test_a_second_revive_leaves_the_main_process_of_the_first_alone(self):
+        self.resuming(seconds_ago=60)
+        main = self.main_process()
+        for named in ((self.name,), ()):
+            with self.subTest(named=bool(named)):
+                self.refused_and_unharmed(self.typed("revive", *named), main.pid)
+                self.assertEqual((self.run_folder / "harness.pid").read_text(), str(main.pid))
+                self.assertTrue((self.run_folder / ".resuming").exists())
+
+    def test_a_second_revive_ends_nothing_while_the_engine_has_not_started_the_run_yet(self):
+        left = self.leave()
+        self.resuming(seconds_ago=60)
+        (self.home / "requests").mkdir()
+        for name in (f"{self.name}.json", f"{self.name}.claimed"):
+            with self.subTest(name):
+                request = self.home / "requests" / name
+                request.touch()
+                self.refused_and_unharmed(self.typed("revive", self.name), left[0].pid, left[1])
+                request.unlink()
+
+    def test_a_second_revive_ends_nothing_while_the_first_still_ends_what_was_left(self):
+        left = self.leave()
+        with timings.alone(self.run_folder / "revive.lock"):
+            self.refused_and_unharmed(self.typed("revive", self.name), left[0].pid, left[1])
+
+    def test_a_run_whose_first_revive_died_is_brought_back_and_its_leftovers_ended(self):
+        for why, seconds_ago, started in (("its new main process was ended", 5, True), ("its request never came", 60, False)):
+            with self.subTest(why):
+                left = self.leave()
+                self.resuming(seconds_ago)
+                if started:
+                    main = self.main_process()
+                    main.kill()
+                    main.wait()
+                said = self.typed("revive", self.name)
+                self.assertTrue(self.gone(*left))
+                self.assertIn(f"Stopped 2 program(s) that {self.name} left behind.", said)
+                self.assertIn(f"{self.name} is back.", said)
+                (self.run_folder / "resumed.json").unlink()
 
     def test_stop_by_name_ends_what_was_left_and_records_the_end(self):
         left = self.leave()

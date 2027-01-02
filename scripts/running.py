@@ -564,6 +564,39 @@ def sweep(run_id):
         f" Could not stop {len(kept)}, by number: {', '.join(kept)}." if kept else "")
 
 
+def coming_back(folder):
+    """Is the engine bringing this run back? Its mark for that, .resuming, is there until the new main process has
+    recorded that the run goes on. When that process died before it did, the mark is left over, and means nothing."""
+    def written(file):
+        try:
+            return file.stat().st_mtime
+        except OSError:
+            return None
+
+    asked = written(folder / ".resuming")
+    if asked is None:
+        return False
+    # in the order in which the engine goes on, so that no step is missed: asked for, taken, started
+    requests = RUNS.parent / "requests"
+    if (requests / f"{folder.name}.json").exists():
+        return True
+    taken, began = (requests / f"{folder.name}.claimed").exists(), written(folder / "harness.pid")
+    started = began is not None and began >= asked
+    if taken and not started:
+        return True
+    try:
+        main_process = re.compile(rf"swarm(\.exe)?[\"']? run {re.escape(folder.name)}(?![\w-])")
+        if any(main_process.search(line) for _, _, _, line in programs().values()):
+            return True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        try:
+            if alive(int((folder / "harness.pid").read_text())):
+                return True
+        except (OSError, ValueError):
+            pass
+    return not started and time.time() - asked < 10      # the engine writes its request right after the mark
+
+
 def in_engine(*parts):
     code, out = run(engine_python(), HERE / "in_engine.py", *parts)
     if code != 0:
@@ -607,17 +640,24 @@ def tell(args):
 
 def revive(args):
     root = project()
-    was = one(root, args.run, ("dead",))
+    was, last = one(root, args.run, ("dead",)), runs(root)[:1]
+    if not was and not args.run and last and coming_back(last[0]):
+        was = last[0]
     if not was:
-        last = runs(root)[:1]
         raise Refused(f"This project has no run {args.run}." if args.run else
                       "No run of this project stopped without finishing: there is nothing to bring back."
                       + (f" Its last run, {last[0].name}, has ended. To bring it back all the same: d9r team revive {last[0].name}" if last else ""))
-    how = state(was)
-    if how == "running":
-        raise Refused(f"{was.name} is running.")
-    print(sweep(was.name), flush=True)
-    print(in_engine(was.name, "died", BACK))
+    with timings.alone(was / "revive.lock", wait=False) as mine:
+        back = not mine or coming_back(was)      # before the state: a run that came back in between is running
+        if state(was) == "running":
+            raise Refused(f"{was.name} is running.")
+        if back:
+            raise Refused(f"{was.name} is already resuming: an earlier revive is bringing it back. Nothing was changed. Look with "
+                          "`d9r team status` in a minute. If it is not back by then, the engine's supervisor, which starts it, "
+                          "may not be running: neural-swarm up")
+        (was / ".resuming").unlink(missing_ok=True)      # left over, and the engine would refuse because of it
+        print(sweep(was.name), flush=True)
+        print(in_engine(was.name, "died", BACK))
     print(f"{was.name} is back. Look with `d9r team status` in a minute who really came back, and tell the lead who did not.")
 
 
