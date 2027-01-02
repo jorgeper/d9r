@@ -4,7 +4,7 @@
 
 In Python: shop = Shop(folder); shop.shell("dev-1", f"{D9R} check full", stop_after=3); shop.timings()
 The checks are real, and so are their records. The engine's run is made up, and GitHub is the stand-in of test_timings.py.
-It writes only in the folder it is given. Stopping a shell with all it started is for Windows only.
+It writes only in the folder it is given.
 """
 import contextlib
 import io
@@ -21,6 +21,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "scripts"), str(HERE)]
 
 import board         # noqa: E402
+import end_all       # noqa: E402
 import running       # noqa: E402
 import team          # noqa: E402
 import test_timings  # noqa: E402
@@ -58,10 +59,11 @@ class Shop:
     def shell(self, agent, line, stop_after=None, takes=1):
         """An agent's command, in its own folder. stop_after: seconds, then its shell is stopped with all that it started."""
         start = self.minutes()
-        its = subprocess.Popen(line, shell=True, cwd=self.root / ".work" / agent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "TAKES": str(takes)})
+        its = subprocess.Popen(line, shell=True, cwd=self.root / ".work" / agent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "TAKES": str(takes)},
+                               start_new_session=True)
         if stop_after:
             time.sleep(stop_after)
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(its.pid)], capture_output=True, check=True)
+            end_all.end_all(its)
         printed = its.communicate()[0].decode("utf-8", "replace")
         self.record.shell(agent, start, self.minutes(), line, printed[:KEPT])
         return printed

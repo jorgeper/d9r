@@ -75,8 +75,8 @@ You need [Claude Code](https://claude.com/claude-code) or
    `copilot plugin install d9r@deliverator`. "In Copilot CLI", below, says what differs there.
 
    **From a clone**, to work on the plugin itself, `python tools/install.py main` in the clone puts what is on its `main`
-   in use in both programs, pushed or not; `python tools/install.py` says what is installed, and `back` goes back. Do not
-   add the clone itself as a marketplace: both programs then run it as it stands, with whatever is half done in it. To try
+   in use in both programs, pushed or not; `python tools/install.py` says what is installed, and `back` goes back. On a Mac
+   it is `python3`. Do not add the clone itself as a marketplace: both programs then run it as it stands, with whatever is half done in it. To try
    a change in one session of either, without installing: `--plugin-dir <the clone>`.
 
 3. **Install the swarm engine**, from my fork. In any session, type:
@@ -138,12 +138,13 @@ Everything here works the same in both programs, but for this:
 - **The version under the prompt** comes with the plugin in Claude Code, and is the one that session runs. Copilot CLI
   shows the one that is installed, in its status line, after your own. `tools/install.py` sets that; after an install from
   GitHub, set it yourself: `/statusline`, or `statusLine` in its settings, with
-  `python <the installed plugin>/scripts/copilot_status.py`. Both show the swarm engine after it: `🍕 d9r 0.5.3 & 🐝 engine main`.
+  `python <the installed plugin>/scripts/copilot_status.py`, or `python3` on a Mac. Both show the swarm engine after it:
+  `🍕 d9r 0.5.3 & 🐝 engine main`.
   Each is called as its install recorded it: by its version when it is exactly that release, `main` when it was what was on
   main at that moment, else by its commit, with a `+` when the engine's clone held changes that were not committed. What was
   installed from GitHub is called by its version.
 - **`release`, `install` and `retro` run in your session**, on its model, and not in a helper on a cheaper one.
-- **A team's agents can run on Copilot too**, on Windows. The reference teams come with `claude` and `codex`. In the
+- **A team's agents can run on Copilot too**, on Windows and on a Mac. The reference teams come with `claude` and `codex`. In the
   project's `team.yaml`, give an agent `command: [copilot, --acp]` and a model by Copilot's name for it, such as
   `claude-opus-5.6`. Copilot's sandbox makes commands slow; the engine's `docs/sandbox.md` says how to turn it off.
 
@@ -510,6 +511,11 @@ person's project and is not part of this plugin. I use
 [my fork of it](https://github.com/jorgeper/neural-swarms), which holds a fix for long runs on
 Windows.
 
+**On a Mac there is only `python3`**, and the teams and pages of projects say `python`. Where it is missing, `d9r` gives what it
+starts a small `python` that stands for `python3`, kept in `~/.d9r/python`; nothing else on the machine sees it. So let `d9r`
+start the engine's supervisor, and not `neural-swarm up` in a terminal: a team started by that one would be without it, and
+`d9r` refuses and says what to do.
+
 It is installed once for a machine, with [`uv`](https://docs.astral.sh/uv/), as a command of its own:
 
 ```sh
@@ -867,6 +873,7 @@ no tester tried.
 
 ## Where it stands
 
-Teams have been at work under the Deliverator, and have taken issues from filed to merged, in this project too. It has
-been tried on Windows; macOS and Linux have hardly been tried. What is new in the last version is in
+Teams have been at work under the Deliverator, and have taken issues from filed to merged, in this project too. It is
+used on Windows, and has been tried on a Mac: the `d9r` command, its tests, and a small team of Codex and Copilot agents that was
+started, brought back and stopped. Linux has hardly been tried. What is new in the last version is in
 [`CHANGELOG.md`](CHANGELOG.md).

@@ -163,7 +163,8 @@ def status_line():
             own.write_text(line["command"], encoding="utf-8")
         else:
             own.unlink(missing_ok=True)
-        settings["statusLine"] = {**line, "type": "command", "command": f'python "{script.as_posix()}"'}
+        python = "python" if shutil.which("python") or not shutil.which("python3") else "python3"      # a Mac has only python3
+        settings["statusLine"] = {**line, "type": "command", "command": f'{python} "{script.as_posix()}"'}
         said = "shows the version" + (f", after your own (`{line['command']}`)" if line.get("command") else "")
     new = page.with_name("settings.json.new")
     new.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

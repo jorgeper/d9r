@@ -45,7 +45,7 @@ class Programs(unittest.TestCase):
 
     def test_a_clone_does_not_take_the_place_of_what_is_installed(self):
         with tempfile.TemporaryDirectory() as home:
-            home = pathlib.Path(home)
+            home = pathlib.Path(home).resolve()
             for name in ("installed", "clone"):
                 shutil.copytree(ROOT / "scripts", home / name / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
                 (home / name / "protocol.md").touch()

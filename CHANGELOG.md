@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Deliverator works on a Mac too, where there is no `python` but only `python3`. A project's tests and its team can go on saying
+  `python`: `d9r` gives what it starts one that stands for `python3`, and no project has to change. Copilot CLI's status line is
+  set with the name that the machine has. On Windows nothing is different.
 - The page of a retrospective ends with how long it took to make, and whether that was within its limit of 10 minutes. Earlier ones
   say it too when they are shown again.
 - After a run of a team the retrospective is only offered, in the last line of the report, with its limit. It is made when you say

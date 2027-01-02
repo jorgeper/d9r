@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import board      # noqa: E402
 import check      # noqa: E402
 import project    # noqa: E402
+import python_here    # noqa: E402, F401
 import running    # noqa: E402
 import team       # noqa: E402
 import together   # noqa: E402

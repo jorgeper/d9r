@@ -463,6 +463,8 @@ class TeamStatus(Commands):
 
     def test_the_teams_and_who_is_in_each(self):
         self.team()
+        if running.parsed(self.root / "team" / "factory" / "team.yaml") is None:
+            self.skipTest("neither this Python nor the engine's is here to read YAML")
         doc, _ = self.json("status", "--json", team=True)
         self.assertEqual(doc["teams"], [{"name": "factory", "limits": {"tokens": 600000000, "minutes": 240}, "agents": [
             {"name": "lead", "program": "claude", "model": "claude-opus-5-6", "tokens": 100000000},

@@ -42,6 +42,7 @@ import time
 
 import board as rules
 import project as pages
+import stand_in
 import team as copies
 import timings
 
@@ -77,6 +78,24 @@ def engine():
     if not shutil.which(ENGINE):
         raise Refused("The swarm engine is not on this machine, or not on the PATH of this terminal: d9r engine")
     return ENGINE
+
+
+def world_has_python():
+    """Where `python` is d9r's stand-in, the engine's supervisor has it only when d9r started it. A team put to work by one
+    that was started elsewhere would end at once, without its world: refused, and what to do."""
+    if not stand_in.used():
+        return
+    beat = RUNS.parent / "supervisor.alive"
+    try:
+        number = json.loads(beat.read_text(encoding="utf-8"))["pid"] if time.time() - beat.stat().st_mtime < 5 else None
+        its = run("ps", "eww", "-o", "command=", "-p", number)[1] if number else ""
+    except (OSError, ValueError, KeyError):
+        return
+    path = re.search(r" PATH=(.*?)(?= [A-Za-z_]\w*=|$)", its, re.S)
+    if path and not shutil.which("python", path=path.group(1)):
+        raise Refused("Nothing was started: this machine has no `python`, only `python3`, and the engine's supervisor was not started "
+                      "by d9r, which gives it one. End it, and do this again, which starts it anew: neural-swarm down. A run "
+                      "that is going on is not ended by that.")
 
 
 def engine_python():
@@ -466,6 +485,7 @@ def start(args):
                       "It needs the owner's yes to starting the team, said in this conversation, after hearing that limit. "
                       "A go on an issue is not that yes, and neither is anything queued. Ask the owner; on a yes: "
                       "d9r team start --owner-said-yes")
+    world_has_python()
     code, out = run(*cmd)
     if code != 0:
         raise Refused(f"The engine did not start the team {team.name}:\n{out}")
@@ -710,6 +730,7 @@ def tell(args):
 
 def revive(args):
     root = project()
+    world_has_python()
     was, last = one(root, args.run, ("dead",)), runs(root)[:1]
     if not was and not args.run:
         was = last_coming_back(root)

@@ -156,6 +156,18 @@ class Install(unittest.TestCase):
             install.status_line()
             self.assertEqual(json.loads(page.read_text(encoding="utf-8")), before)
 
+    def test_the_status_line_is_started_by_a_python_that_is_there(self):
+        script = self.copilot / "installed-plugins/deliverator/d9r/scripts/copilot_status.py"
+        script.parent.mkdir(parents=True)
+        script.touch()
+        self.home.mkdir()
+        for there, python in ((("python", "python3"), "python"), (("python",), "python"), (("python3",), "python3")):
+            (self.copilot / "settings.json").write_text("{}", encoding="utf-8")
+            with mock.patch.object(install.shutil, "which", lambda name: name if name in there else None):
+                install.status_line()
+            line = json.loads((self.copilot / "settings.json").read_text(encoding="utf-8"))["statusLine"]["command"]
+            self.assertEqual(line, f'{python} "{script.as_posix()}"')
+
     def test_settings_that_cannot_be_read_are_left_alone(self):
         self.copilot.mkdir()
         (self.copilot / "settings.json").write_text("// by hand\n{}", encoding="utf-8")

@@ -21,6 +21,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts
 import activities # noqa: E402
 import board      # noqa: E402
 import check      # noqa: E402
+import python_here    # noqa: E402, F401
 import running    # noqa: E402
 import team       # noqa: E402
 import timings    # noqa: E402

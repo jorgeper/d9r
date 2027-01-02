@@ -10,6 +10,7 @@ import contextlib, json, os, pathlib, shutil, sqlite3, subprocess, sys, tempfile
 SCRIPTS = pathlib.Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SCRIPTS))
 import running
+from end_all import end_all
 
 D9R = """import os, sys
 sys.path.insert(0, sys.argv[1])
@@ -90,6 +91,7 @@ def main(rid):
 if __name__ == "__main__":
     up() if sys.argv[1] == "up" else main(sys.argv[2])
 '''
+BASH = str(pathlib.Path(shutil.which("git")).parents[1] / "bin/bash.exe") if os.name == "nt" else "bash"
 LEFT = """import subprocess, sys, time
 child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(180)"])
 print(child.pid, flush=True)
@@ -126,7 +128,8 @@ class World:
     def d9r(self, *args, shell=True):
         cmd = [sys.executable, str(self.home / "d9r_here.py"), str(SCRIPTS), "team", *args]
         return subprocess.Popen(subprocess.list2cmdline(cmd) + " && echo [ok] || echo [refused]" if shell else cmd, shell=shell,
-                                cwd=self.root, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+                                cwd=self.root, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                start_new_session=True)
 
     def starts(self):
         try: return [int(x) for x in (self.f / "starts").read_text().split()]
@@ -134,6 +137,7 @@ class World:
 
     def facts(self):
         s = self.starts()
+        for p in self.procs: p.poll()      # one that has ended stays in the list of a Mac until it is asked
         return {"starts": len(s), "alive": [running.alive(x) for x in s], "state": running.state(self.f),
                 "left_alive": sum(map(running.alive, self.left)), "mark": (self.f / ".resuming").exists()}
 
@@ -229,7 +233,7 @@ def tree(after):
     try:
         w.up(); w.leave()
         a = w.d9r("revive", w.name); time.sleep(after)
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(a.pid)], capture_output=True); ta = a.communicate()[0]
+        end_all(a); ta = a.communicate()[0]
         at = w.facts(); tries = []
         for _ in range(5):
             tries.append(short(w.d9r("revive", w.name).communicate(timeout=90)[0], w)[:90])
@@ -308,9 +312,10 @@ def forced(after, then):
     try:
         w.up(); w.leave()
         w.d9r("revive", w.name).communicate(timeout=90)
+        while not w.starts(): time.sleep(0.05)
         b = w.d9r("stop", w.name); time.sleep(after)
         waiting = b.poll() is None
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(b.pid)], capture_output=True)
+        end_all(b)
         cut = short(b.communicate()[0], w)
         began = time.time()
         c = short(w.d9r(then, w.name).communicate(timeout=150)[0], w); took = time.time() - began
@@ -320,23 +325,23 @@ def forced(after, then):
 
 
 def git_bash(gap, how):
-    """Both typed in Git Bash, through a pipe or a launcher script as bin/d9r is."""
+    """Both typed in bash, which is Git Bash on Windows, through a pipe or a launcher script as bin/d9r is."""
     w = World(4)
     try:
         w.up(); w.leave()
         here = (w.home / "d9r_here.py").as_posix(); py = pathlib.Path(sys.executable).as_posix(); sc = SCRIPTS.as_posix()
-        (w.home / "d9r").write_text(f'#!/bin/sh\nexec "{py}" "{here}" "{sc}" "$@"\n', newline="\n")
+        (w.home / "d9r").write_text(f'#!/bin/sh\nexec "{py}" "{here}" "{sc}" "$@"\n', newline="\n"); (w.home / "d9r").chmod(0o755)
         launcher = (w.home / "d9r").as_posix()
         line = {"launcher": lambda c: f'"{launcher}" team {c} {w.name}; echo "[code $?]"',
                 "pipe": lambda c: f'"{launcher}" team {c} {w.name} 2>&1 | cat; echo "[end]"',
                 "captured": lambda c: f'x=$("{launcher}" team {c} {w.name} 2>&1); echo "$x"; echo "[end]"',
                 "variable": lambda c: f'r={w.name}; "{launcher}" team {c} "$r"; echo "[end]"'}[how]
-        go = lambda c: subprocess.Popen([str(pathlib.Path(shutil.which("git")).parents[1] / "bin/bash.exe"), "-c", line(c)], cwd=w.root, env=w.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+        go = lambda c: subprocess.Popen([BASH, "-c", line(c)], cwd=w.root, env=w.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
         a = go("revive"); time.sleep(gap); b = go("stop")
         ta, tb = short(a.communicate(timeout=120)[0], w), short(b.communicate(timeout=120)[0], w)
         v = verdict(w, tb, 4)
         if "[" not in tb: v = "*** BROKE: the shell was ended. " + v
-        return f"git bash, {how}, stop {gap}s after", ta[-150:], tb, v
+        return f"bash, {how}, stop {gap}s after", ta[-150:], tb, v
     finally: w.close()
 
 
@@ -399,7 +404,7 @@ def revive_cut(after):
     try:
         w.up(); w.leave()
         a = w.d9r("revive", w.name); time.sleep(0.3); b = w.d9r("stop", w.name); time.sleep(after)
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(a.pid)], capture_output=True)
+        end_all(a)
         ta, tb = short(a.communicate()[0], w), short(b.communicate(timeout=150)[0], w)
         return f"revive forced {after}s after the stop was typed", ta, tb, verdict(w, tb, 4)
     finally: w.close()
@@ -427,6 +432,7 @@ jobs += [(same_second, g, n) for g in (-1, -0.5, -0.2, 0, 0.2, 0.4, 0.8, 1.5) fo
 jobs += [(forced, 3, "stop"), (forced, 3, "revive"), (half_taken,), (dies_starting,)] + [(revive_cut, a) for a in (0.3, 0.9)]
 jobs += [(git_bash, g, h) for g in (0.2, 0.6, 1.2) for h in ("launcher", "pipe", "captured", "variable")] + [(powershell, g, h) for g in (0.2, 0.8) for h in ("literal", "variable")]
 jobs += [(back_and_forth, g) for g in (0.2, 0.6, 1.5)] + [(two_stops, 0.3, True), (two_stops, 1, False)]
+if not shutil.which("powershell"): jobs = [job for job in jobs if job[0] is not powershell]
 if len(sys.argv) > 2: jobs = [job for job in jobs if job[0].__name__ in sys.argv[2:]]
 began = time.time()
 with cf.ThreadPoolExecutor(5) as pool:

@@ -20,6 +20,9 @@ try:
 except OSError:
     pass
 
+import stand_in  # noqa: E402
+stand_in.on_path()
+
 first = sys.argv[1] if len(sys.argv) > 1 else ""
 if first == "where":
     sys.stdout.reconfigure(encoding="utf-8")   # a folder may be named in any alphabet
