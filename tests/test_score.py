@@ -124,7 +124,7 @@ class Score(unittest.TestCase):
         for wanted, merged, tokens, lost, per_bug in ((9, 5, 0.8, 0.07, 800_000), (6, 5, 1.6, 0.30, 1_200_000), (3, 3, 1.8, 0.35, 2_000_000)):
             with self.subTest(wanted):
                 normal = 20_000_000
-                self.assertAlmostEqual(score.overall(parts(merged, 5, tokens * normal, normal, lost, per_bug))["score"], wanted, delta=0.1)
+                self.assertAlmostEqual(score.overall(parts(merged, 5, tokens * normal, normal, lost, per_bug), False)["score"], wanted, delta=0.1)
 
     def test_what_the_owner_ordered_costs_no_points(self):
         speed, without = (card_of(made_up(ordered=ordered))["parts"][3] for ordered in ((1200, 2460), None))
@@ -136,7 +136,7 @@ class Score(unittest.TestCase):
         self.assertEqual((card["overall"]["score"], card["overall"]["limited_to"], card["parts"][1]["numbers"]["serious_bugs"]), (5, 5, 1))
         self.assertIn("limits the score to 5", "\n".join(page.page({**sample("scored"), "scorecard": {**sample("scored")["scorecard"], **card}})))
         self.assertIsNone(card_of(made_up(bug="P2"))["overall"]["limited_to"])
-        low = score.overall(parts(3, 5, 36_000_000, 20_000_000, 0.35, 2_000_000, serious=1))      # under 5 by itself: nothing limited it
+        low = score.overall(parts(3, 5, 36_000_000, 20_000_000, 0.35, 2_000_000, serious=1), True)      # under 5 by itself: nothing limited it
         self.assertEqual((low["limited_to"], low["score"] < 5), (None, True))
 
     def test_without_a_tester_there_is_no_overall_score_and_the_parts_keep_theirs(self):
@@ -159,6 +159,29 @@ class Score(unittest.TestCase):
         for it in nothing["issues"]:
             it["merged_at"] = None
         self.assertEqual((card_of(nothing)["overall"]["score"], card_of(nothing)["overall"]["summary"][:18]), (0, "Nothing got merged"))
+
+    def test_without_github_nothing_that_it_would_tell_is_kept_as_0(self):
+        """Also of a run that was counted before these fields were there, and cannot be counted again."""
+        def asked_of(doc, *its):
+            card = card_of(doc, *its)
+            numbers = {**card["parts"][1]["numbers"], **card["parts"][3]["numbers"]}
+            return card, [numbers[key] for key in ("serious_bugs", "small_bugs", "ordered_wait_seconds", "waiting_seconds")], list(card["got"]["by_priority"].values())
+        away, older = made_up(), made_up()
+        away["from_github"] = False
+        for it in away["issues"]:
+            it.update(priority=None, ordered_wait_seconds=None)
+        for it in older["issues"]:
+            del it["priority"], it["ordered_wait_seconds"]
+        for docs, bugs in (((away,), [None, None]), ((older,), [0, 3]), ((away, made_up()), [None, None])):
+            card, numbers, by_priority = asked_of(*docs)
+            self.assertEqual((numbers, by_priority), ([*bugs, None, None], [None] * 3))
+            self.assertEqual((card["parts"][3]["score"], card["parts"][1]["score"]), (None, None if None in bugs else 10))
+            self.assertIn("6 issues merged, their priorities not known; ", page.paid(card)[0][1])
+        bad = made_up(bug="P1")      # one that is known limits the score, though there may be more
+        bad["from_github"] = False
+        self.assertEqual([card_of(bad)["overall"][key] for key in ("score", "limited_to")], [5, 5])
+        rows = [{**its, "found": None} for its in sample("scored")["return"]]
+        self.assertEqual([card_of(made_up(), rows=rows)["tests"][key] for key in ("found", "fixed", "filed")], [None] * 3)
 
     def test_several_runs_are_scored_as_one_and_an_issue_of_two_of_them_counts_once(self):
         begun = made_up()

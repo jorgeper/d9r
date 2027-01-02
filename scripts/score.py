@@ -19,6 +19,7 @@ ENOUGH = 3                                  # bugs: with fewer, what one cost sa
 SERIOUS = 5                                 # the most that a run with a serious bug after a merge can get
 ROLES = {"dev": "developers", "reviewer": "review", "tester": "testers", "lead": "lead"}
 UNTESTED, UNSURE = "no tester tried these changes", "it is not known whether a tester tried these changes"
+UNCOUNTED = "the bugs found after a merge are not known"
 PRICES = ((0.9, "at a low price"), (1.1, "at a normal price"), (1.3, "at a slightly high price"), (2, "at a high price"))
 
 
@@ -49,7 +50,7 @@ def time_of(it, on_github):
     """The time of one issue, as the score needs it. That the team was down is no time of the run."""
     again = [entry["working_seconds"] if "again_after" in entry else None for entry in it["rounds"]
              if entry["kind"] == "build" and entry.get("again_after", True)]
-    return {"working": it["working_seconds"], "redoing": sure(again), "ordered": it.get("ordered_wait_seconds") or 0,
+    return {"working": it["working_seconds"], "redoing": sure(again), "ordered": it.get("ordered_wait_seconds"),
             "waiting": sum(took for why, took in it["waiting_seconds"].items() if why != "run") if on_github else None}      # without GitHub nobody knows when it was queued
 
 
@@ -65,7 +66,9 @@ def facts(doc):
         "issues": {it["number"]: {"merged": bool(it["merged_at"]), "priority": it.get("priority"), "time": time_of(it, doc["from_github"]),
                                   "lines": sum(it["lines"].values()) if it["lines"] else None}
                    for it in doc["issues"]},
-        "on_github": doc["from_github"], "seconds": doc["seconds"], "used": used, "tested": tested(doc), "bugs": after_merge(doc),
+        # older timings have no priorities, and without GitHub nobody knows every issue that was filed
+        "priorities_known": doc["from_github"] and all("priority" in it for it in doc["issues"]), "bugs_known": doc["from_github"] and "filed" in doc,
+        "seconds": doc["seconds"], "used": used, "tested": tested(doc), "bugs": after_merge(doc),
         "checks_used": sure(0 if ran == 0 else None if ran is None else used.get(name) for name, ran in checks.items())}
 
 
@@ -81,7 +84,7 @@ def added_up(runs):
             used[name] = sure((used.get(name, 0), tokens))
         bugs.update(its["bugs"])
     had = [its["tested"] for its in runs]
-    return {"issues": issues, "used": used, "bugs": bugs, "on_github": all(its["on_github"] for its in runs),
+    return {"issues": issues, "used": used, "bugs": bugs, **{key: all(its[key] for its in runs) for key in ("priorities_known", "bugs_known")},
             "seconds": sum(its["seconds"] for its in runs), "tested": True if any(had) else None if None in had else False,
             "checks_used": sure(its["checks_used"] for its in runs)}
 
@@ -100,8 +103,8 @@ def delivered(merged, issues):
 
 def quality(serious, small, merged, tried):
     found = f"{counted(serious, 'serious bug')} found after merge" if serious else "no serious bug known after merge"
-    return part("quality", 10 - 5 * serious / merged if merged else None, found + (f"; {counted(small, 'small one')}" if small else ""),
-                UNTESTED if tried is False else UNSURE if tried is None else None if merged else "nothing was merged",
+    return part("quality", 10 - 5 * serious / merged if merged and serious is not None else None, found + (f"; {counted(small, 'small one')}" if small else ""),
+                UNTESTED if tried is False else UNSURE if tried is None else UNCOUNTED if serious is None else None if merged else "nothing was merged",
                 serious_bugs=serious, small_bugs=small, merged=merged)
 
 
@@ -115,7 +118,7 @@ def value(tokens, merged, lines):
 def speed(redoing, waiting, of, ordered):
     """waiting and of are without what the owner ordered."""
     lost = sure((redoing, waiting))
-    unknown = ("how long the issues waited is not known" if waiting is None else "how long the work that was done again took is not known" if redoing is None
+    unknown = ("how long the issues waited, without what you ordered, is not known" if waiting is None else "how long the work that was done again took is not known" if redoing is None
                else None if of else "nothing was merged")
     its = [(round(took / 60), what) for took, what in ((redoing, "redoing work"), (waiting, "waiting")) if took and round(took / 60)]
     return part("speed", None if unknown else 10 * (1 - 2 * lost / of),
@@ -132,14 +135,15 @@ def tests(tokens, bugs):
                 unknown, tokens=tokens, bugs=bugs, tokens_per_bug=None if each is None else round(each))
 
 
-def overall(parts):
-    """The share that was merged, times the plain average of the other parts that can be told."""
+def overall(parts, serious):
+    """The share that was merged, times the plain average of the other parts that can be told. serious: whether a serious bug is
+    known, also when it is not known that it was the only one."""
     by = {its["part"]: its for its in parts}
-    numbers, known = by["quality"]["numbers"], [its["score"] for its in parts[1:] if its["score"] is not None]
+    known = [its["score"] for its in parts[1:] if its["score"] is not None]
     untried = by["quality"]["why_none"] if by["quality"]["why_none"] in (UNTESTED, UNSURE) else None
     why = by["delivered"]["why_none"] or untried or (None if known else "none of its parts can be told")
     score = None if why else by["delivered"]["score"] / 10 * sum(known) / len(known)
-    limited = score is not None and numbers["serious_bugs"] > 0 and score > SERIOUS
+    limited = score is not None and serious and score > SERIOUS
     return {"score": SERIOUS if limited else score, "why_none": why, "limited_to": SERIOUS if limited else None, "summary": summary(by)}
 
 
@@ -151,12 +155,14 @@ def card(its, rows):
     merged = {number: it for number, it in its["issues"].items() if it["merged"]}
     time = {key: sure(it["time"][key] for it in merged.values()) for key in ("working", "waiting", "redoing", "ordered")}
     lines, tokens, number = sure(it["lines"] for it in merged.values()), sure(its["used"].values()), len(merged)
-    waiting = None if time["waiting"] is None else max(0, time["waiting"] - time["ordered"])
+    waiting = None if None in (time["waiting"], time["ordered"]) else max(0, time["waiting"] - time["ordered"])
     serious = sum(its["bugs"].values())
-    parts = [delivered(number, len(its["issues"])), quality(serious, len(its["bugs"]) - serious, number, its["tested"]), value(tokens, number, lines),
+    bugs = (serious, len(its["bugs"]) - serious) if its["bugs_known"] else (None, None)
+    parts = [delivered(number, len(its["issues"])), quality(*bugs, number, its["tested"]), value(tokens, number, lines),
              speed(time["redoing"], waiting, sure((time["working"], waiting)), time["ordered"]),
              tests(its["checks_used"], sure(one["found"] for one in rows if one["group"] != "automated"))]
-    whole = overall(parts)
+    whole = overall(parts, serious > 0)
+    found = [one for one in rows if one["found"] is not None]
     for one in (*parts, whole):
         one["score"] = rounded(one["score"])
     roles = [name for name in ROLES if name in its["used"]] + sorted(name for name in its["used"] if name not in ROLES)
@@ -164,11 +170,11 @@ def card(its, rows):
     return {
         "rules": RULES, "overall": whole, "parts": parts,
         "got": {"issues": len(its["issues"]), "merged": number, "by_priority": {
-            name: sum(it["priority"] == name for it in merged.values()) if its["on_github"] else None for name in ("P0", "P1", "P2")}, "lines_changed": lines},
+            name: sum(it["priority"] == name for it in merged.values()) if its["priorities_known"] else None for name in ("P0", "P1", "P2")}, "lines_changed": lines},
         "paid": {"seconds": its["seconds"], "tokens": tokens, "by_role": [{"role": ROLES.get(name, name), "tokens": its["used"][name]} for name in roles]},
         "each_issue": {"seconds": round(its["seconds"] / number) if number else None, "tokens": round(tokens / number) if number and tokens else None},
-        "tests": {"found": total(one["found"] for one in rows), "fixed": sum(one["became"]["fixed"] for one in rows),
-                  "filed": sum(one["became"]["filed"] for one in rows), "seconds": total(one["seconds"] for one in rows),
+        "tests": {"found": total(one["found"] for one in rows), "fixed": total(one["became"]["fixed"] for one in found),
+                  "filed": total(one["became"]["filed"] for one in found), "seconds": total(one["seconds"] for one in rows),
                   "tokens": its["checks_used"], "tokens_not_known": unseen}}
 
 
@@ -199,5 +205,5 @@ def summary(by):
     serious = by["quality"]["numbers"]["serious_bugs"]
     price = "at a price that is not known" if not tokens or normal is None else f"for {million(tokens)} tokens" if not normal else next(
         (said for most, said in PRICES if tokens / normal <= most), "at a very high price")
-    bugs = f"{counted(serious, 'serious bug')} found after a merge" if serious else by["quality"]["why_none"] if by["quality"]["why_none"] in (UNTESTED, UNSURE) else "no serious bug known"
+    bugs = f"{counted(serious, 'serious bug')} found after a merge" if serious else by["quality"]["why_none"] if by["quality"]["why_none"] in (UNTESTED, UNSURE, UNCOUNTED) else "no serious bug known"
     return ("Everything" if merged == issues else f"{merged} of {counted(issues, 'issue')}" if merged else "Nothing") + f" got merged, {price}, {bugs}."

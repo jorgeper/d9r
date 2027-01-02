@@ -84,7 +84,7 @@ def paid(card):
     if len(shown) < len(roles):
         rest = [its["tokens"] for its in roles if its not in shown]
         who.append(f"others {share(None if None in rest else sum(rest))}")
-    return [("Got", (f"{merged} merged" + (f": {sorts}" if sorts else "") + f"; {lines}") if got["merged"] else f"nothing: 0 of {counted(got['issues'], 'issue')} merged"),
+    return [("Got", (f"{merged} merged" + (", their priorities not known" if sorts == UNKNOWN else f": {sorts}" if sorts else "") + f"; {lines}") if got["merged"] else f"nothing: 0 of {counted(got['issues'], 'issue')} merged"),
             ("Paid", f"{long(cost['seconds'])}, " + (f"{million(cost['tokens'])} tokens" if cost["tokens"] is not None else "tokens not known") + (f": {', '.join(who)}" if who else "")),
             ("Each issue", f"{long(each['seconds'])} and " + (f"{million(each['tokens'])} tokens" if each["tokens"] is not None else "tokens not known")
              if each["seconds"] is not None else "nothing was merged")]

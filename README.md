@@ -298,6 +298,8 @@ that cannot be told drops out, and the others share its weight.
   is no overall score. The other parts keep theirs.
 - **What you ordered never counts against the team.** A wait for an issue before it in a row comes out of the lost time and out of
   the time it is a share of. So does the time in which the team was down. Section 4 still says what an order cost.
+- **When GitHub did not answer**, nobody knows how long the issues waited or every bug that was found after a merge, so Speed and
+  Quality cannot be told. A serious bug that is known still limits the overall score.
 - The tokens of the smoke test and the full test are not known, so the two are shown and do not count in Tests.
 - Several runs are scored added together.
 
