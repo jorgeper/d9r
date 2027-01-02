@@ -1068,20 +1068,25 @@ def dated(what):
 
 @contextlib.contextmanager
 def alone(path, wait=True):
-    """No other program that asks for the same file goes on until this is done, or this program has ended. Without
-    wait it gives False at once when another program is at it."""
+    """No other program that asks for the same file goes on until this is done, or this program has ended. With
+    wait=False it gives False at once when another program is at it, and with a number after so many seconds."""
+    until = time.monotonic() + (0 if wait is True else wait)
     with open(path, "a+b") as file:
         file.seek(0)
-        try:
-            if os.name == "nt":
-                msvcrt.locking(file.fileno(), msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1)
-            else:
-                fcntl.flock(file, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            if wait:
-                raise
-            yield False
-            return
+        while True:
+            try:
+                if os.name == "nt":
+                    msvcrt.locking(file.fileno(), msvcrt.LK_LOCK if wait is True else msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(file, fcntl.LOCK_EX if wait is True else fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if wait is True:
+                    raise
+                if time.monotonic() >= until:
+                    yield False
+                    return
+                time.sleep(0.1)
         try:
             yield True
         finally:

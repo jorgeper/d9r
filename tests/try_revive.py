@@ -1,7 +1,7 @@
-"""Real `d9r team revive` commands racing each other on made-up runs, with a stand-in for the engine that goes through
+"""Real `d9r team revive` and `d9r team stop` commands racing each other on made-up runs, with a stand-in for the engine that goes through
 the real engine's steps: mark, request, .claimed, process, harness.pid, run_resumed, mark removed.
 
-  python try_revive.py <the scripts folder to try>
+  python try_revive.py <the scripts folder to try> [only this kind: race, stopped, killed, ...]
 
 It prints what it saw, and judges nothing."""
 import concurrent.futures as cf
@@ -11,12 +11,20 @@ SCRIPTS = pathlib.Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SCRIPTS))
 import running
 
-D9R = """import sys
+D9R = """import os, sys
 sys.path.insert(0, sys.argv[1])
 import running
 running.engine_python = lambda: sys.executable
 running.where_it_went = lambda root, folder: ""
-running.main(sys.argv[2:])
+running.engine = lambda: None
+real = running.run
+def run(*cmd, **how):      # as on Windows: `neural-swarm stop` ends the main process, and the supervisor records it
+    if cmd[0] != running.ENGINE: return real(*cmd, **how)
+    try: os.kill(int((running.RUNS / cmd[2] / "harness.pid").read_text()), 15)
+    except OSError: pass
+    return 0, ""
+running.run = run
+running.main(sys.argv[3:])
 """
 ENGINE = r'''import json, os, pathlib, sqlite3, subprocess, sys, time
 HOME = pathlib.Path(os.environ["NEURAL_SWARMS_HOME"])
@@ -116,7 +124,7 @@ class World:
         self.left += [p.pid, int(p.stdout.readline())]
 
     def d9r(self, *args, shell=True):
-        cmd = [sys.executable, str(self.home / "d9r_here.py"), str(SCRIPTS), *args]
+        cmd = [sys.executable, str(self.home / "d9r_here.py"), str(SCRIPTS), "team", *args]
         return subprocess.Popen(subprocess.list2cmdline(cmd) + " && echo [ok] || echo [refused]" if shell else cmd, shell=shell,
                                 cwd=self.root, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
 
@@ -153,6 +161,21 @@ def race(gap, named, boot=4):
         b = w.d9r("revive", *([w.name] if named else []))
         ta, tb = a.communicate(timeout=90)[0], b.communicate(timeout=90)[0]
         return f"race gap={gap} named={named}", w.settle(), short(ta, w), short(tb, w)
+    finally: w.close()
+
+
+def stopped(gap, named, boot=4, supervisor=True):
+    """A stop typed after a revive: it must say what it did, and a run it says it stopped stays down."""
+    w = World(boot)
+    try:
+        if supervisor: w.up()
+        w.leave()
+        a = w.d9r("revive", w.name); time.sleep(gap)
+        b = w.d9r("stop", *([w.name] if named else []))
+        ta, tb = a.communicate(timeout=120)[0], b.communicate(timeout=120)[0]
+        if not supervisor: w.up()
+        time.sleep(boot + 3)      # would it come back after all?
+        return f"stop {gap}s after a revive, named={named}, boot={boot}, supervisor={supervisor}", w.facts(), short(ta, w), short(tb, w)
     finally: w.close()
 
 
@@ -241,6 +264,8 @@ def lost_request():
 jobs = [(race, g, n) for g in (0.3, 1, 2, 4) for n in (True, False)] + [(race, 6, True), (race, 8, True, 8), (race, 3, False, 8)] + \
        [(killed, t) for t in (0.4, 1.0, 1.5, 2.0, 3.0, 5.0)] + [(no_supervisor,), (main_dies, True), (main_dies, False)]
 jobs += [(tree, t) for t in (0.5, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2)] + [(five, False), (five, True), (lost_request,)]
+jobs += [(stopped, g, n) for g in (0.0, 0.2, 0.6, 1.2, 2, 4) for n in (True, False)] + [(stopped, 3, True, 8), (stopped, 3, True, 4, False), (stopped, 0.6, False, 4, False)]
+if len(sys.argv) > 2: jobs = [job for job in jobs if job[0].__name__ == sys.argv[2]]
 began = time.time()
 with cf.ThreadPoolExecutor(5) as pool:
     todo = [pool.submit(*job) for job in jobs]
