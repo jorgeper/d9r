@@ -4,6 +4,7 @@ The programs here are real, and they are ended for real: so the run is a made-up
 on the machine can have in its command line, in a folder of runs of its own. The engine is a stand-in.
 """
 import contextlib
+import io
 import json
 import os
 import pathlib
@@ -200,6 +201,58 @@ class AfterTheMainProcessDied(unittest.TestCase):
                 self.assertNotIn("is back.", said)
         self.assertIn(f"To bring it back all the same: d9r team revive {self.name}", self.typed("revive"))
         self.assertIn("This project has no run nope.", self.typed("revive", "nope"))
+
+
+    def test_nobody_brings_back_a_team_that_is_being_stopped(self):
+        main = self.main_process()
+        looked = []
+
+        def engine(*cmd, **how):
+            if cmd[0] == running.ENGINE:      # as on Windows: the main process is ended, and no end is recorded
+                main.kill()
+                main.wait()
+                return 0, ""
+            if cmd[0] == sys.executable:
+                done = subprocess.run([str(part) for part in cmd], env=self.env, capture_output=True, text=True, timeout=60)
+                return done.returncode, done.stdout + done.stderr
+            return real(*cmd, **how)
+
+        def while_it_waits(_):
+            if not looked:
+                looked.extend([running.trouble(self.run_folder), self.typed("revive", self.name), self.typed("revive"),
+                               self.typed("stop", self.name), self.typed("status")])
+
+        real = running.run
+        with mock.patch.object(running, "RUNS", self.home / "runs"), \
+                mock.patch.multiple(running, project=lambda: self.root, engine=lambda: None, engine_python=lambda: sys.executable,
+                                    where_it_went=lambda *_: "", its_retrospective=lambda *_: "", run=engine), \
+                mock.patch.object(running, "time", mock.Mock(wraps=time, sleep=while_it_waits)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            running.main(["stop", self.name])
+        watcher, named, unnamed, second_stop, status = looked
+        self.assertIsNone(watcher)
+        for said in (named, unnamed):
+            self.assertIn(f"Refused: {self.name} is being stopped", said)
+        self.assertIn(f"Refused: {self.name} is being stopped already", second_stop)
+        self.assertIn("is being stopped just now", status)
+        self.assertNotIn("revive", status)
+        self.assertFalse((self.run_folder / "resumed.json").exists())
+        self.assertRegex(running.trouble(self.run_folder), 'TEAM FINISHED: it was stopped on request.*"ended": "stopped"')
+
+    def test_a_stop_that_was_cut_off_does_not_keep_a_dead_run_from_coming_back(self):
+        held = ("import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import timings\n"
+                "with timings.alone(pathlib.Path(sys.argv[2])): print('held', flush=True); time.sleep(120)")
+        stop = subprocess.Popen([sys.executable, "-c", held, str(SCRIPTS), os.path.relpath(self.run_folder / "stop.lock", self.run_folder)],
+                                cwd=self.run_folder, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(stop.stdout.close)
+        self.addCleanup(stop.wait)
+        self.addCleanup(stop.kill)
+        self.assertEqual(stop.stdout.readline().strip(), "held")
+        self.assertIn("is being stopped", self.typed("revive", self.name))
+        stop.kill()
+        stop.wait()
+        self.assertIn("TEAM STOPPED WITHOUT FINISHING", running.trouble(self.run_folder))
+        self.assertIn(f"{self.name} is back.", self.typed("revive", self.name))
 
 
 class WhatIsLeftBehind(unittest.TestCase):
