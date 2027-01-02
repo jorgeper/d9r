@@ -65,6 +65,7 @@ the tools change them:
 | `accepted` | the owner tried it and said yes | the owner's accept |
 | `ask-before-merge` | this one issue waits for the owner's yes before it is merged | the owner's hold |
 | `tester` or `no-tester` | whether its change gets a tester ("Which changes get a tester") | the owner's go, as a suggestion; the tool `tester`, when the change outgrew it |
+| `in-a-row` | not begun while another issue with this label is in work | the owner |
 | `owner-chose` | `tester` or `no-tester` is the owner's word: nobody else changes it | the owner |
 
 **The team's own labels are yours to set**, with `gh`, on your own work only:
@@ -92,7 +93,9 @@ An open issue is the team's work only when it has the label `queued` (or one of 
 issue without it is nobody's, however useful it looks: the owner has not said go. A `follow-up` never
 enters the queue by itself.
 
-`lead` hands out `P0` before `P1` before `P2`, unless one waits for another. An issue that is `ready`
+`lead` hands out `P0` before `P1` before `P2`, unless one waits for another. **Of the issues with the label
+`in-a-row`, only one is in work at a time**, in the order that the comment on them names: the owner ordered
+that. An issue without that label waits for no other one because of it. An issue that is `ready`
 and `accepted` comes before all of them: its pull request only needs `merge` called again.
 
 ## Which changes get a tester

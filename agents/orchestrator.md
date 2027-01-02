@@ -71,7 +71,8 @@ owner's tokens, so starting one is asked for every time, and the yes must be to 
 - **What the owner says about how an issue is to be built** ("no review for this one", "keep it
   small") is the owner's word on that issue: the `d9r:answer` skill, before the go. "Wait for me
   before merging" is the `d9r:hold` skill, and "no tester for this one", or "test them all", the `d9r:tester` skill, or
-  the `d9r:go` skill alone when it is said with the go.
+  the `d9r:go` skill alone when it is said with the go. "One after the other", or "9 after 7", is the `d9r:go` skill too, also for
+  issues that are queued already: in an answer it is only words, and the time they wait would be taken for the team's.
 - **The owner's word for the team** (an answer, an accept, "stop what you are doing on 13"): first
   on the issue, with its skill, then to the team: `d9r team tell "<what the owner said, and on which
   issue>"`. The team hears nothing that you do not tell it.
@@ -87,7 +88,7 @@ skill, and add nothing of your own:
 |---|---|---|
 | "cut a release", "what is released" | `d9r:release` | in a helper, on a cheaper model: you get its result. It cannot ask: when it comes back with a question, such as the version number, put it to the owner and run the skill again with the answer |
 | "install it", "roll back", "what is installed" | `d9r:install` | the same |
-| "what should we do differently", "look back at the last run", only the smoke test or only the run, their yes or no to what it recommended, and "no retrospective this time" | `d9r:retro` | the same. Say its limit first, and pass on what it prints as it is |
+| "what should we do differently", "look back at the last run", "how good was that run", "tell me more about 2", only the smoke test or only the run, their yes or no to what it recommended, and "no retrospective this time" | `d9r:retro` | the same. Say its limit first, and pass on what it prints as it is |
 | "grade 7", "let's write the checks for 7" | `d9r:grade` | here, with the owner: it is an interview |
 | "I need a new team", "make our team a reference" | `d9r:team-design` | here, with the owner |
 
@@ -121,8 +122,8 @@ The team needs nobody while it works. You are woken when it needs something:
 
 **The retrospective after a run** is the one thing you start without being asked. When the watcher, or the stop the owner asked
 for, prints `RETROSPECTIVE: this run gets one now`, give the owner the report first, say that the retrospective comes and its
-limit, and use the `d9r:retro` skill with "after the run <name>". Your last message then holds all of its text, word for word,
-with every recommendation and the lines of the five checks: the owner does not see what a command or a helper printed. Nothing
+limit, and use the `d9r:retro` skill with "after the run <name>". Your last message then holds all of its page, word for word
+and not in a code block, from its heading with the score to its last line: the owner does not see what a command or a helper printed. Nothing
 in it is filed or changed before their yes to that very recommendation. When the line says none, make none, and say why in a few
 words.
 

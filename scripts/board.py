@@ -215,6 +215,7 @@ def facts(node):
     return {
         "repo": node["repository"]["nameWithOwner"], "number": node["number"], "title": node["title"],
         "url": node["url"], "priority": priority(labels), "state": state, "hold": ASK_BEFORE_MERGE in labels,
+        "in_a_row": IN_A_ROW in labels,
         "tester": testing(labels), "changed_at": node["updatedAt"], "labels": [name for name in labels if name not in LABELS],
         "gates": {"grade": {"needed": which["grades"], "passed": GRADES_APPROVED in labels},
                   "accept": {"needed": which["accept"], "passed": ACCEPTED in labels}},
@@ -380,7 +381,8 @@ def go(args):
             needed, why = was["needed"], "the owner's word" if was["owner_chose"] else "suggested before"
         else:
             needed, why = asked.get(number, (True, "nobody has judged how big or risky it is"))
-        relabel(number, add=[QUEUED, TESTER if needed else NO_TESTER] + ([OWNER_CHOSE] if number in word else [])
+        begun = (args.in_a_row or args.at_once) and (IN_PROGRESS in it["labels"] or READY in it["labels"])      # "9 after 7", and 7 is in work
+        relabel(number, add=[*([] if begun else [QUEUED]), TESTER if needed else NO_TESTER] + ([OWNER_CHOSE] if number in word else [])
                 + ([NEEDS_OWNER] if ungraded else []) + ([IN_A_ROW] if args.in_a_row else []),
                 remove=[NO_TESTER if needed else TESTER] + ([IN_A_ROW] if args.at_once else []), have=it["labels"])
         if args.in_a_row:      # the label has no order, and the owner may have named one
@@ -389,7 +391,7 @@ def go(args):
         if ungraded and NEEDS_OWNER not in it["labels"]:      # so that it is on the list of what waits on the owner
             comment(number, f"**d9r:** {opening('grades')} this is a P0, and it is not built before the owner has said yes to its Done when.")
         waits = " It waits for the owner's yes on its Done when before it is built." if ungraded else ""
-        print(f"#{number} {it['title']}: queued. {'Tester' if needed else 'No tester'}: {why}.{waits}"
+        print(f"#{number} {it['title']}: {'in work already' if begun else 'queued'}. {'Tester' if needed else 'No tester'}: {why}.{waits}"
               + (" In a row: it is not begun while another one of the row is in work." if args.in_a_row else ""))
         if NEEDS_OWNER in it["labels"] and not ungraded:      # a go is no answer: what was asked may be something else
             print(f"  What was asked on it still waits for the owner's answer: d9r answer {number}")
@@ -613,6 +615,7 @@ def board(args):
             test = it["tester"]
             line += ", tester not chosen" if not test else (", tester" if test["needed"] else ", no tester") + (
                 ", the owner's word" if test["owner_chose"] else ", suggested")
+            line += ", in a row" * it["in_a_row"]
         line += ")"
         if it["waits_on_owner"]:
             groups[NEEDS_OWNER].append(line)

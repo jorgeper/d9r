@@ -1,7 +1,7 @@
 """The page of a retrospective, from what was kept of it: five sections in markdown, with the columns of its tables lined up.
 
 Nothing is worked out here but sums, and nothing is made up: what was not kept is said to be not known. A text that a model
-wrote has a limit for its cell, so that no line is wider than WIDE. README.md, "Look back at a run", shows a page.
+wrote has a limit for its cell, so that no line is wider than WIDE. README.md, "Look back at a run", says what is on it.
 """
 import re
 import textwrap

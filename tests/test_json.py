@@ -118,7 +118,7 @@ class Board(Commands):
                           2: "nothing", 1: "nothing"})
         self.assertEqual(by_number[7], {
             "repo": "acme/shop", "number": 7, "title": "The cart forgets what was in it",
-            "url": "https://github.com/acme/shop/issues/7", "priority": "P0", "state": "ready", "hold": False, "tester": None,
+            "url": "https://github.com/acme/shop/issues/7", "priority": "P0", "state": "ready", "hold": False, "in_a_row": False, "tester": None,
             "changed_at": "2026-03-02T09:14:00Z", "labels": [],
             "gates": {"grade": {"needed": True, "passed": True}, "accept": {"needed": True, "passed": False}},
             "waits_on_owner": {"for": "accept", "asked_by": "dev-1", "asked_at": "2026-03-02T09:00:00Z",
@@ -359,6 +359,9 @@ class Tester(Commands):
         self.say("back", "9")
         self.assertEqual(self.labels[9] & {"in-a-row", "queued"}, set())
         self.assertEqual(self.say("go", "7", "--in-a-row", "--at-once")[1], 2)
+        self.labels[7] = {"P1", "in-progress", "tester"}      # "9 after 7", and 7 is in work: it is not queued again
+        self.assertIn("#7 An issue: in work already.", self.say("go", "7", "9", "--in-a-row")[0])
+        self.assertEqual(self.labels[7], {"P1", "in-progress", "tester", "in-a-row"})
 
     def test_a_team_changes_a_suggestion_and_it_stays_one(self):
         self.labels[7] |= {"in-progress", "no-tester"}

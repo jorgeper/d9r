@@ -48,6 +48,7 @@ def fields(its, path=""):
     if isinstance(its, dict):
         return {path: "object", **{key: kind for name, value in its.items() for key, kind in fields(value, f"{path}.{name}").items()}}
     if isinstance(its, list):
+        assert len({tuple(sorted(one)) for one in its if isinstance(one, dict) and "part" not in one}) < 2, f"{path}: one of them has other fields than the rest"
         return {path: "list", **{key: kind for one in its for key, kind in fields(one, f"{path}[{one['part'] if isinstance(one, dict) and 'part' in one else ''}]").items()}}
     return {path: None if its is None else "number" if type(its) in (int, float) else type(its).__name__}
 

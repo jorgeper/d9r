@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The retrospective of a run is one page now, and its first line is a score from 0 to 10, worked out by fixed rules. Under it: a
+  scorecard, what you got and paid, what the tests got you, what held the run back, and what to change, fastest first. Ask "tell
+  me more about 2", or use `d9r retro show --details`, for a recommendation in full. A run that no tester tried gets no overall
+  score, and a retrospective from before this says "no score".
+- "Build 13, then 14, one after the other" is kept as your order, with `d9r go 13 14 --in-a-row`, and `d9r go 14 --at-once` takes
+  it back. The timings of a run tell how long an issue waited because of it, and it never counts against the team's score. A project
+  that has the team `software-factory` gets the rule for it with `d9r team update`.
+- For another program: `d9r retro show [run] --json` gives a retrospective with its score and all the numbers behind it, and an
+  issue has `in_a_row`.
+
 ## 0.9.0 - 2027-01-01
 
 - "Go on 38 and 43, no testers this time" is kept as your word, so the team cannot turn it over. It was sometimes kept only as

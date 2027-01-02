@@ -62,6 +62,7 @@ gates", below). `build`, `ready` and `merge` are the team's own steps.
 | **build** | The issue is built, checked, and brought to a pull request | the owner's go, and nothing more | the project's team, as its handbook says | the labels `in-progress`, then `ready` with a comment: what changed, and how to see it in one minute |
 | **answer** | The owner's reply to something an agent asked | the owner's only | command `d9r answer` | a comment on the issue, and `needs-owner` comes off |
 | **hold** | The owner wants to say yes to this one issue before it is merged, whatever its priority | the owner's only | command `d9r hold` | the label `ask-before-merge`. `d9r hold <number> --off` takes it off again |
+| **in a row** | The owner wants some issues built one after the other, and not at the same time. One of them is begun when no other one of the row is in work, in the order the owner named. A project has one row at a time | the owner's only | command `d9r go`, with `--in-a-row`, and `--at-once` to take issues out of the row again | the label `in-a-row` on each, and a comment with the order. The timings tell from it which waits the owner ordered |
 | **tester** | The owner wants a tester to try this one issue's change before it is merged, or wants none. It can be changed until the merge, and nothing waits for it | the owner's only. An agent may suggest, and the owner's word stands over that | command `d9r tester`, and with `--off` for none. Said with a go: `d9r go`, with `--owner-said-tester` or `--owner-said-no-tester` | the label `tester` or `no-tester`, and `owner-chose` |
 | **priority** | How much the issue matters is changed: `P0`, `P1` or `P2`. A `P0` has both gates from then on | the owner's only | command `d9r priority <number> <P0, P1 or P2>` | the priority label |
 | **accept** | The owner tried the change and says yes to it | the owner's only | command `d9r accept` | the label `accepted` |
@@ -93,7 +94,7 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 | **make a reference** | A project's team becomes a reference team, with everything of the project taken out | the owner's | skill `d9r:team-design` | the folder `teams/<name>/` in the Deliverator's own repo |
 | **team status** | See whether the project's team is at work, and how each agent is doing | nobody's | command `d9r team status` | nothing: it only reads |
 | **timings** | See where the time of a run went, the newest one or one that is named | nobody's | command `d9r team timings` | `timings.json` in the run's folder, among the engine's records. However a run ends, it is kept by itself |
-| **retrospective** | What to do otherwise in the next run, from the numbers of one that is over or of several: about the run, the smoke test or both, with what each kind of check cost and found. Four recommendations at most, and the owner's yes or no to each | nobody's after a run of the team, unless the owner turned it off ("The retrospective after a run", below); else the owner's. The owner's again for each recommendation. A yes to one is no yes to file it before the owner has seen its text | skill `d9r:retro`, in a helper, with the command `d9r retro` | `retro-<n>.json` in the folder of the last run it is about, beside its timings: the recommendations, and what the owner said to each; and `retro-skip.json` there, when the owner wants none for that run. One the owner wants becomes an issue, by **file** |
+| **retrospective** | One page on a run that is over, or on several: its score, worked out by fixed rules; what it gave and cost; what each kind of check gave and cost; what held it back; and what to change, about the run, the smoke test or both. Four recommendations at most, and the owner's yes or no to each | nobody's after a run of the team, unless the owner turned it off ("The retrospective after a run", below); else the owner's. The owner's again for each recommendation. A yes to one is no yes to file it before the owner has seen its text | skill `d9r:retro`, in a helper, with the command `d9r retro` | `retro-<n>.json` in the folder of the last run it is about, beside its timings: all of the page, the numbers behind it, and what the owner said to each recommendation; and `retro-skip.json` there, when the owner wants none for that run. One the owner wants becomes an issue, by **file** |
 | **check a team** | See whether the swarm engine would take a team's file, held against the limits the team is started with | nobody's | command `d9r team check` | nothing: it only reads |
 | **stop the team** | The team is stopped before its queue is empty | the owner's | command `d9r team stop` | the swarm engine's record of the run |
 | **tell the team** | The owner's word is passed to the team's lead | the owner's | command `d9r team tell` | the swarm engine's record of the run |
@@ -103,7 +104,7 @@ An issue that nobody said **go** on is nobody's work, however useful it looks.
 
 A yes for one of these is not a yes for the next: "release it" installs nothing.
 
-**For another program.** `d9r board`, `d9r waiting`, `d9r team status`, `d9r team timings`, and `d9r gates` of the board, answer
+**For another program.** `d9r board`, `d9r waiting`, `d9r team status`, `d9r team timings`, `d9r retro show`, and `d9r gates` of the board, answer
 with `--json` as one JSON document: where each issue stands, and what it waits on the owner for, are fields
 of their own, so that no program keeps a copy of this page's labels. The fields are in `README.md`, "For
 another program".
@@ -180,6 +181,9 @@ The owner turns it off, and can still ask for one:
 
 - **For one run:** "no retrospective this time", recorded with `d9r retro skip "<the owner's words>"`.
 - **For a project:** a line of its own on its page, `Retrospective after a run: no`. Without that line it is on.
+
+**Its score is worked out by a command, by fixed rules, and never by a model.** What the owner ordered never counts against the
+team: a wait for an issue before it in a row is no lost time. `README.md`, "The score of a run", has the rules.
 
 It files nothing: each recommendation waits for the owner's yes to that very one.
 
